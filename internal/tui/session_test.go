@@ -189,6 +189,18 @@ func (f *fakeRecorder) Reset() string {
 	return "0123456789"
 }
 
+func TestRecapSkipsSyntheticMessage(t *testing.T) {
+	msgs := []llm.Message{
+		{Role: llm.RoleUser, Content: "look at a.png"},
+		{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "c1"}}},
+		{Role: llm.RoleTool, ToolCallID: "c1", Content: "a.png: image/png"},
+		{Role: llm.RoleUser, Synthetic: true, Content: "Image from read a.png:"},
+	}
+	if got := recap(msgs); len(got) != 1 || got[0] != dim.Render(recapPrefix+"look at a.png") {
+		t.Fatalf("recap %q", got)
+	}
+}
+
 func roles(msgs []llm.Message) string {
 	out := make([]string, len(msgs))
 	for i, m := range msgs {

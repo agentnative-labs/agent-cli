@@ -14,7 +14,6 @@ const (
 	markerSub     = "○"
 	markerDone    = "✓"
 	markerFailed  = "✗"
-	rightSep      = " · "
 	tokensLabel   = " tokens"
 	// minGap separates the left part of a row from the right-aligned totals.
 	minGap = 2
@@ -70,7 +69,7 @@ func (s *runState) parts(now time.Time) rowParts {
 }
 
 func rowTotals(total time.Duration, tokens int) string {
-	return formatTotal(total) + rightSep + compactCount(tokens)
+	return formatTotal(total) + separator + compactCount(tokens)
 }
 
 // activity is what the run is doing and for how long, as the agent list shows it.

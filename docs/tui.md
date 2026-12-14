@@ -6,7 +6,7 @@
 
 Inline: no alternate screen. Two kinds of output:
 - Scrollback (printed once, never redrawn): `Model.printLines` joins lines and sends them with `tea.Println` in one write (an empty result is `blankLine`, a space). Contents: header and resume recap (`Init`), the user's message (`userLines`), the primary's committed text and tool lines, subagent finish lines, the turn end lines and the summary.
-- Live area (`View`, view.go), top to bottom: the unfinished last line (`TailView`) or, while a turn runs with nothing to show, the reply line (spinner, activity, elapsed); a rule with the session title; the input; a rule; the info line (`agent · model · ctx ...`); while a turn runs or the list has focus, a blank line, the agent list and the open detail. `View` reads only the reducer's current state, so its cost does not depend on conversation length.
+- Live area (`View`, view.go), top to bottom: the unfinished last line (`TailView`) or, while a turn runs with nothing to show, the reply line (spinner, activity, elapsed); a rule with the session title; the input; a rule; the info line (`agent · model · ctx ...`); while a turn runs or the list has focus, a blank line, the key hint line (when there is a subagent row to point at), the agent list and the open detail. `View` reads only the reducer's current state, so its cost does not depend on conversation length.
 
 Scrollback lines are styled strings written raw, so `downsample` (print.go) converts them with `colorprofile` to the terminal profile that `tea.ColorProfileMsg` reported (`TrueColor` or `Unknown` pass through).
 
@@ -16,8 +16,8 @@ Scrollback lines are styled strings written raw, so `downsample` (print.go) conv
 - `reducer.go`: `Reducer`, `Apply`, `StartTurn`, `EndTurn`, `finishRun`, `turnSummary`, duration formatting.
 - `assistant.go`: committing the primary's text (`commitText`, `commitLine`, `endMessage`), `wrapRows`, `TailView`, `userLines`, spacing state (`blockKind`, `message`).
 - `activity.go`: `lineBuffer`, `activityLog` (per-subagent log), `Subagents`, `Detail`.
-- `agentlist.go`: `Rows`, `runLine`, `PrimaryActivity`, `formatTotal`, truncation helpers.
-- `listfocus.go`: focus and selection (`enterList`, `listKey`, `reconcileList`). `listview.go`: list and detail rendering.
+- `agentlist.go`: `Rows`, `runState.parts` (the content of a row), `PrimaryActivity`, `formatTotal`, truncation helpers. `rowfit.go`: `rowParts` (`fit`, `segments`) and the styled `segment`s a row is made of. `wording.go`: the phase and tool wording of activities (`toolActivity`).
+- `listfocus.go`: focus and selection (`enterList`, `listKey`, `reconcileList`). `listview.go`: the hint line, the selection gutter, the list and the detail rule.
 - `markdown.go`, `styles.go`, `help.go`, `session.go` (`Options`, `Recorder`, `Meter`, `contextMeter`, `compactCount`, `sanitize`, `recap`, `prefixLines`).
 
 ## Reducer and model
@@ -26,7 +26,7 @@ Scrollback lines are styled strings written raw, so `downsample` (print.go) conv
 
 State kept: `runs` (primary and subagents of the current turn; finished subagents stay until the next `StartTurn` or `/clear`), the primary's `tail` (`lineBuffer`), `msg` (fence and blank-line state), `last` (`blockText` or `blockTools`), turn totals, the `Meter`, the width. Run states are found by run id; an event for an unknown run creates it (this also covers a missing `run_started`). The primary's timers start at the turn start.
 
-What `Apply` does per kind: `waiting` counts a request and ends the primary's message; `text_delta` commits completed lines (primary) or fills the run's log (subagent); `tool_started` and `tool_finished` track running tools and print a faint line (primary) or log it (subagent); `usage` updates the meter (primary only) and the turn totals (all runs); `run_finished` removes the primary or prints a finish line for a subagent; `warning` prints a yellow line. Text, summary, tool, agent and model fields are `sanitize`d first (drops C0 controls except newline and tab, DEL and C1). Error text, header lines, the title and the recap are sanitised too. Reasoning deltas only set the phase `thinking`; their text is dropped.
+What `Apply` does per kind: `run_started` records the model and, for a subagent, its task label and remembers its `call_id` (`started`, cleared at `StartTurn`); `waiting` counts a request and ends the primary's message; `text_delta` commits completed lines (primary) or fills the run's log (subagent); `tool_started` ends the primary's current message (committing its unfinished line) and records the running tool, with no tool line; only `tool_finished` prints one: a faint one for the primary (for the `agent` tool only when the call is an error whose call id never appeared on a subagent `run_started`, such as invalid arguments, a refused or cancelled call or the depth limit; otherwise the delegated run prints its own finish line) or a log entry for a subagent; `usage` updates the meter (primary only) and the turn totals (all runs); `run_finished` removes the primary or prints the one finish line of a subagent run; `warning` prints a yellow line. Text, summary, tool, agent, model and label fields are `sanitize`d first (drops C0 controls except newline and tab, DEL, C1, U+202A to U+202E, U+2066 to U+2069, U+2028 and U+2029; joiners stay). Error text, header lines, the title and the recap are sanitised too. Reasoning deltas only set the phase `thinking`; their text is dropped.
 
 ## Tick and event buffer
 
@@ -51,9 +51,17 @@ Quit during a turn: `quit` sets `quitting`, cancels the turn and waits for `turn
 
 ## Agent list and detail
 
-`Rows` yields one row per run: the primary (`●`) first, subagents (`○`) in start order, finished ones as `✓` or `✗` with final time and tokens, plus one indented row per tool when a run has several tools running. Row text is `head  activity  elapsed` with the run total and tokens right-aligned (`runLine`): the activity is truncated first; the right part is dropped when the width left after the fixed parts, the right part and a 2-column gap is less than the smaller of 8 and the activity's width. A width of 0 disables fitting. The selected row is reverse video, finished rows faint, the agent name accent.
+`Rows` yields one row per run: the primary (`●`) first, subagents (`○`) in start order, finished ones as `✓` or `✗`, plus one indented row per tool when a run has several tools running. `Rows` takes the width left after the two-column selection gutter, which `listLines` puts in front of every row: `› ` in the accent colour on the selected row while focus is in the list, two spaces otherwise. There is no reverse video.
 
-`activityLog` keeps at most 200 lines per subagent run (`activityLogMax`): finished tool lines and rendered text lines, plus the live partial line when shown. The detail view prints a header (agent, model as written when known, state, total, tokens) and the last 12 lines (`detailMaxLines`), each fitted to the width and indented. Reasoning is never logged.
+A row is `marker name · model  label  activity elapsed` with the run's total time and tokens right-aligned (`26s · 51.9k`). The model is the reference as written (alias when one is used), faint; the label is the subagent's task label from `run_started` (the primary has none); the activity and its elapsed time are shown only while the run is active. A finished row is faint all through (name in a faint accent), keeps the label and has no activity. Fitting (`rowParts.fit`), in order: the activity is truncated, the label is truncated, the right-aligned part is dropped; the marker, name and model stay. A truncated activity (measured after trimming) or label that would be narrower than 8 cells (`minActivity`, `minLabel`) is dropped whole instead, and only a width below the head cuts into it (`clip`). A width of 0 disables fitting.
+
+Activity wording (`wording.go`): `waiting for model`, `thinking`, `responding`; for one running tool `Reading`, `Writing` or `Editing` plus the file's base name, `Running <command>`, `Delegating to <summary>` (the `agent` tool's summary, `<agent> (<model>): <label>`), and `<tool>: <summary>` for any other tool; `<N> tools` when several run at once, with one indented line per tool below. The reply line above the input uses the same wording.
+
+The hint line (`hintLine`) sits directly above the list and only when the list is visible: `↓ agents` while focus is in the input and a subagent row exists, `↑/↓ select · enter view · esc back` while focus is in the list. Both are built from the key constants.
+
+`activityLog` keeps at most 200 lines per subagent run (`activityLogMax`): finished tool lines and rendered text lines, plus the live partial line when shown. The detail view starts with a faint rule that embeds `agent · label` near its left end (`detailRule`, the agent name in a faint accent), followed by the last 12 lines (`detailMaxLines`), each fitted to the width and indented by `indent`. The row above already shows model, state and totals, so the detail has no header. Reasoning is never logged.
+
+Scrollback: a subagent run prints one line when it finishes, `✓ agent · label · 9.5s · 75.9k tokens · 8 tools` (`1 tool` in the singular; `✗` and a red ` (error)` on failure; the label is left out when the run has none), faint with the agent name in the accent colour and indented per nesting level (`finishLine`).
 
 ## Styles and markdown
 
@@ -66,7 +74,7 @@ Colours come from the 16-colour palette only (`styles.go`): accent `BrightBlue`,
 
 ## Wrapping and spacing
 
-The primary's committed lines are wrapped by `wrapRows` with `lipgloss.Wrap` to the terminal width minus the prefix (`● ` on the first row of a message, two spaces after). Width 0 (no size known yet) leaves text unwrapped. Lines inside a fenced block are never wrapped, so they copy cleanly. The live tail is wrapped the same way and cut to its last 6 rows (`tailMaxRows`), so it does not move when committed. Rules and lines follow the width (`fitWidth`); the input wraps itself.
+The primary's committed lines are wrapped by `wrapRows` with `lipgloss.Wrap` to the terminal width minus the prefix (`● ` on the first row of a message, two spaces after). Width 0 (no size known yet) leaves text unwrapped. Lines inside a fenced block are never wrapped, so they copy cleanly. The live tail is wrapped the same way and cut to its last 6 rows (`tailMaxRows`), so outside fenced code blocks text does not move when committed. Inside a fenced block the tail is wrapped but the committed line is not, so such a line can change shape when it commits. Rules and lines follow the width (`fitWidth`); the input wraps itself.
 
 Spacing (`commitLine`, `blockLine`): one blank line between agent text and tool lines in either order, none inside a run of tool lines. Blank lines in a message are held in `blanks` and printed only when text follows, so a message never starts or ends with one; a run of blanks outside a fence collapses to one, inside a fence they are kept.
 

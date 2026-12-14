@@ -19,7 +19,6 @@ const (
 	errorLinePrefix = "error: "
 	tenth           = 100 * time.Millisecond
 
-	summarySep    = " · "
 	requestsUnit  = " requests"
 	inTokensUnit  = " in"
 	outTokensUnit = " out"
@@ -74,18 +73,22 @@ type Reducer struct {
 	turn turnTotals
 	// primaryDone marks the window between the primary's finish event and the end of the turn.
 	primaryDone bool
+	// started holds the agent call ids whose subagent run started, so a failed call that
+	// started none still leaves its error line.
+	started map[string]bool
 	// meter outlives turns; only /clear resets its usage.
 	meter Meter
 }
 
 func NewReducer(clock func() time.Time) *Reducer {
-	return &Reducer{clock: clock}
+	return &Reducer{clock: clock, started: map[string]bool{}}
 }
 
 // StartTurn drops the runs and activity logs of the previous turn.
 func (r *Reducer) StartTurn() {
 	r.turnStart, r.primaryDone, r.turn, r.runs = r.clock(), false, turnTotals{}, nil
 	r.last, r.msg = blockNone, message{}
+	clear(r.started)
 }
 
 // Reset drops the runs of the last turn, for /clear.
@@ -113,6 +116,9 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 	switch ev.Kind {
 	case agent.EventRunStarted:
 		run.model, run.label = ev.Model, ev.Label
+		if !primary && ev.CallID != "" {
+			r.started[ev.CallID] = true
+		}
 		if primary {
 			r.meter.Model, r.meter.Window = ev.Model, ev.ContextWindow
 		}
@@ -150,14 +156,7 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 			}
 		}
 		run.toolCount++
-		switch {
-		case primary && ev.Tool == tool.AgentName:
-			// The delegated run prints its own finish line.
-		case primary:
-			out = r.blockLine(toolLine(ev), out)
-		default:
-			run.log.addLine(toolLine(ev))
-		}
+		out = r.toolFinishedLine(run, ev, out)
 	case agent.EventUsage:
 		if primary {
 			r.meter.Usage = ev.Usage
@@ -170,6 +169,23 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 		}
 	case agent.EventRunFinished:
 		out = r.finishRun(run, ev, out)
+	}
+	return out
+}
+
+// toolFinishedLine commits the primary's tool line or logs a subagent's. An agent call
+// whose run started prints its own finish line; one that failed before that would leave nothing.
+func (r *Reducer) toolFinishedLine(run *runState, ev agent.Event, out []string) []string {
+	switch {
+	case run.parent != "":
+		run.log.addLine(toolLine(ev))
+	case ev.Tool != tool.AgentName:
+		out = r.blockLine(toolLine(ev), out)
+	default:
+		if ev.IsError && !r.started[ev.CallID] {
+			out = r.blockLine(toolLine(ev), out)
+		}
+		delete(r.started, ev.CallID)
 	}
 	return out
 }
@@ -211,7 +227,7 @@ func (r *Reducer) turnSummary() string {
 	if r.turn.usages > 0 {
 		parts = append(parts, compactCount(r.turn.prompt)+inTokensUnit, compactCount(r.turn.completion)+outTokensUnit)
 	}
-	return strings.Join(parts, summarySep)
+	return strings.Join(parts, separator)
 }
 
 // Tail is the unfinished last line of the primary agent's text.
@@ -253,7 +269,7 @@ func (r *Reducer) finishLine(run *runState) string {
 	var rest strings.Builder
 	for _, part := range []string{run.label, formatDuration(run.total), compactCount(run.tokens) + tokensLabel, strconv.Itoa(run.toolCount) + unit} {
 		if part != "" {
-			rest.WriteString(summarySep + part)
+			rest.WriteString(separator + part)
 		}
 	}
 	return strings.Repeat(indent, r.depth(run)) + dim.Render(marker+" ") + styleAccent.Render(run.agent) + faintLine(rest.String(), run.failed)

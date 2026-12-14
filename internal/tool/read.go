@@ -23,6 +23,8 @@ const (
 
 	readLineSuffix   = " [%d bytes dropped; call read with limit=1 to see up to 8192 bytes of this line]"
 	readSingleSuffix = " [%d bytes dropped; 8192 bytes is the most read returns for one line]"
+	// imageTurnNote tells the model that images are dropped from the conversation when the turn ends.
+	imageTurnNote = "The image is shown to you during this turn only; read the file again to see it in a later turn."
 )
 
 type Read struct {
@@ -38,7 +40,7 @@ type readArgs struct {
 func (Read) Name() string { return ReadName }
 
 func (Read) Description() string {
-	return "Read a text file with line numbers. Use offset (1-based line) and limit to page through large files."
+	return "Read a text file with line numbers, or an image file (PNG, JPEG, GIF, WebP), which is shown to you. Use offset (1-based line) and limit to page through large text files."
 }
 
 func (Read) Schema() Schema {
@@ -52,7 +54,7 @@ func (Read) Schema() Schema {
 	}
 }
 
-func (t Read) Run(_ context.Context, call Call) Result {
+func (t Read) Run(ctx context.Context, call Call) Result {
 	var a readArgs
 	if err := json.Unmarshal(call.Args, &a); err != nil {
 		return errorf("invalid arguments: %v", err)
@@ -71,6 +73,9 @@ func (t Read) Run(_ context.Context, call Call) Result {
 	head, err := r.Peek(binarySniffLen)
 	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, bufio.ErrBufferFull) {
 		return errorf("%v", err)
+	}
+	if SniffImage(head) != "" {
+		return readImage(ctx, path, a.Path)
 	}
 	if bytes.IndexByte(head, 0) >= 0 {
 		return errorf("%s looks like a binary file; not reading it", a.Path)
@@ -119,6 +124,15 @@ func (t Read) Run(_ context.Context, call Call) Result {
 		fmt.Fprintf(&out, "[more lines follow: showed lines %d-%d; call read with offset=%d to continue]\n", offset, last, last+1)
 	}
 	return Result{Text: out.String()}
+}
+
+// readImage ignores offset and limit: an image is returned whole.
+func readImage(ctx context.Context, path, name string) Result {
+	img, err := ProcessImage(ctx, path, nil)
+	if err != nil {
+		return errorf("%s: %v", name, err)
+	}
+	return Result{Text: img.Describe(name) + ". " + imageTurnNote, Image: &img}
 }
 
 // readLine returns the first keep bytes and the full length of the next line, without its ending; io.EOF means none is left.

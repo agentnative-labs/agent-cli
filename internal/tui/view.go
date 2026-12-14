@@ -19,7 +19,6 @@ const (
 	inputGlyph     = "›"
 	inputPromptLen = 2
 	infoIndent     = "  "
-	infoSep        = " · "
 )
 
 // promptFunc draws the glyph on the first input row and indents wrapped and later rows.
@@ -89,9 +88,9 @@ func (m *Model) infoLine() string {
 	if model := m.reducer.meter.Model; model != "" {
 		parts = append(parts, model)
 	}
-	line := dim.Render(infoIndent + strings.Join(parts, infoSep))
+	line := dim.Render(infoIndent + strings.Join(parts, separator))
 	if meter, level := contextMeter(m.reducer.meter); meter != "" {
-		line += dim.Render(infoSep) + meterStyles[level].Render(meter)
+		line += dim.Render(separator) + meterStyles[level].Render(meter)
 	}
 	return fitWidth(m.width, line)
 }

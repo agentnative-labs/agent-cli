@@ -112,10 +112,10 @@ func CanonicalDir(dir string) string {
 	return filepath.Clean(dir)
 }
 
-// Title is the first user message on one line, truncated.
+// Title is the user's first message on one line, truncated.
 func Title(msgs []llm.Message) string {
 	for _, m := range msgs {
-		if m.Role == llm.RoleUser {
+		if m.Role == llm.RoleUser && !m.Synthetic {
 			title := []rune(strings.Join(strings.Fields(m.Content), " "))
 			return string(title[:min(len(title), titleMaxLen)])
 		}
@@ -143,9 +143,10 @@ func WithoutSystem(msgs []llm.Message) []llm.Message {
 	return msgs
 }
 
-// Save stores msgs without their system message; an empty conversation is not written.
+// Save stores msgs without their system message and without images, which the agent
+// loop drops at turn end anyway; an empty conversation is not written.
 func (r *Recorder) Save(msgs []llm.Message, cc *ClaudeCode, model string, usage *llm.Usage) error {
-	msgs = WithoutSystem(msgs)
+	msgs = llm.WithoutImages(WithoutSystem(msgs))
 	if len(msgs) == 0 {
 		return nil
 	}

@@ -18,15 +18,18 @@ import (
 // Handler serves one scripted response.
 type Handler func(w http.ResponseWriter, r *http.Request)
 
-// Request is a recorded request body.
+// Request is a recorded request body. A message sent as a parts array is recorded with
+// its text parts joined by newlines in Content, its images decoded into Images, and
+// the parts themselves in Parts at the same index (nil for a plain string content).
 type Request struct {
-	Model           string          `json:"model"`
-	Messages        []llm.Message   `json:"messages"`
-	Tools           []llm.ToolDef   `json:"tools"`
-	Stream          bool            `json:"stream"`
-	StreamOptions   map[string]bool `json:"stream_options"`
-	ReasoningEffort *string         `json:"reasoning_effort"`
-	Header          http.Header     `json:"-"`
+	Model           string              `json:"model"`
+	Messages        []llm.Message       `json:"messages"`
+	Parts           [][]llm.ContentPart `json:"-"`
+	Tools           []llm.ToolDef       `json:"tools"`
+	Stream          bool                `json:"stream"`
+	StreamOptions   map[string]bool     `json:"stream_options"`
+	ReasoningEffort *string             `json:"reasoning_effort"`
+	Header          http.Header         `json:"-"`
 }
 
 type Server struct {
@@ -121,8 +124,8 @@ func (s *Server) Requests() []Request {
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
-	var req Request
-	if err := json.Unmarshal(body, &req); err != nil {
+	req, err := decodeRequest(body)
+	if err != nil {
 		s.t.Errorf("llmtest: bad request body: %v", err)
 	}
 	req.Header = r.Header.Clone()

@@ -48,7 +48,7 @@ func NewClient() *Client {
 
 type apiRequest struct {
 	Model           string        `json:"model"`
-	Messages        []Message     `json:"messages"`
+	Messages        any           `json:"messages"`
 	Tools           []ToolDef     `json:"tools,omitempty"`
 	Stream          bool          `json:"stream"`
 	StreamOptions   streamOptions `json:"stream_options"`
@@ -69,7 +69,7 @@ type retryPolicy struct {
 func (c *Client) Stream(ctx context.Context, req Request, onDelta func(Delta)) (Response, error) {
 	body, err := json.Marshal(apiRequest{
 		Model:           req.Model,
-		Messages:        req.Messages,
+		Messages:        wireMessages(req.Messages),
 		Tools:           req.Tools,
 		Stream:          true,
 		StreamOptions:   streamOptions{IncludeUsage: true},

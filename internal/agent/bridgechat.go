@@ -62,7 +62,7 @@ func (r *run) converse(ctx context.Context, provider string, p claudecode.Params
 func withTranscript(unseen []llm.Message, prompt string) string {
 	var b strings.Builder
 	for _, m := range unseen {
-		if (m.Role == llm.RoleUser || m.Role == llm.RoleAssistant) && m.Content != "" {
+		if (m.Role == llm.RoleUser || m.Role == llm.RoleAssistant) && m.Content != "" && !m.Synthetic {
 			fmt.Fprintf(&b, "<%s>\n%s\n</%s>\n", m.Role, m.Content, m.Role)
 		}
 	}

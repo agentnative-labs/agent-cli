@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -35,6 +36,9 @@ const (
 	bearerPrefix        = "Bearer "
 	jsonRPCVersion      = "2.0"
 	contentBlockText    = "text"
+	contentBlockImage   = "image"
+	imageFieldData      = "data"
+	imageFieldMIME      = "mimeType"
 	emptyArguments      = "{}"
 	// panicFormat matches the wording tool.Registry.Run uses for a panicking tool.
 	panicFormat = "tool %s panicked: %v"
@@ -68,6 +72,13 @@ type Tool struct {
 type Result struct {
 	Text    string
 	IsError bool
+	// Image, when set, is sent as an image content block after the text block.
+	Image *Image
+}
+
+type Image struct {
+	MIME string
+	Data []byte
 }
 
 // Handler executes one tools/call; ctx ends when the call is cancelled, the client
@@ -248,10 +259,11 @@ func (s *Server) toolsCall(reqCtx context.Context, req request) (any, *rpcError)
 		s.calls.Done()
 	}()
 	res := s.safeCall(ctx, p)
-	return map[string]any{
-		"content": []map[string]string{{"type": contentBlockText, "text": res.Text}},
-		"isError": res.IsError,
-	}, nil
+	content := []map[string]string{{"type": contentBlockText, "text": res.Text}}
+	if res.Image != nil {
+		content = append(content, map[string]string{"type": contentBlockImage, imageFieldData: base64.StdEncoding.EncodeToString(res.Image.Data), imageFieldMIME: res.Image.MIME})
+	}
+	return map[string]any{"content": content, "isError": res.IsError}, nil
 }
 
 // safeCall turns a panic in the handler into an error result, as the agent loop does.

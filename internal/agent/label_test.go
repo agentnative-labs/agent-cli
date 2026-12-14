@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/semiherdogan/agent-cli/internal/claudecodetest"
 	"github.com/semiherdogan/agent-cli/internal/llm"
 	"github.com/semiherdogan/agent-cli/internal/llmtest"
@@ -66,8 +68,8 @@ func TestSubagentLabelOnRunStarted(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("labels %q, want %q", got, want)
 	}
-	if n := len([]rune(tool.Label(long, ""))); n > tool.LabelMaxWidth {
-		t.Fatalf("label of %d runes", n)
+	if w := ansi.StringWidth(tool.Label(long, "")); w > tool.LabelMaxWidth {
+		t.Fatalf("label of %d cells", w)
 	}
 	for _, ev := range h.eventsCopy() {
 		data, _ := json.Marshal(ev)

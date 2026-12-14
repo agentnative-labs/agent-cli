@@ -24,6 +24,14 @@ const (
 	// C1 controls, which some terminals act on when they arrive UTF-8 encoded.
 	c1First = 0x80
 	c1Last  = 0x9f
+	// Bidirectional controls and line or paragraph separators reorder or break a row;
+	// joiners stay because scripts and emoji sequences need them.
+	bidiEmbedFirst   = 0x202a
+	bidiEmbedLast    = 0x202e
+	bidiIsolateFirst = 0x2066
+	bidiIsolateLast  = 0x2069
+	lineSeparator    = 0x2028
+	paraSeparator    = 0x2029
 
 	recapMaxLines = 3
 	recapMore     = "..."
@@ -105,14 +113,19 @@ func compactCount(n int) string {
 	return fmt.Sprint(n)
 }
 
-// sanitize drops C0 controls but newline and tab, DEL and the C1 controls, so foreign text cannot drive the terminal.
+// sanitize drops C0 controls but newline and tab, DEL, the C1 controls, bidirectional controls
+// and line or paragraph separators, so foreign text cannot drive the terminal or reorder a row.
 func sanitize(s string) string {
 	return strings.Map(func(r rune) rune {
-		if (r < asciiSpace && r != '\n' && r != '\t') || r == asciiDEL || (r >= c1First && r <= c1Last) {
+		if (r < asciiSpace && r != '\n' && r != '\t') || r == asciiDEL || (r >= c1First && r <= c1Last) || isBidiOrSeparator(r) {
 			return -1
 		}
 		return r
 	}, s)
+}
+
+func isBidiOrSeparator(r rune) bool {
+	return (r >= bidiEmbedFirst && r <= bidiEmbedLast) || (r >= bidiIsolateFirst && r <= bidiIsolateLast) || r == lineSeparator || r == paraSeparator
 }
 
 // prefixLines puts prefix before the first line and indents the others to the same column;
@@ -137,7 +150,7 @@ func recap(msgs []llm.Message) []string {
 	var user, assistant string
 	for _, m := range msgs {
 		switch {
-		case m.Role == llm.RoleUser:
+		case m.Role == llm.RoleUser && !m.Synthetic:
 			user = m.Content
 		case m.Role == llm.RoleAssistant && m.Content != "":
 			assistant = m.Content

@@ -76,8 +76,8 @@ func TestRowFittingOrder(t *testing.T) {
 	}{
 		{75, padded(head+label+"  Reading handler.go  3.2s", 2, right)},
 		{70, padded(head+label+"  Reading handl  3.2s", 2, right)},
-		{65, padded(head+label+"  Reading  3.2s", 3, right)},
-		// The activity is dropped whole once it would get narrower than minActivity.
+		// Trimming would leave the bare verb "Reading", narrower than minActivity, so it is dropped whole.
+		{65, padded(head+label, 18, right)},
 		{64, padded(head+label, 17, right)},
 		{49, padded(head+label, 2, right)},
 		// Then the label is truncated.

@@ -29,7 +29,7 @@ const (
 	helpQuit     = "quit"
 
 	// helpHint is appended to the start-up header so the command can be found.
-	helpHint = infoSep + commandHelp
+	helpHint = separator + commandHelp
 )
 
 // helpEntry is one "binding  description" row of the help block.

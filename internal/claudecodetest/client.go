@@ -99,6 +99,7 @@ func (f *fake) callTool(c Call) string {
 	}
 	f.mu.Lock()
 	f.rec.Results = append(f.rec.Results, text)
+	f.rec.RawResults = append(f.rec.RawResults, res)
 	f.mu.Unlock()
 	f.save()
 	return text

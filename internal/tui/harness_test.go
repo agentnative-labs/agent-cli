@@ -176,6 +176,14 @@ func (h *harness) wantPrinted(want ...string) {
 	}
 }
 
+func (row listRow) plain() string {
+	var b strings.Builder
+	for _, g := range row.segs {
+		b.WriteString(g.text)
+	}
+	return b.String()
+}
+
 // rowTexts is the plain text of the agent list rows.
 func rowTexts(r *Reducer, now time.Time, width int) []string {
 	rows := r.Rows(now, width)

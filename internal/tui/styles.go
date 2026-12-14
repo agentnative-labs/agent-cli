@@ -13,6 +13,9 @@ const (
 // indent is one level of indentation: nested finish lines, tool rows and help entries.
 const indent = "  "
 
+// separator joins the parts of a status, summary, hint or row.
+const separator = " · "
+
 // literal keeps tabs in text that is styled; the renderer would turn them into spaces.
 var literal = lipgloss.NewStyle().TabWidth(lipgloss.NoTabConversion)
 

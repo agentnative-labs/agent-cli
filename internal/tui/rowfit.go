@@ -6,8 +6,6 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-const modelSep = " · "
-
 // segment is a piece of a row; a nil style leaves the text as it is.
 type segment struct {
 	text  string
@@ -19,14 +17,6 @@ func (g segment) render() string {
 		return g.text
 	}
 	return g.style.Render(g.text)
-}
-
-func (row listRow) plain() string {
-	var b strings.Builder
-	for _, g := range row.segs {
-		b.WriteString(g.text)
-	}
-	return b.String()
 }
 
 func (row listRow) styled() string {
@@ -49,7 +39,7 @@ type rowParts struct {
 func (p rowParts) head() string {
 	head := p.marker + " " + p.name
 	if p.model != "" {
-		head += modelSep + p.model
+		head += separator + p.model
 	}
 	return head
 }
@@ -76,8 +66,10 @@ func (p rowParts) fit(width int) rowParts {
 		return p
 	}
 	if over := p.width() - width; over > 0 && p.activity != "" {
-		if keep := lipgloss.Width(p.activity) - over; keep >= minActivity {
-			p.activity = strings.TrimSpace(truncate(p.activity, keep))
+		// Trimming can leave a bare verb, so the minimum applies to the trimmed width.
+		cut := strings.TrimSpace(truncate(p.activity, max(lipgloss.Width(p.activity)-over, 0)))
+		if lipgloss.Width(cut) >= minActivity {
+			p.activity = cut
 		} else {
 			p.activity, p.elapsed = "", ""
 		}
@@ -104,7 +96,7 @@ func (p rowParts) segments(width int, done bool) []segment {
 	}
 	segs := []segment{{p.marker + " ", textStyle}, {p.name, nameStyle}}
 	if p.model != "" {
-		segs = append(segs, segment{modelSep + p.model, &dim})
+		segs = append(segs, segment{separator + p.model, &dim})
 	}
 	if p.label != "" {
 		segs = append(segs, segment{columnGap + p.label, textStyle})

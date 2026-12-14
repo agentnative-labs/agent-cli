@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestLabel(t *testing.T) {
@@ -26,13 +26,37 @@ func TestLabel(t *testing.T) {
 	}
 }
 
+func TestLabelDropsBidiControlsAndSeparators(t *testing.T) {
+	var dropped []rune
+	for r := rune(0x202a); r <= 0x202e; r++ {
+		dropped = append(dropped, r)
+	}
+	for r := rune(0x2066); r <= 0x2069; r++ {
+		dropped = append(dropped, r)
+	}
+	dropped = append(dropped, 0x2028, 0x2029)
+	for _, r := range dropped {
+		if got := Label("a"+string(r)+"b", ""); got != "ab" {
+			t.Errorf("U+%04X survived: %q", r, got)
+		}
+	}
+	joined := "a" + string(rune(0x200d)) + "b" + string(rune(0x200c)) + "c"
+	if got := Label(joined, ""); got != joined {
+		t.Errorf("joiners were dropped: %q", got)
+	}
+}
+
 func TestLabelTruncatesToDisplayCells(t *testing.T) {
 	for name, in := range map[string]string{
-		"ascii":      strings.Repeat("abcdefghij", 6),
-		"wide runes": strings.Repeat("界", 30),
+		"ascii":               strings.Repeat("abcdefghij", 6),
+		"wide runes":          strings.Repeat("界", 30),
+		"cjk text":            strings.Repeat("日本語のテキスト", 8),
+		"emoji with selector": strings.Repeat("❤️", 30),
+		"flag at boundary":    strings.Repeat("a", 36) + strings.Repeat("\U0001f1e9\U0001f1ea", 3),
+		"joined emoji":        strings.Repeat("\U0001f469"+string(rune(0x200d))+"\U0001f4bb", 30),
 	} {
 		got := Label(in, "")
-		if w := lipgloss.Width(got); w > LabelMaxWidth || !strings.HasSuffix(got, labelEllipsis) {
+		if w := ansi.StringWidth(got); w > LabelMaxWidth || !strings.HasSuffix(got, labelEllipsis) {
 			t.Errorf("%s: %q is %d cells", name, got, w)
 		}
 	}

@@ -38,7 +38,9 @@ type RunParams struct {
 	Conversation *Conversation
 	Prompt       string
 	// Label names a subagent run's task for display; the run_started event carries it.
-	Label       string
+	Label string
+	// CallID is the parent's tool call that started a subagent run; run_started carries it.
+	CallID      string
 	Tools       *tool.Registry
 	Config      *config.Config
 	Client      *llm.Client
@@ -72,7 +74,7 @@ func Run(ctx context.Context, p RunParams) (string, error) {
 	r := &run{RunParams: p, id: rand.Text(), allowed: map[string]bool{}}
 	start := time.Now()
 	warnings, err := r.refresh()
-	started := Event{Kind: EventRunStarted, Label: p.Label}
+	started := Event{Kind: EventRunStarted, Label: p.Label, CallID: p.CallID}
 	if err == nil {
 		started.Model = r.modelRef()
 		started.ContextWindow = r.Config.ContextWindow(started.Model)
@@ -108,6 +110,9 @@ func (r *run) loop(ctx context.Context) (string, error) {
 		conv.Messages = slices.Insert(conv.Messages, 0, sys)
 	}
 	conv.Messages = append(conv.Messages, llm.Message{Role: llm.RoleUser, Content: r.Prompt})
+	// Images are shown during their turn only; this also covers a failed request, so a
+	// backend that rejects images cannot leave the conversation unusable.
+	defer func() { conv.Messages = llm.WithoutImages(conv.Messages) }()
 
 	for range r.Config.Limits.MaxSteps {
 		r.emit(Event{Kind: EventWaiting})
@@ -138,6 +143,10 @@ func (r *run) loop(ctx context.Context) (string, error) {
 				content = errorPrefix + content
 			}
 			conv.Messages = append(conv.Messages, llm.Message{Role: llm.RoleTool, ToolCallID: c.ID, Content: content})
+		}
+		// Before the cancellation check, so a turn cancelled here still ends with a complete history.
+		if images, ok := imageMessage(msg.ToolCalls, results); ok {
+			conv.Messages = append(conv.Messages, images)
 		}
 		if err := ctx.Err(); err != nil {
 			return "", err
@@ -317,7 +326,7 @@ func (r *run) runTool(ctx context.Context, c llm.ToolCall) tool.Result {
 	case !r.allowed[name]:
 		res = tool.Result{Text: fmt.Sprintf("tool %q is not available to this agent", name), IsError: true}
 	case name == tool.AgentName:
-		res = r.runSubagent(ctx, args)
+		res = r.runSubagent(ctx, c.ID, args)
 	default:
 		res = r.Tools.Run(ctx, name, tool.Call{Agent: r.Definition.Name, Args: args})
 	}

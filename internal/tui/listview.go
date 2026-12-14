@@ -23,7 +23,6 @@ const (
 	hintSelect = "select"
 	hintView   = "view"
 	hintBack   = "back"
-	hintSep    = " · "
 )
 
 // keyGlyphs are the arrows shown for the up and down keys.
@@ -37,7 +36,7 @@ func (m *Model) listVisible() bool { return m.running || m.focusList }
 func (m *Model) hintLine() string {
 	switch {
 	case m.focusList:
-		return dim.Render(fitWidth(m.width, keyGlyphs[keyUp]+"/"+keyGlyphs[keyDown]+" "+hintSelect+hintSep+keyEnter+" "+hintView+hintSep+keyEsc+" "+hintBack))
+		return dim.Render(fitWidth(m.width, keyGlyphs[keyUp]+"/"+keyGlyphs[keyDown]+" "+hintSelect+separator+keyEnter+" "+hintView+separator+keyEsc+" "+hintBack))
 	case len(m.reducer.Subagents()) > 0:
 		return dim.Render(fitWidth(m.width, keyGlyphs[keyDown]+" "+hintMore))
 	}
@@ -85,7 +84,7 @@ func (m *Model) detailLines() []string {
 func detailRule(width int, agentName, label string) string {
 	name, rest := agentName, ""
 	if label != "" {
-		rest = modelSep + label
+		rest = separator + label
 	}
 	fill := ruleTail
 	if width > 0 {

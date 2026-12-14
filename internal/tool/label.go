@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode"
 
-	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // LabelMaxWidth is the display width of a subagent task label.
@@ -25,32 +25,37 @@ func Label(description, prompt string) string {
 	return ""
 }
 
-// cleanLine drops control characters (a tab becomes a space) and trims the line.
+// Bidirectional controls and line or paragraph separators reorder or break a row;
+// joiners stay because scripts and emoji sequences need them.
+const (
+	bidiEmbedFirst   = 0x202a
+	bidiEmbedLast    = 0x202e
+	bidiIsolateFirst = 0x2066
+	bidiIsolateLast  = 0x2069
+	lineSeparator    = 0x2028
+	paraSeparator    = 0x2029
+)
+
+// cleanLine drops control characters, bidirectional controls and separators (a tab becomes a space) and trims the line.
 func cleanLine(s string) string {
 	return strings.TrimSpace(strings.Map(func(r rune) rune {
 		switch {
 		case r == '\t':
 			return ' '
-		case unicode.IsControl(r):
+		case unicode.IsControl(r), isBidiOrSeparator(r):
 			return -1
 		}
 		return r
 	}, s))
 }
 
+func isBidiOrSeparator(r rune) bool {
+	return (r >= bidiEmbedFirst && r <= bidiEmbedLast) || (r >= bidiIsolateFirst && r <= bidiIsolateLast) || r == lineSeparator || r == paraSeparator
+}
+
 func truncateCells(s string, width int) string {
-	if lipgloss.Width(s) <= width {
+	if ansi.StringWidth(s) <= width {
 		return s
 	}
-	var b strings.Builder
-	used := lipgloss.Width(labelEllipsis)
-	for _, r := range s {
-		w := lipgloss.Width(string(r))
-		if used+w > width {
-			break
-		}
-		b.WriteRune(r)
-		used += w
-	}
-	return strings.TrimSpace(b.String()) + labelEllipsis
+	return strings.TrimSpace(ansi.Truncate(s, width-ansi.StringWidth(labelEllipsis), "")) + labelEllipsis
 }

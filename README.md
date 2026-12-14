@@ -101,6 +101,8 @@ agent-cli version
 
 Without `--json`, the primary agent's text streams to stdout and each finished tool call prints one line to stderr (prefixed with the agent name for subagents). Load warnings go to stderr at start, and new ones found by a reload when they appear (`warning` events in NDJSON). Ctrl-C cancels the run, every running subagent, and running commands.
 
+With `--json`, every event is one JSON line on stdout: `kind`, `run_id`, `parent_run_id` (omitted for the primary agent), `agent` and `time`, plus fields that depend on the kind. `run_started` carries `model`, `context_window` and, for a subagent run, `label`, the task label (see Subagents below), and `call_id`, the parent's `agent` tool call that started it. The tool summary in `tool_started` and `tool_finished` for an `agent` call is `agent (model): label`.
+
 ## Chat TUI
 
 `agent-cli` with no subcommand starts an inline chat (no alternate screen; output stays in the terminal's scrollback). It needs a terminal on stdin and stdout; otherwise it prints usage and exits with status 2. One conversation with the primary agent is kept until `/clear` or exit, and saved as a session after every turn.
@@ -110,9 +112,9 @@ Scrollback, printed once:
 - a header with the agent, resolved model, cwd and the first 8 characters of the session id, ending in a dim ` · /help`, then any load warnings
 - on resume, the last user message and the last assistant text, dimmed and cut to a few lines each
 - a blank line, then each message you send, with an accent-coloured `›` and a space before its first line, the text in bold, and later lines indented to the same column (the resume recap does the same, dimmed)
-- the primary agent's text, committed line by line as lines complete, in the default foreground. Each message starts with an accent-coloured `● ` on its first line and later lines are indented by two columns. Text is wrapped to the terminal width with the same marker and indent, in the live tail (cut to its last 6 rows) and when the line is committed, so it does not move when committed; lines inside a fenced block are never wrapped by the program (they stay verbatim and the terminal wraps them), and before the first window size is known nothing is wrapped
-- one faint line per finished tool call of the primary agent (`[tool] summary duration`, with a red `(error)` on failure); the summary of an `agent` call is `name (model): first prompt line`
-- one faint line per subagent run when it finishes, such as `explorer finished 9.5s · 75.9k tokens · 8 tools` with the agent name in the accent colour (a red `(error)` on failure, indented per nesting level for a subagent's own subagents); subagent tool calls and text are not printed, see the agent list below
+- the primary agent's text, committed line by line as lines complete, in the default foreground. Each message starts with an accent-coloured `● ` on its first line and later lines are indented by two columns. Text is wrapped to the terminal width with the same marker and indent, in the live tail (cut to its last 6 rows) and when the line is committed, so outside fenced blocks it does not move when committed; lines inside a fenced block are never wrapped when committed (they stay verbatim and the terminal wraps them, so they can change shape on commit), and before the first window size is known nothing is wrapped
+- one faint line per finished tool call of the primary agent (`[tool] summary duration`, with a red `(error)` on failure); the `agent` tool's own line is not printed, because the subagent run prints a finish line (next item)
+- one faint line per subagent run when it finishes, such as `✓ explorer · map the auth flow · 9.5s · 75.9k tokens · 8 tools` (`1 tool` in the singular) with the agent name in the accent colour; on failure the marker is `✗` and a red `(error)` follows; indented per nesting level for a subagent's own subagents. Subagent tool calls and text are not printed, see the agent list below
 - a faint summary after each turn: turn duration, the request count when above one, and the prompt and completion tokens summed over every request of the turn including subagents, such as `42.0s · 4 requests · 38.4k in · 1.2k out` (token parts are left out when no usage was reported); errors (red) and `cancelled` before it. Warnings are yellow
 
 Spacing: exactly one blank line between a block of tool or finish lines and the agent text that follows, and between agent text and the tool lines that follow; none inside a run of tool lines, and the blank line before your own message stays. A run of blank lines the model puts inside its text is printed as one blank line, except inside a fenced block where blank lines are kept exactly; blank lines at the start or end of a message are dropped.
@@ -132,15 +134,24 @@ Live area, redrawn below it, top to bottom:
 - the input: `› ` and the text, continuation rows indented to the same column, 1 to 8 rows, no border
 - a second dim rule
 - a dim info line: `agent · model · ctx ...`, the model as written (alias when used) and the context meter in its own colour
-- while a turn runs, or after moving into it, a blank line and the agent list, with the activity of one subagent below it when opened
+- while a turn runs, or after moving into it, a blank line, a faint key hint (when there is a subagent to select) and the agent list, with the activity of one subagent below it when opened
 
-The agent list has one line per active run, the primary (`●`) first and then the subagents (`○`) in start order: `● name  activity  elapsed`, where the activity is `waiting for provider`, `thinking`, `streaming`, or `tool: summary`, and the elapsed time is that of the activity. Right-aligned are the run's total time and the tokens it has used so far, such as `12m 6s · 183.9k tokens`. A run with several tools running shows `N tools` and one indented line per tool. On a narrow terminal the activity is truncated first, then the right-aligned part is dropped. Rules and lines follow the terminal width.
+The agent list has one row per run, the primary (`●`) first and then the subagents (`○` running, `✓` finished, `✗` failed) in start order, behind a two-column gutter that holds `› ` on the selected row while focus is in the list:
+
+```
+› ○ explorer · fast  map the auth flow  Reading handler.go  6.0s       6s · 51.9k
+  ✓ reviewer · openrouter/openai/gpt-5  check error handling          9s · 12.4k
+```
+
+A row is the agent name (accent colour), ` · ` and the model as written (the alias when one is used, faint), for a subagent its task label, and while the run is active its current activity with that activity's elapsed time; right-aligned are the run's total time and the tokens it has used so far, such as `26s · 51.9k`. The label is the `description` the calling agent gave, else the first line of its prompt, cut to 40 display cells. The primary has no label. Finished rows are faint, keep the label and show no activity. The activity reads `waiting for model`, `thinking`, `responding`, `Reading <file>`, `Writing <file>`, `Editing <file>` (file base name), `Running <command>`, `Delegating to <agent>: <label>`, or `<tool>: <summary>` for any other tool; the reply line above the input uses the same wording. A run with several tools running shows `N tools` and one indented line per tool. On a narrow terminal the activity is truncated first, then the label, then the right-aligned part is dropped; the marker, name and model stay. Rules and lines follow the terminal width.
+
+The hint line directly above the list is `↓ agents` while focus is in the input and a subagent row exists, and `↑/↓ select · enter view · esc back` while focus is in the list.
 
 The context meter is the primary agent's prompt plus completion tokens of its latest request: `ctx 25% 68.0k/272.0k` with a configured window, `ctx 68.0k` without one, nothing before the first response. It turns yellow from 70% and red from 90%; nothing else happens at any level. `/clear` resets it and a resumed session restores it.
 
-Subagents that finished in the turn stay in the list, dimmed, with `✓` (or `✗` on error) instead of `○` and their final time and tokens. Every subagent run keeps its last 200 activity lines in memory: its finished tool lines and its text, line by line (control characters removed). They are kept until the next turn starts or `/clear`, so the list and the activity of a finished run stay available after the turn ends; the list is hidden when idle unless focus is in it. Subagent reasoning is never shown.
+Subagents that finished in the turn stay in the list, faint, with `✓` (or `✗` on error) instead of `○`, their label, and their final time and tokens. Every subagent run keeps its last 200 activity lines in memory: its finished tool lines and its text, line by line (control characters removed). They are kept until the next turn starts or `/clear`, so the list and the activity of a finished run stay available after the turn ends; the list is hidden when idle unless focus is in it. Subagent reasoning is never shown.
 
-The list is navigable. `down` on the last input line (or with an empty input) moves focus to the first subagent row; `up` and `down` select a row (shown in reverse video), `up` on the first row goes back to the input. `enter` opens the selected run's activity directly under the list, or closes it when it is already open: a dim header (agent, model as written, state, total time, tokens) and the last 12 lines of its log, cut to the terminal width and updated live. `esc` closes an open activity, otherwise returns to the input. Typing a printable key in the list returns to the input and inserts it. The selection follows the run, not the row.
+The list is navigable. `down` on the last input line (or with an empty input) moves focus to the first subagent row; `up` and `down` select a row (marked by the `›` in the gutter), `up` on the first row goes back to the input. `enter` opens the selected run's activity directly under the list, or closes it when it is already open: a faint rule with `agent · label` near its left end, then the last 12 lines of its log, indented, cut to the terminal width and updated live. `esc` closes an open activity, otherwise returns to the input. Typing a printable key in the list returns to the input and inserts it. The selection follows the run, not the row.
 
 | Key | Action |
 | --- | --- |
@@ -184,7 +195,7 @@ You review code changes. Report findings ordered by severity.
 
 ### Subagents
 
-The `agent` tool takes `agent`, `prompt` and an optional `model` (one of the aliases under `models`, for this call only). The subagent runs in process with a fresh conversation, its own prompt, model, effort and tools, and the same working directory. Its final text is the tool result; a failure becomes an error result and the caller continues. Several `agent` calls in one reply run in parallel. Chains are limited to 3 runs deep. Events from subagents carry `parent_run_id`, and the guard receives the subagent's name for its shell commands.
+The `agent` tool takes `agent`, `prompt`, an optional `model` (one of the aliases under `models`, for this call only) and an optional `description`, a three to five word label for the task that the chat shows in its agent list (without it the first line of the prompt is the label; either way it is cut to 40 display cells, control characters removed, and the `agent` tool's one-line summary is `agent (model): label`). The `description` is offered on every provider, including the Claude Code bridge. The subagent runs in process with a fresh conversation, its own prompt, model, effort and tools, and the same working directory. Its final text is the tool result; a failure becomes an error result and the caller continues. Several `agent` calls in one reply run in parallel. Chains are limited to 3 runs deep. Events from subagents carry `parent_run_id`, and the guard receives the subagent's name for its shell commands.
 
 ### Instructions
 
@@ -208,6 +219,19 @@ Output is reduced before the model sees it, without hiding what it cannot get ba
 When the total cap or a line cap dropped content, the output after step 1 (nothing else removed) is also written to a random file under `<temp dir>/agent-cli-<uid>/` (mode 0600, directory 0700; a directory that is a symlink, owned by someone else or open to others is not used), streamed to disk and limited to 50 MB (the file's last line and the notice say when it stops). The notice gives the path and the line count; the model reads it with `read` using `offset` and `limit`. Nothing is written when nothing was dropped; collapsing repeats does not count. If the file cannot be created the notice says so and the result is otherwise the same.
 
 `read` cuts each line to 500 bytes with the same suffix. With `limit` 1 the cap is 8,192 bytes, so the model can fetch one long line it needs; the suffix says so. Line numbers are unchanged, and `read` neither collapses repeats nor strips ANSI sequences.
+
+### Images
+
+`read` also returns image files to the model: PNG, JPEG, GIF and WebP, recognised by their first bytes, not by the file extension (a `.png` file holding text is read as text). Any other binary file is still refused. The model gets the image and one line of text, `<path>: <type>, <W>x<H>`, plus `, scaled to <w>x<h>` when it was made smaller, and a sentence saying it sees the image during this turn only. `offset` and `limit` are ignored for images.
+
+- Files over 20 MiB, and images over 8,000 pixels on a side or 40 megapixels, are refused with a message.
+- A PNG, JPEG or WebP whose long edge is at most 1,568 pixels and whose file is at most 3.5 MiB is sent unchanged. Otherwise it is scaled down to a long edge of 1,568 pixels (never enlarged, aspect ratio kept) and re-encoded: JPEG as JPEG at quality 85, everything else as PNG; a result still over 3.5 MiB becomes JPEG at quality 85, and if that is still too large the read fails. A GIF is always sent as its first frame in PNG.
+- Every image is decoded once to check it, so a corrupt file fails in the tool, not at the provider. At most two images are decoded at the same time.
+- EXIF orientation is not applied: a photo stored rotated is sent as stored.
+
+Images are shown only during the turn in which they were read. When the turn ends, successfully or not, their data is dropped from the conversation; the tool results' text stays, so the model reads the file again if it needs the image later. A failed model request also drops them, so a model or backend without image support cannot leave the chat stuck. Session files never contain image data, and a resumed session has none. Images cost many prompt tokens (measured for a 2400 by 1600 image: about 4,800 on Claude, about 36,900 on gpt-4o-mini), which is why they are not kept.
+
+On an OpenAI-compatible provider the images of one model reply's tool calls are sent in one extra user message after the tool results, each preceded by `Image from <tool> <file name>:`. On the `claude-code` provider the image goes into the tool result itself, and Claude Code keeps it in its own transcript for later turns.
 
 ### Skills
 

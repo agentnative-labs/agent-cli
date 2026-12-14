@@ -1,19 +1,21 @@
 # agent-cli
 
-A minimal personal coding agent CLI in Go: an OpenAI-compatible Chat Completions client (or a Claude Code bridge) with read, write, edit, bash and subagent tools, an inline chat TUI and a headless `run`. It is deliberately small, so every addition must justify its size.
+A minimal personal coding agent CLI in Go: an OpenAI-compatible Chat Completions client (or a Claude Code bridge) with read, write, edit, bash and subagent tools, an inline chat TUI and a headless `run`.
 
 ## Checks
 Only mise runs the toolchain: `mise run fmt`, `mise run lint`, `mise run test` (race detector), `mise run build`; anything else through `mise exec -- go ...`. Never run `mise run cp` (it installs into the owner's `~/.local/bin`).
 
 ## Rules
 - Lint allows at most 400 lines per `.go` file (tests included) and 80 lines per non-test function. Split files by topic; never raise the limits.
-- No new module dependencies without the owner's approval. The LLM client, SSE parser and MCP server are hand written on the standard library on purpose.
+- No new module dependencies without the owner's approval.
+- A behaviour change updates README.md and the matching file under docs/ in the same change.
 - No magic values: tool names, event kinds, flag and environment names, statuses and limits are named constants.
 - Comments explain why, not what. No to-do markers in comments. No em dash characters anywhere in the repository.
 - Tests never touch the real home, user config, state directory, `~/.agents` or `~/.claude`, and never run the real `claude` binary (one opt-in live test excepted). Locations are injectable for that reason.
 - In the TUI, text from a model, a tool or a stored session is sanitised of control characters first (`sanitize` in internal/tui).
 - API keys are referenced by environment variable name only; they never appear in logs, errors, events, session files or the bash tool's child environment.
 - Minimal by intent: no speculative options, plugin points or abstractions without a second user.
+- Keep it small: every addition must justify its size; prefer deleting code to adding options.
 
 ## Packages
 - cmd/agent-cli: entry point, flags, subcommands (`run`, `agents`, `sessions`, `version`), chat start-up

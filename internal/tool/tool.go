@@ -49,6 +49,8 @@ type Call struct {
 type Result struct {
 	Text    string
 	IsError bool
+	// Image is an image for the model to see alongside Text; read sets it for image files.
+	Image *Image
 }
 
 type Tool interface {

@@ -24,6 +24,12 @@ type Message struct {
 	Content    string     `json:"content"`
 	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string     `json:"tool_call_id,omitempty"`
+	// Images are in memory only: no JSON encoding includes them, so they never reach a
+	// session file; the request builder sends them (see wireMessages).
+	Images []Image `json:"-"`
+	// Synthetic marks the user message the loop adds to carry tool images; it is not
+	// the user's own text and WithoutImages removes it.
+	Synthetic bool `json:"-"`
 }
 
 type ToolCall struct {

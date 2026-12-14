@@ -63,7 +63,7 @@ func (r *run) agentToolDef() (llm.ToolDef, error) {
 
 // runSubagent runs the requested agent in process on a fresh conversation. Failures
 // become error results so the caller can carry on.
-func (r *run) runSubagent(ctx context.Context, args json.RawMessage) tool.Result {
+func (r *run) runSubagent(ctx context.Context, callID string, args json.RawMessage) tool.Result {
 	var a subagentArgs
 	err := tool.Validate(r.agentSchema(), args)
 	if err == nil {
@@ -86,6 +86,7 @@ func (r *run) runSubagent(ctx context.Context, args json.RawMessage) tool.Result
 		Conversation: &Conversation{},
 		Prompt:       a.Prompt,
 		Label:        tool.Label(a.Description, a.Prompt),
+		CallID:       callID,
 		Tools:        r.Tools,
 		Config:       r.Config,
 		Client:       r.Client,

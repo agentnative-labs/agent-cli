@@ -92,6 +92,8 @@ type Record struct {
 	Token      string            `json:"token"`
 	Tools      []json.RawMessage `json:"tools"`
 	Results    []string          `json:"results"`
+	// RawResults are the tools/call results as received, in the order of Results.
+	RawResults []json.RawMessage `json:"raw_results"`
 	Done       bool              `json:"done"`
 }
 

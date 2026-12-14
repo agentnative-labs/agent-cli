@@ -107,6 +107,10 @@ func (r *run) bridgedCall(subagents chan struct{}) mcp.Handler {
 			}
 		}
 		res := r.callTool(ctx, name, args)
-		return mcp.Result{Text: res.Text, IsError: res.IsError}
+		out := mcp.Result{Text: res.Text, IsError: res.IsError}
+		if res.Image != nil {
+			out.Image = &mcp.Image{MIME: res.Image.MIME, Data: res.Image.Data}
+		}
+		return out
 	}
 }

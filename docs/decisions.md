@@ -8,7 +8,7 @@ D1. agent-cli is a personal, minimal coding agent CLI. A previous attempt by the
 
 D2. OpenAI-compatible Chat Completions with streaming and tools is the only HTTP protocol. It is the surface every targeted backend implements (the owner's gateways and OpenRouter). The client is hand written instead of using an SDK because real backends deviate from the schema (missing tool call index or id, reasoning text in `reasoning_content` or `reasoning`, usage on different chunks, no `[DONE]`), and tolerating that in owned code is shorter than working around an SDK. Code: `internal/llm/client.go`, `internal/llm/stream.go`.
 
-D3. Not included, by decision: an MCP client (the internal MCP server only serves the Claude Code bridge), context compaction, approval prompts, sandboxing, telemetry or any data collection, a web search tool, a web fetch tool for now (agents use curl and a headless browser CLI through bash), and a session retention policy (stored sessions are never deleted). `webfetch` and session retention also appear under Deferred. Code: absent by design; see README "Not included" and ROADMAP "Not planned".
+D3. Not planned (see ROADMAP 'Not planned'): an MCP client, context compaction, approval prompts, sandboxing, telemetry or any data collection, a web search tool. Deferred, not built today: a web fetch tool (agents use curl and a headless browser CLI through bash) and session retention (stored sessions are never deleted).
 
 ## Safety model
 
@@ -30,7 +30,7 @@ D10. Every assistant tool call id has exactly one tool message before the next r
 
 D11. Subagents run in process with a fresh conversation, their own model and tool list, at most three runs deep (the primary counts as one), with callable agents restricted by the caller's tool list and an optional per-call model alias. Code: `internal/agent/subagent.go`.
 
-D12. Configuration, agent definitions, skills and instruction files are reloaded as one immutable snapshot at the start of every agent run (each primary turn and each subagent call), so edits apply on the next call without a file watcher. A failed load keeps the last good snapshot and emits one warning. Measured cost of a load with 6 agents and 11 skills: about 0.4 ms. Code: `internal/agent/reload.go`.
+D12. Configuration, agent definitions and skills are reloaded as one immutable snapshot at the start of every agent run (each primary turn and each subagent call), so edits apply on the next call without a file watcher. Instruction files (`AGENTS.md`) are not part of the snapshot: they are read from disk again whenever a run builds its system prompt. A failed load keeps the last good snapshot and emits one warning. Measured cost of a load with 6 agents and 11 skills: about 0.4 ms. Code: `internal/agent/reload.go`, `internal/agent/definition.go` (`SystemPrompt`).
 
 D13. Instruction files are the user-level `~/.agents/AGENTS.md`, then every `AGENTS.md` from the git root down to the working directory. They go to every agent including subagents, because subagents need the project's conventions and the primary should not have to repeat them. Code: `internal/agent/definition.go` (`SystemPrompt`, `instructionDirs`).
 
@@ -72,13 +72,25 @@ D29. At most four `agent` tool calls run at once within one bridged run, since e
 
 D30. A second bridge (Codex CLI through `codex app-server`, where the host keeps the loop and receives tool calls one at a time) should plug in at the `llm` client level, not by generalising the Claude Code bridge. Only the per-call tool function is shared. Code: not implemented; see ROADMAP backlog and [providers.md](providers.md).
 
+## Images
+
+D32. The `read` tool recognises PNG, JPEG, GIF and WebP by sniffing the file's first bytes, not by extension, and returns the image to the model with a one-line text description instead of refusing it as binary. Any other binary file is refused as before; a file with an image extension that does not sniff as an image is handled as whatever it sniffs as. Images over 1,568 pixels on the long edge or 3.5 MiB are scaled and re-encoded; files over 20 MiB and images over 8,000 pixels on a side or 40 megapixels are refused; at most two decodes run at once. EXIF orientation is not applied (known limitation). Code: `internal/tool/read.go`, `internal/tool/image.go`.
+
+D33. Images are shown to the model only during the turn in which they were read; when the turn ends (success, failure or cancellation) their bytes and the message carrying them are dropped from the conversation, and the tool result's text says so, so the model reads the file again when it needs the image later. This is the one deliberate exception to "no compaction" (D3), chosen by the owner because images are re-sent on every request and cost up to tens of thousands of prompt tokens each on some models (providers.md). Session files therefore never contain image data, and a resumed session has none. Code: `internal/agent/run.go` (`loop`), `internal/llm/image.go` (`WithoutImages`), `internal/session/session.go` (`Recorder.Save`).
+
+D34. On OpenAI-compatible providers a `tool` message carries text only, because some backends silently drop images there. After all tool messages of an assistant turn, one user message (never one per tool result) carries that turn's images, each preceded by a short text label. The message is marked synthetic: it is not the user's text, so the title, the resume recap and the bridge transcript skip it. Code: `internal/agent/images.go`, `internal/llm/image.go` (`wireMessages`).
+
+D35. On the Claude Code bridge the image goes into the MCP `tools/call` result as an image content block next to the text block. Claude Code keeps its own transcript, so D33's dropping does not apply inside a bridged conversation. Code: `internal/agent/bridge.go` (`bridgedCall`), `internal/mcp/server.go` (`toolsCall`).
+
+D36. If a provider request fails while the conversation holds images from the current turn, the images are dropped before the error is returned, so a model or backend without image support cannot leave the conversation permanently unusable. Code: `internal/agent/run.go` (`loop`).
+
 ## Process
 
 D31. Size figures quoted while building (per-task line budgets, a 5,000 line total) were planning estimates, not rules. The enforced limits are the lint limits only (400 lines per file, 80 per non-test function). Code: `.golangci.yml`.
 
 ## Deferred
 
-- Image input: attaching images to a user message and reading image files with the read tool. Planned next. Open points: tool results carrying images on OpenAI-compatible backends, vision capability per model, image size, session storage.
+- Image input phase 2: attaching images to the user's own message. Reading image files with the read tool is done (D32 to D36); phase 2 reuses `tool.ProcessImage`, `llm.Message.Images` and `llm.WithoutImages`. Open point: vision capability per model.
 - Outline tool for large files across TypeScript, JavaScript, PHP, Python, Go and Rust (a tree-sitter port versus optional universal-ctags).
 - `webfetch` tool.
 - Codex CLI bridge (see D30).

@@ -61,17 +61,17 @@ func TestMeterInViewAndClear(t *testing.T) {
 	}
 }
 
-func TestResumeRecapAndRequest(t *testing.T) {
+func TestResumeReplayAndRequest(t *testing.T) {
 	conv := &agent.Conversation{Messages: []llm.Message{
 		{Role: llm.RoleUser, Content: "earlier question"},
-		{Role: llm.RoleAssistant, Content: "one\ntwo\nthree\nfour\nfive"},
+		{Role: llm.RoleAssistant, Content: "one\ntwo"},
 	}}
 	opts := Options{Header: []string{"tester  fake/model-x  /p  session 0123abcd"}, Meter: Meter{Usage: &llm.Usage{PromptTokens: 50, CompletionTokens: 10}, Window: 1000}}
 	h := newHarnessWith(t, opts, conv, llmtest.TextReply("later answer"))
-	h.until("header", func() bool { return len(h.printed) > 0 })
-	want := []string{opts.Header[0] + dim.Render(helpHint), dim.Render("> earlier question"), dim.Render("one"), dim.Render("two"), dim.Render("three"), dim.Render(recapMore)}
-	if !slices.Equal(h.printed, want) {
-		t.Fatalf("printed %q\nwant %q", h.printed, want)
+	h.firstSize(replayWidth)
+	want := []string{opts.Header[0] + helpHint, "", "› earlier question", "● one", "  two", resumedRule(replayWidth)}
+	if got := plainAll(h.printed); !slices.Equal(got, want) {
+		t.Fatalf("printed %q\nwant %q", got, want)
 	}
 	if !strings.Contains(h.m.View().Content, "ctx 6% 60/1.0k") {
 		t.Fatalf("restored meter missing:\n%s", h.m.View().Content)
@@ -103,6 +103,7 @@ func TestCancelledTurnSavedAndResumed(t *testing.T) {
 		t.Fatalf("stored roles %s", got)
 	}
 	resumed := newHarnessWith(t, Options{}, &agent.Conversation{Messages: agent.RepairHistory(stored.Messages)}, llmtest.TextReply("after"))
+	resumed.firstSize(replayWidth)
 	resumed.submit("second")
 	resumed.until("resumed turn", resumed.idle)
 	msgs := resumed.srv.Requests()[0].Messages
@@ -139,8 +140,8 @@ func TestSanitizedOutput(t *testing.T) {
 	const clean = "a]52;c;aGk=b[31mcd"
 	conv := &agent.Conversation{Messages: []llm.Message{{Role: llm.RoleUser, Content: evil}, {Role: llm.RoleAssistant, Content: evil}}}
 	h := newHarnessWith(t, Options{Header: []string{evil}}, conv)
-	h.until("header", func() bool { return len(h.printed) > 0 })
-	if want := []string{clean + dim.Render(helpHint), dim.Render(recapPrefix + clean), dim.Render(clean)}; !slices.Equal(h.printed, want) || h.m.title != clean {
+	h.firstSize(replayWidth)
+	if want := []string{clean + helpHint, "", "› " + clean, "● " + clean, resumedRule(replayWidth)}; !slices.Equal(plainAll(h.printed), want) || h.m.title != clean {
 		t.Fatalf("printed %q title %q", h.printed, h.m.title)
 	}
 	s := newScript(t)
@@ -187,18 +188,6 @@ func (f *fakeRecorder) Save(_ []llm.Message, _ *session.ClaudeCode, model string
 func (f *fakeRecorder) Reset() (string, error) {
 	f.resets++
 	return "0123456789", nil
-}
-
-func TestRecapSkipsSyntheticMessage(t *testing.T) {
-	msgs := []llm.Message{
-		{Role: llm.RoleUser, Content: "look at a.png"},
-		{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "c1"}}},
-		{Role: llm.RoleTool, ToolCallID: "c1", Content: "a.png: image/png"},
-		{Role: llm.RoleUser, Synthetic: true, Content: "Image from read a.png:"},
-	}
-	if got := recap(msgs); len(got) != 1 || got[0] != dim.Render(recapPrefix+"look at a.png") {
-		t.Fatalf("recap %q", got)
-	}
 }
 
 func roles(msgs []llm.Message) string {

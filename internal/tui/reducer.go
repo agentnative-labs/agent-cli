@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/semiherdogan/agent-cli/internal/agent"
 	"github.com/semiherdogan/agent-cli/internal/tool"
 )
@@ -18,6 +20,8 @@ const (
 	cancelledLine   = "cancelled"
 	errorLinePrefix = "error: "
 	tenth           = 100 * time.Millisecond
+
+	toolNameMaxWidth = 40
 
 	requestsUnit  = " requests"
 	inTokensUnit  = " in"
@@ -285,7 +289,13 @@ func (r *Reducer) depth(run *runState) int {
 }
 
 func toolLine(ev agent.Event) string {
-	return faintLine(fmt.Sprintf("[%s] %s %s", ev.Tool, ev.Summary, formatDuration(eventTime(ev))), ev.IsError)
+	return faintLine(toolHead(ev.Tool, ev.Summary)+" "+formatDuration(eventTime(ev)), ev.IsError)
+}
+
+// toolHead keeps a model-chosen tool name to one short line so it cannot forge a separator or marker.
+func toolHead(name, summary string) string {
+	name = ansi.Truncate(strings.Join(strings.Fields(name), " "), toolNameMaxWidth, "")
+	return fmt.Sprintf("[%s] %s", name, summary)
 }
 
 func eventTime(ev agent.Event) time.Duration {

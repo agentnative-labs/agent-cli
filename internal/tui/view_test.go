@@ -192,18 +192,6 @@ func TestMessagesInScrollback(t *testing.T) {
 	}
 }
 
-func TestRecapContinuationLines(t *testing.T) {
-	conv := &agent.Conversation{Messages: []llm.Message{
-		{Role: llm.RoleUser, Content: "first\n\nthird"},
-		{Role: llm.RoleAssistant, Content: "answer"},
-	}}
-	h := newHarnessWith(t, Options{}, conv)
-	want := []string{dim.Render("> first"), "", dim.Render("  third"), dim.Render("answer")}
-	if !slices.Equal(h.printed, want) {
-		t.Fatalf("recap %q, want %q", h.printed, want)
-	}
-}
-
 func TestCompactCountAndTotals(t *testing.T) {
 	for n, want := range map[int]string{
 		0: "0", 999: "999", 1000: "1.0k", 6349: "6.3k", 183_900: "183.9k",

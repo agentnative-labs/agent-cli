@@ -56,6 +56,11 @@ type program struct {
 
 func startProgram(t *testing.T, prompt string, script ...llmtest.Handler) *program {
 	t.Helper()
+	return startProgramWith(t, Options{Header: []string{"header"}, Prompt: prompt}, nil, script...)
+}
+
+func startProgramWith(t *testing.T, opts Options, conv *agent.Conversation, script ...llmtest.Handler) *program {
+	t.Helper()
 	srv := llmtest.New(t, script...)
 	cfg, err := config.Parse(fmt.Appendf(nil, "default_model: fake/model-x\nproviders:\n  fake:\n    base_url: %s\n", srv.URL))
 	if err != nil {
@@ -63,16 +68,17 @@ func startProgram(t *testing.T, prompt string, script ...llmtest.Handler) *progr
 	}
 	p := &program{t: t, out: &syncBuffer{}, slow: slowTool{started: make(chan struct{}, 4)}, done: make(chan error, 1)}
 	params := agent.RunParams{
-		Definition: agent.Definition{Name: testAgent, Prompt: "test prompt", Tools: []string{slowName}},
-		Tools:      tool.NewRegistry(p.slow),
-		Config:     cfg,
-		Client:     llm.NewClient(),
-		Cwd:        t.TempDir(),
+		Definition:   agent.Definition{Name: testAgent, Prompt: "test prompt", Tools: []string{slowName}},
+		Conversation: conv,
+		Tools:        tool.NewRegistry(p.slow),
+		Config:       cfg,
+		Client:       llm.NewClient(),
+		Cwd:          t.TempDir(),
 	}
 	pr, pw := io.Pipe()
 	p.in = pw
 	t.Cleanup(func() { _ = pw.Close() })
-	go func() { p.done <- Run(params, Options{Header: []string{"header"}, Prompt: prompt}, pr, p.out) }()
+	go func() { p.done <- Run(params, opts, pr, p.out) }()
 	return p
 }
 

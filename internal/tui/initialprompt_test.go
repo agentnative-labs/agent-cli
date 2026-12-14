@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/semiherdogan/agent-cli/internal/agent"
 	"github.com/semiherdogan/agent-cli/internal/llm"
 	"github.com/semiherdogan/agent-cli/internal/llmtest"
 	"github.com/semiherdogan/agent-cli/internal/session"
@@ -96,18 +95,4 @@ func TestInitialPromptIsSanitised(t *testing.T) {
 	if shown := strings.Join(h.printed, "\n"); strings.Contains(shown, "\x1b]") || strings.ContainsRune(shown, '\x07') || strings.ContainsRune(shown, '\u202e') {
 		t.Fatalf("printed %q", shown)
 	}
-}
-
-func TestInitialPromptAfterRecap(t *testing.T) {
-	conv := &agent.Conversation{Messages: []llm.Message{
-		{Role: llm.RoleUser, Content: "earlier question"},
-		{Role: llm.RoleAssistant, Content: "earlier answer"},
-	}}
-	h := newHarnessWith(t, Options{Header: []string{"header"}, Prompt: "next"}, conv, llmtest.TextReply("later"))
-	h.until("turn end", func() bool { return len(h.srv.Requests()) == 1 && h.idle() })
-	msgs := h.srv.Requests()[0].Messages
-	if len(msgs) != 4 || msgs[1].Content != "earlier question" || msgs[2].Content != "earlier answer" || msgs[3].Content != "next" {
-		t.Fatalf("request %+v", msgs)
-	}
-	h.wantPrinted(dim.Render("> earlier question"), "› next")
 }

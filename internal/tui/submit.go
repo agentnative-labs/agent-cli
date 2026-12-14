@@ -17,7 +17,8 @@ var slashCommands = []string{commandHelp, commandClear, commandQuit}
 
 func (m *Model) submit() tea.Cmd {
 	text := strings.TrimSpace(m.input.Value())
-	if m.running && text != commandHelp {
+	// The text stays in the input; the initial prompt must stay the first message.
+	if m.replaying || (m.running && text != commandHelp) {
 		return nil
 	}
 	command := slices.Contains(slashCommands, text)

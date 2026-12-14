@@ -34,9 +34,6 @@ const (
 	lineSeparator    = 0x2028
 	paraSeparator    = 0x2029
 
-	recapMaxLines = 3
-	recapMore     = "..."
-
 	warningPrefix   = "warning: "
 	saveFailed      = "session not saved: "
 	newSessionLabel = "; new session "
@@ -147,37 +144,6 @@ func prefixLines(prefix string, lines []string) []string {
 			out[i] = prefix + line
 		case line != "":
 			out[i] = indent + line
-		}
-	}
-	return out
-}
-
-// recap shows where a resumed conversation stopped: the last user message and the
-// last assistant text, a few lines each.
-func recap(msgs []llm.Message) []string {
-	var user, assistant string
-	for _, m := range msgs {
-		switch {
-		case m.Role == llm.RoleUser && !m.Synthetic:
-			user = m.Content
-		case m.Role == llm.RoleAssistant && m.Content != "":
-			assistant = m.Content
-		}
-	}
-	var out []string
-	for _, part := range []struct{ prefix, text string }{{recapPrefix, user}, {"", assistant}} {
-		if part.text == "" {
-			continue
-		}
-		lines := strings.Split(strings.TrimSpace(sanitize(part.text)), "\n")
-		if len(lines) > recapMaxLines {
-			lines = append(lines[:recapMaxLines], recapMore)
-		}
-		for _, line := range prefixLines(part.prefix, lines) {
-			if line != "" {
-				line = dim.Render(line)
-			}
-			out = append(out, line)
 		}
 	}
 	return out

@@ -38,6 +38,8 @@ const (
 	TypeObject  = "object"
 
 	jsonNull = "null"
+
+	summaryMaxLen = 80
 )
 
 // Call is one invocation. Agent is the name of the calling agent, used by the guard.
@@ -140,7 +142,7 @@ func Validate(s Schema, args json.RawMessage) error {
 }
 
 // Summary is a short one-line description of a call to the named tool for display.
-func Summary(name string, args json.RawMessage, maxLen int) string {
+func Summary(name string, args json.RawMessage) string {
 	var fields map[string]any
 	_ = json.Unmarshal(args, &fields)
 	s := string(args)
@@ -157,8 +159,8 @@ func Summary(name string, args json.RawMessage, maxLen int) string {
 	if i := strings.IndexByte(s, '\n'); i >= 0 {
 		s = s[:i] + " ..."
 	}
-	if r := []rune(s); len(r) > maxLen {
-		s = string(r[:maxLen]) + "..."
+	if r := []rune(s); len(r) > summaryMaxLen {
+		s = string(r[:summaryMaxLen]) + "..."
 	}
 	return s
 }

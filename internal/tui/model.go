@@ -41,7 +41,6 @@ const (
 	// inputMaxContentRows lifts the textarea's default of refusing input past its visible height.
 	inputMaxContentRows = 10000
 
-	recapPrefix   = "> "
 	clearedNotice = "conversation cleared"
 )
 
@@ -122,9 +121,13 @@ type Model struct {
 	frame    int // spinner frame, advanced per tick
 	running  bool
 	progress bool // the working sequence was queued and the idle one is not yet
-	prompt   string
-	quitting bool
-	cancel   context.CancelFunc
+	// replaying is set from a resumed conversation until its replay is printed; submit waits for it.
+	replaying bool
+	// sized and profiled record that the first window size and colour profile were handled; both gate the replay.
+	sized, profiled bool
+	prompt          string
+	quitting        bool
+	cancel          context.CancelFunc
 	// title is the session title: the first user message, shown in the top rule.
 	title string
 	// focusList says the agent list has the keys; selected and detail are run ids, detail being the open activity view.
@@ -200,7 +203,7 @@ func newModel(ctx context.Context, params agent.RunParams, opts Options, clock f
 		}
 		m.header = append(m.header, line)
 	}
-	m.header = append(m.header, recap(m.params.Conversation.Messages)...)
+	m.replaying = len(m.params.Conversation.Messages) > 0
 	m.reducer.meter = opts.Meter
 	m.params.Sink = m.events.push
 	m.params.Interactive = true
@@ -228,6 +231,10 @@ func newModel(ctx context.Context, params agent.RunParams, opts Options, clock f
 // Init starts the turn for Options.Prompt here, not from a later message: the turn is marked
 // running before any key is handled, so typed text can never overtake the prompt.
 func (m *Model) Init() tea.Cmd {
+	if m.replaying {
+		// The header is printed with the replay, in one write: a separate print here could land after it.
+		return replayWait()
+	}
 	header := m.printLines(m.header)
 	if m.prompt == "" {
 		return header
@@ -239,12 +246,19 @@ func (m *Model) Init() tea.Cmd {
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.width, m.reducer.width = msg.Width, msg.Width
-		m.input.SetWidth(msg.Width)
-		return m, nil
+		// A non-terminal output reports 0x0, which is no size.
+		if msg.Width > 0 {
+			m.width, m.reducer.width = msg.Width, msg.Width
+			m.input.SetWidth(msg.Width)
+		}
+		m.sized = true
+		return m, m.replayIfReady()
+	case replayWaitMsg:
+		return m, m.replay()
 	case tea.ColorProfileMsg:
 		m.profile = msg.Profile
-		return m, nil
+		m.profiled = true
+		return m, m.replayIfReady()
 	case tea.PasteMsg:
 		if cmd, ok := m.pasteAttach(msg.Content); ok {
 			return m, cmd

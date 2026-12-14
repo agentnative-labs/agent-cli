@@ -28,7 +28,11 @@ const (
 	skillsSubdir  = "skills"
 	agentFileExt  = ".md"
 
-	keyCatalog = "catalog"
+	keyCatalog      = "catalog"
+	keyInstructions = "instructions"
+
+	// projectAgentsToken inside agent(...) stands for every callable project-level agent.
+	projectAgentsToken = "project:*"
 )
 
 // Catalog is everything loaded from the user and project .agents directories.
@@ -41,13 +45,14 @@ type Catalog struct {
 }
 
 type fileHeader struct {
-	Name        string `yaml:"name"`
-	Description string `yaml:"description"`
-	Model       string `yaml:"model"`
-	Effort      string `yaml:"effort"`
-	Tools       any    `yaml:"tools"`
-	Skills      any    `yaml:"skills"`
-	Catalog     any    `yaml:"catalog"`
+	Name         string `yaml:"name"`
+	Description  string `yaml:"description"`
+	Model        string `yaml:"model"`
+	Effort       string `yaml:"effort"`
+	Tools        any    `yaml:"tools"`
+	Skills       any    `yaml:"skills"`
+	Catalog      any    `yaml:"catalog"`
+	Instructions any    `yaml:"instructions"`
 }
 
 type root struct {
@@ -159,22 +164,32 @@ func (h fileHeader) definition(path, body string) (Definition, error) {
 			return Definition{}, err
 		}
 	}
-	switch v := h.Catalog.(type) {
-	case nil:
-	case bool:
-		d.CatalogOff = !v
-	default:
-		return Definition{}, fmt.Errorf("%s: must be true or false", keyCatalog)
-	}
 	var err error
+	if d.CatalogOff, err = switchedOff(keyCatalog, h.Catalog); err != nil {
+		return Definition{}, err
+	}
+	if d.InstructionsOff, err = switchedOff(keyInstructions, h.Instructions); err != nil {
+		return Definition{}, err
+	}
 	if d.skills, err = stringList(h.Skills); err != nil {
 		return Definition{}, fmt.Errorf("skills: %w", err)
 	}
 	return d, nil
 }
 
+// switchedOff reads an optional boolean key that defaults to true.
+func switchedOff(key string, v any) (bool, error) {
+	switch v := v.(type) {
+	case nil:
+		return false, nil
+	case bool:
+		return !v, nil
+	}
+	return false, fmt.Errorf("%s: must be true or false", key)
+}
+
 // parseTools accepts tool names case-insensitively, plus "agent" for any agent
-// and "agent(a, b)" for only those agents.
+// and "agent(a, b)" for only those agents; projectAgentsToken in the list adds all project agents.
 func (d *Definition) parseTools(items []string) error {
 	prefix := tool.AgentName + "("
 	for _, item := range items {
@@ -185,7 +200,11 @@ func (d *Definition) parseTools(items []string) error {
 			d.callAll = true
 		case len(item) > len(prefix) && strings.EqualFold(item[:len(prefix)], prefix) && strings.HasSuffix(item, ")"):
 			for _, name := range strings.Split(item[len(prefix):len(item)-1], ",") {
-				if name = strings.TrimSpace(name); name != "" {
+				switch name = strings.TrimSpace(name); name {
+				case "":
+				case projectAgentsToken:
+					d.callProject = true
+				default:
 					d.calls = append(d.calls, name)
 				}
 			}
@@ -265,24 +284,39 @@ func (c *Catalog) resolve(cfg *config.Config) {
 	}
 	for _, name := range names {
 		d := c.Agents[name]
-		d.Callable = nil
-		if d.callAll {
-			// Self is excluded so an agent with no peers does not pay for the agent tool.
-			for _, n := range names {
-				if n != name && callable(n) {
-					d.Callable = append(d.Callable, n)
-				}
-			}
-		} else {
-			for _, n := range d.calls {
-				switch {
-				case !callable(n):
-					c.warn("agent %s: cannot call %q: unknown, without description, or failed to load", name, n)
-				case !slices.Contains(d.Callable, n):
-					d.Callable = append(d.Callable, n)
-				}
-			}
-		}
+		d.Callable = c.callableFor(d, names, callable)
 		c.Agents[name] = d
 	}
+}
+
+// callableFor lists the agents d may call. A project agent comes from the repository being
+// worked on, so it reaches only other project agents, never the owner's user-level ones.
+func (c *Catalog) callableFor(d Definition, names []string, callable func(string) bool) []string {
+	projectOnly := d.Source == SourceProject
+	var out []string
+	if d.callAll {
+		// Self is excluded so an agent with no peers does not pay for the agent tool.
+		for _, n := range names {
+			if n != d.Name && callable(n) && (!projectOnly || c.Agents[n].Source == SourceProject) {
+				out = append(out, n)
+			}
+		}
+		return out
+	}
+	for _, n := range d.calls {
+		switch {
+		case !callable(n):
+			c.warn("agent %s: cannot call %q: unknown, without description, or failed to load", d.Name, n)
+		case projectOnly && c.Agents[n].Source != SourceProject:
+			c.warn("agent %s: cannot call %q: project agents cannot call user-level agents", d.Name, n)
+		case !slices.Contains(out, n):
+			out = append(out, n)
+		}
+	}
+	for _, n := range names {
+		if d.callProject && n != d.Name && c.Agents[n].Source == SourceProject && callable(n) && !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
 }

@@ -16,6 +16,10 @@ const (
 	// maxDepth counts runs in a chain of subagent calls; the primary agent is the first.
 	maxDepth = 3
 
+	// maxListedDescriptionWidth bounds each agent's line in the agent tool description,
+	// which is sent with every request and may come from a repository file.
+	maxListedDescriptionWidth = 200
+
 	agentToolDescription = "Delegate a task to a subagent. It starts with an empty conversation, so the prompt must contain everything it needs. Returns its final answer. Independent delegations can run in parallel.\n\nAgents:"
 	modelArgDescription  = "Model alias overriding the agent's model for this call only."
 	descriptionArgText   = "A three to five word label for this task, shown to the user."
@@ -53,7 +57,7 @@ func (r *run) agentToolDef() (llm.ToolDef, error) {
 	var desc strings.Builder
 	desc.WriteString(agentToolDescription)
 	for _, name := range r.Definition.Callable {
-		fmt.Fprintf(&desc, "\n- %s: %s", name, r.Catalog.Agents[name].Description)
+		fmt.Fprintf(&desc, "\n- %s: %s", name, tool.TruncateCells(r.Catalog.Agents[name].Description, maxListedDescriptionWidth))
 	}
 	return llm.ToolDef{
 		Type:     llm.ToolTypeFunction,

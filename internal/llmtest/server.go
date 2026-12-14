@@ -30,6 +30,8 @@ type Request struct {
 	StreamOptions   map[string]bool     `json:"stream_options"`
 	ReasoningEffort *string             `json:"reasoning_effort"`
 	Header          http.Header         `json:"-"`
+	// Keys are the top-level JSON keys of the body, to tell an omitted field from an empty one.
+	Keys map[string]json.RawMessage `json:"-"`
 }
 
 type Server struct {

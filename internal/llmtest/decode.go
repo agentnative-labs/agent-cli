@@ -32,6 +32,7 @@ func decodeRequest(body []byte) (Request, error) {
 		return Request(v.plain), err
 	}
 	req := Request(v.plain)
+	_ = json.Unmarshal(body, &req.Keys)
 	req.Messages = make([]llm.Message, len(v.Messages))
 	req.Parts = make([][]llm.ContentPart, len(v.Messages))
 	for i, w := range v.Messages {

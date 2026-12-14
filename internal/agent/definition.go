@@ -48,10 +48,14 @@ type Definition struct {
 	Err error
 	// CatalogOff drops the skills catalog from the system prompt; preloaded skills are unaffected.
 	CatalogOff bool
+	// InstructionsOff drops every AGENTS.md from the system prompt.
+	InstructionsOff bool
 
 	callAll bool
 	calls   []string
-	skills  []string
+	// callProject adds every callable project-level agent to Callable at load.
+	callProject bool
+	skills      []string
 }
 
 var builtinDefault = Definition{
@@ -79,11 +83,13 @@ func SystemPrompt(def Definition, cwd string, now time.Time, cat *Catalog) strin
 	var b strings.Builder
 	b.WriteString(def.Prompt)
 	fmt.Fprintf(&b, "\n\n<env>\ncwd: %s\ndate: %s\nplatform: %s/%s\n</env>\n%s", cwd, now.Format(dateLayout), runtime.GOOS, runtime.GOARCH, parallelCallsHint)
-	if cat != nil && cat.UserDir != "" {
-		appendFile(&b, "User instructions from", filepath.Join(cat.UserDir, agentsFile))
-	}
-	for _, dir := range instructionDirs(cwd) {
-		appendFile(&b, "Project instructions from", filepath.Join(dir, agentsFile))
+	if !def.InstructionsOff {
+		if cat != nil && cat.UserDir != "" {
+			appendFile(&b, "User instructions from", filepath.Join(cat.UserDir, agentsFile))
+		}
+		for _, dir := range instructionDirs(cwd) {
+			appendFile(&b, "Project instructions from", filepath.Join(dir, agentsFile))
+		}
 	}
 	if cat == nil || !slices.Contains(def.Tools, tool.ReadName) {
 		return b.String()

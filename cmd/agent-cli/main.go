@@ -184,6 +184,9 @@ func agentsCommand(args []string, stdout, stderr io.Writer) int {
 		if d.CatalogOff {
 			_, _ = fmt.Fprintln(stdout, "    catalog: off")
 		}
+		if d.InstructionsOff {
+			_, _ = fmt.Fprintln(stdout, "    instructions: off")
+		}
 	}
 	_, _ = fmt.Fprintln(stdout, "Skills:")
 	for _, s := range cat.Skills {

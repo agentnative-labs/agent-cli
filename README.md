@@ -209,11 +209,12 @@ effort: high                   # optional; sent as reasoning effort
 tools: read, bash, agent(explorer)   # optional; list or comma string, default all tools
 skills: [go-style]             # optional; SKILL.md bodies appended to the prompt
 catalog: false                 # optional; false leaves the skills catalog out of the prompt, default true
+instructions: false            # optional; false leaves every AGENTS.md out of the prompt, default true
 ---
 You review code changes. Report findings ordered by severity.
 ```
 
-- Tool names are case-insensitive. `agent` lets the agent call any other agent with a description; `agent(a, b)` only those. An unknown tool name skips the file. Other keys (such as `color`) are ignored.
+- Tool names are case-insensitive. `agent` lets the agent call any other agent with a description; `agent(a, b)` only those. Inside the list, `project:*` stands for every project-level agent that has a description, for example `agent(explorer, project:*)`; it is expanded on every run, never adds user-level or embedded agents, skips the caller itself and duplicates, and `agent(project:*)` alone is valid. Any other entry containing a colon is an unknown agent name (dropped with a warning). `project:*` is an explicit opt-in on the calling agent. Project agent files come from the repository you work on and run with the tools their own file grants; which shell commands they may run is defined in agent-guard per project. A project agent can call only other project agents, never your user-level agents (bare `agent` in a project agent means every other project agent with a description; other names are dropped with a warning), and a project agent file can also set `instructions: false` and `catalog: false` for itself. Each agent's description in the `agent` tool is cut to 200 display cells. `tools:` with no value is the same as omitting the key (all tools). `tools: []` (or an empty string) gives an agent no tools at all: no tool definitions are sent, it cannot call subagents and it gets no skills catalog. `instructions: false` leaves `~/.agents/AGENTS.md` and the project `AGENTS.md` files out of the system prompt (body, preloaded skills, environment block and catalog stay; `agents` shows `instructions: off`); a non-boolean value skips the file with a warning. An unknown tool name skips the file. Other keys (such as `color`) are ignored.
 - On a name collision the user definition wins and a warning is recorded. File tools are not guarded, so a cloned repository must not be able to replace the owner's agents. A project file named `default` cannot replace the embedded `default` agent; a user file can.
 - A bad model reference is a warning at load; using that agent is an error.
 - A file whose frontmatter is not valid YAML (typically an unquoted colon in `description`) is skipped with a warning naming the YAML error; quote such values.
@@ -224,7 +225,7 @@ The `agent` tool takes `agent`, `prompt`, an optional `model` (one of the aliase
 
 ### Instructions
 
-The system prompt is assembled in this order: agent body, preloaded skills, an environment block (cwd, date, platform), `~/.agents/AGENTS.md`, the project `AGENTS.md` files, then the skills catalog.
+The system prompt is assembled in this order: agent body, preloaded skills, an environment block (cwd, date, platform), `~/.agents/AGENTS.md`, the project `AGENTS.md` files, then the skills catalog. An agent with `instructions: false` gets neither instruction level.
 
 The project files are every `AGENTS.md` on the path from the git root down to cwd, root first, each labelled with its path. The git root is the nearest ancestor of cwd (cwd included) that contains a `.git` entry, a directory or a file (worktrees). Without a git root only `<cwd>/AGENTS.md` is read, and nothing above the git root ever is. The files are read at the start of every agent run, so edits and new files apply from the next run.
 

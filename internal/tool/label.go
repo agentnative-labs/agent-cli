@@ -18,7 +18,7 @@ func Label(description, prompt string) string {
 	for _, s := range []string{description, prompt} {
 		for line := range strings.SplitSeq(s, "\n") {
 			if l := cleanLine(line); l != "" {
-				return truncateCells(l, LabelMaxWidth)
+				return TruncateCells(l, LabelMaxWidth)
 			}
 		}
 	}
@@ -53,7 +53,8 @@ func isBidiOrSeparator(r rune) bool {
 	return (r >= bidiEmbedFirst && r <= bidiEmbedLast) || (r >= bidiIsolateFirst && r <= bidiIsolateLast) || r == lineSeparator || r == paraSeparator
 }
 
-func truncateCells(s string, width int) string {
+// TruncateCells cuts s to width display cells, ending in an ellipsis when it was cut.
+func TruncateCells(s string, width int) string {
 	if ansi.StringWidth(s) <= width {
 		return s
 	}

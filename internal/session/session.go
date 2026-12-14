@@ -47,6 +47,17 @@ type Meta struct {
 	Updated time.Time  `json:"updated"`
 	Title   string     `json:"title"`
 	Usage   *llm.Usage `json:"usage,omitempty"`
+	// ClaudeCode is absent until a turn ran on a claude-code provider.
+	ClaudeCode *ClaudeCode `json:"claude_code,omitempty"`
+}
+
+// ClaudeCode is the Claude Code session that holds the conversation's transcript for
+// the claude-code provider named Provider.
+type ClaudeCode struct {
+	ID       string `json:"id"`
+	Provider string `json:"provider"`
+	// Seen is how many stored messages that session already contains.
+	Seen int `json:"seen"`
 }
 
 // Session is a stored conversation without its system message, which is rebuilt
@@ -124,16 +135,22 @@ type Recorder struct {
 	Now     func() time.Time
 }
 
-// Save stores msgs without their system message; an empty conversation is not written.
-func (r *Recorder) Save(msgs []llm.Message, model string, usage *llm.Usage) error {
+// WithoutSystem returns msgs without the system message the agent loop keeps in front.
+func WithoutSystem(msgs []llm.Message) []llm.Message {
 	if len(msgs) > 0 && msgs[0].Role == llm.RoleSystem {
-		msgs = msgs[1:]
+		return msgs[1:]
 	}
+	return msgs
+}
+
+// Save stores msgs without their system message; an empty conversation is not written.
+func (r *Recorder) Save(msgs []llm.Message, cc *ClaudeCode, model string, usage *llm.Usage) error {
+	msgs = WithoutSystem(msgs)
 	if len(msgs) == 0 {
 		return nil
 	}
 	s := r.Session
-	s.Messages, s.Model, s.Usage, s.Updated = msgs, model, usage, r.Now()
+	s.Messages, s.ClaudeCode, s.Model, s.Usage, s.Updated = msgs, cc, model, usage, r.Now()
 	if s.Title == "" {
 		s.Title = Title(msgs)
 	}

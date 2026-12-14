@@ -107,7 +107,7 @@ func newChat(f chatFlags, stderr io.Writer) (agent.RunParams, tui.Options, error
 	opts.Recorder = &session.Recorder{Store: store, Session: sess, Now: time.Now}
 	opts.Meter = tui.Meter{Usage: sess.Usage, Model: ref, Window: cfg.ContextWindow(ref)}
 	params := e.params(def, f.model)
-	params.Conversation = &agent.Conversation{Messages: agent.RepairHistory(sess.Messages)}
+	params.Conversation = &agent.Conversation{Messages: agent.RepairHistory(sess.Messages), ClaudeCode: sess.ClaudeCode}
 	return params, opts, nil
 }
 

@@ -47,6 +47,38 @@ context:                         # optional; context window in tokens, for the c
 
 A model reference that is not an alias is split at the first slash: `openrouter/google/gemini-pro` is provider `openrouter`, model `google/gemini-pro`. The `context` window of an agent's model is looked up by the reference as written, then by its resolved `provider/model-id`.
 
+A provider's `type` is `openai` (the default, any Chat Completions endpoint; `base_url` is required) or `claude-code` (below).
+
+### Claude Code provider
+
+A provider of type `claude-code` runs each agent run through the Claude Code CLI installed on the machine.
+
+```yaml
+providers:
+  claude:
+    type: claude-code
+    command: claude                # default; a path, or a name looked up on PATH, ~/.local/bin, /opt/homebrew/bin, /usr/local/bin
+    append_system_prompt: true     # default; false replaces Claude Code's own system prompt
+models:
+  haiku: claude/haiku              # claude/sonnet is provider claude, model sonnet (passed to --model)
+```
+
+The directory of the `command` binary is put first on Claude Code's `PATH` unless it contains whitespace, which breaks Claude Code's keychain lookup; the binary itself is always started by its absolute path.
+
+Only `type`, `command` and `append_system_prompt` are accepted; `base_url`, `api_key_env` and `headers` are a load error. An agent's `effort` is passed as `--effort` and must be one of `low`, `medium`, `high`, `xhigh`, `max`.
+
+What runs where: Claude Code runs the model loop for one agent run, in `-p` stream-json mode with its built-in tools, settings files, CLAUDE.md, auto memory and slash commands disabled, and session files disabled for one-shot runs (subagents, `agent-cli run`). agent-cli starts an MCP server for that run on `127.0.0.1` (random port, random bearer token, requests with an `Origin` header refused) and offers the agent's own tools through it, so every tool call is executed by agent-cli: agent-guard, path locks, output reduction, events and subagents work as with any other provider. The agent's assembled system prompt is appended to Claude Code's (or replaces it), `limits.max_steps` becomes `--max-turns`, and the token is passed in a temporary 0600 file, never on the command line. The process gets a minimal environment (no `ANTHROPIC_*` variable; proxy variables are forwarded, with `127.0.0.1` and `localhost` added to `NO_PROXY` and `no_proxy` so the MCP server is reached directly) and its own process group; cancelling the run stops it and every tool call it started.
+
+- Claude Code runs the calls of one reply concurrently only for `read`, `bash` and `agent` (marked read-only towards it), and `write` and `edit` one after another.
+- Within one bridged run at most 4 `agent` calls run at the same time; further ones wait. A subagent may use any provider, including this one.
+- The chat's primary agent works on this provider. Claude Code keeps the transcript: the first bridged turn of a chat starts a Claude Code session with `--session-id <uuid>`, later turns pass `--resume <uuid>`. These are ordinary Claude Code session files under `~/.claude/projects/<project path>/`, so they also show up in Claude Code's own resume list for that directory; agent-cli never deletes them. The agent-cli session stores the Claude Code session id and provider name, plus only the user message and the final assistant text of each bridged turn (no tool calls or results), which feed the recap, title, `sessions` and any later turn on another provider. A cancelled or failed turn is stored with `cancelled` or the error as its reply, and the next turn resumes the same Claude Code session. `/clear` starts without one.
+- Conversation Claude Code has not seen (turns on another provider before a switch through live reload or `--model`, or since the last bridged turn) is sent once, at the start of the next bridged turn, as a `<conversation>` block of earlier user and assistant texts before the new message.
+- If Claude Code cannot resume the stored session (`No conversation found with session ID`: its file was deleted, the chat moved to another directory, or similar), the same turn runs again in a new Claude Code session that gets the whole conversation as such a block, and one warning line says so. Other failures, such as not being logged in or a rate limit, are not retried.
+- The system prompt is passed on every turn with `--system-prompt-snapshot off`, so agent file, AGENTS.md and skill edits apply on the next turn of a resumed session as with other providers. Measured on Claude Code 2.1.341: with the default (`on`), a resumed session keeps the prompt of its first request even when a later launch passes another one.
+- The system prompt is a command line argument, so it is visible in the process list like any other argument.
+
+Terms: the official binary runs unmodified with the user's own login. agent-cli does not read or forward credentials and does not intercept Claude Code's API traffic. Anthropic's documentation allows a user to sign in to the unmodified binary with their own subscription, and forbids third parties from routing requests through plan credentials on behalf of users. It does not explicitly address a personal tool driving `claude -p`, so using this provider is the user's own decision.
+
 ### Live reload
 
 The config file, agent files, AGENTS.md files and skills are read again at the start of every agent run: each chat turn, each `run`, and each subagent call. An edit applies from the next run, also within a turn; runs already going keep what they started with. If the config cannot be loaded (for example a half-saved file), the last good configuration stays in use and a warning is shown once; new load warnings for agent and skill files are shown once as well. `--agent` and `--model` stay in force across reloads. If the primary agent's file disappears or breaks, the next turn fails with an error and the chat recovers once the file is fixed.
@@ -111,7 +143,7 @@ Commands, typed as the whole input: `/help` prints the keys and commands to the 
 
 ### Sessions
 
-Each chat is a session stored as `$XDG_STATE_HOME/agent-cli/sessions/<id>.json` (default `~/.local/state/agent-cli/sessions/`), with a random UUID as id. The file holds the directory, agent, last model reference, timestamps, a title (the first message), the last usage and the messages; the system prompt is not stored but rebuilt from the current agent definition on resume. It is written atomically after every turn, also a failed or cancelled one, and not at all for an empty conversation; a failed save is a warning line. `--continue` resumes the most recently updated session of the current directory (after `--cwd`, symlinks resolved), `--resume ID` any session by id or unique prefix. A resumed session uses its own agent unless `--agent` is given; `--model` still applies. A session from another directory continues in the current one, with a notice. A session file that is corrupt or has an unknown version is skipped by `sessions` and `--continue` with one warning line per file; `--resume` fails only when the id it resolves is that file. `agent-cli sessions` prints `id  updated  agent  messages  title`, newest first; `--all` adds the directory. Headless `run` never reads or writes sessions.
+Each chat is a session stored as `$XDG_STATE_HOME/agent-cli/sessions/<id>.json` (default `~/.local/state/agent-cli/sessions/`), with a random UUID as id. The file holds the directory, agent, last model reference, timestamps, a title (the first message), the last usage, the messages and, once a turn ran on a `claude-code` provider, the Claude Code session it continues (older files without it load as before); the system prompt is not stored but rebuilt from the current agent definition on resume. It is written atomically after every turn, also a failed or cancelled one, and not at all for an empty conversation; a failed save is a warning line. `--continue` resumes the most recently updated session of the current directory (after `--cwd`, symlinks resolved), `--resume ID` any session by id or unique prefix. A resumed session uses its own agent unless `--agent` is given; `--model` still applies. A session from another directory continues in the current one, with a notice. A session file that is corrupt or has an unknown version is skipped by `sessions` and `--continue` with one warning line per file; `--resume` fails only when the id it resolves is that file. `agent-cli sessions` prints `id  updated  agent  messages  title`, newest first; `--all` adds the directory. Headless `run` never reads or writes sessions.
 
 ## Agents
 
@@ -171,7 +203,7 @@ Before each `bash` call, agent-cli runs `agent-guard hook generic` with `{"comma
 
 ## Not included
 
-- MCP
+- MCP client support. The internal MCP server exists only to serve agent-cli's tools to the Claude Code provider.
 - Context compaction
 - Session retention (stored sessions are never deleted)
 - Approval prompts

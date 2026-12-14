@@ -78,6 +78,45 @@ func TestStrictKeys(t *testing.T) {
 	}
 }
 
+func TestProviderTypes(t *testing.T) {
+	const head = "default_model: haiku\nmodels:\n  haiku: claude/haiku\nproviders:\n  openrouter:\n    base_url: https://openrouter.ai/api/v1\n"
+	cfg := parse(t, head+`  claude:
+    type: claude-code
+  custom:
+    type: claude-code
+    command: /opt/claude/bin/claude
+    append_system_prompt: false
+`)
+	if p := cfg.Providers["openrouter"]; p.Type != ProviderOpenAI {
+		t.Fatalf("default type %q", p.Type)
+	}
+	m, err := cfg.ResolveModel("haiku")
+	if err != nil || m.ProviderName != "claude" || m.ID != "haiku" || m.Provider.Type != ProviderClaudeCode {
+		t.Fatalf("%+v %v", m, err)
+	}
+	if !m.Provider.AppendsSystemPrompt() || m.Provider.Command != defaultClaudeCommand {
+		t.Fatalf("claude defaults %+v", m.Provider)
+	}
+	custom := cfg.Providers["custom"]
+	if custom.AppendsSystemPrompt() || custom.Command != "/opt/claude/bin/claude" {
+		t.Fatalf("custom %+v", custom)
+	}
+	bad := map[string]string{
+		"base_url on claude-code":    "  x:\n    type: claude-code\n    base_url: http://x\n",
+		"api_key_env on claude-code": "  x:\n    type: claude-code\n    api_key_env: KEY\n",
+		"headers on claude-code":     "  x:\n    type: claude-code\n    headers:\n      A: b\n",
+		"command on openai":          "  x:\n    base_url: http://x\n    command: claude\n",
+		"append on openai":           "  x:\n    type: openai\n    base_url: http://x\n    append_system_prompt: true\n",
+		"unknown type":               "  x:\n    type: codex\n",
+		"openai without base_url":    "  x:\n    type: openai\n",
+	}
+	for name, provider := range bad {
+		if _, err := Parse([]byte(head + provider)); err == nil || !strings.Contains(err.Error(), "providers.x.") {
+			t.Errorf("%s: err %v", name, err)
+		}
+	}
+}
+
 func TestHeadersAndKey(t *testing.T) {
 	const secret = "sk-very-secret-value"
 	t.Setenv("AGENT_CLI_TEST_TITLE", "tests")

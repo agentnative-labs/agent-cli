@@ -13,6 +13,7 @@ import (
 
 	"github.com/semiherdogan/agent-cli/internal/config"
 	"github.com/semiherdogan/agent-cli/internal/llm"
+	"github.com/semiherdogan/agent-cli/internal/session"
 	"github.com/semiherdogan/agent-cli/internal/tool"
 )
 
@@ -28,6 +29,8 @@ var ErrOutputCutOff = errors.New("model output was cut off (finish_reason length
 // Conversation is the message history; it survives across runs so a caller can continue it.
 type Conversation struct {
 	Messages []llm.Message
+	// ClaudeCode is the session that continues the conversation on a claude-code provider.
+	ClaudeCode *session.ClaudeCode
 }
 
 type RunParams struct {
@@ -47,6 +50,9 @@ type RunParams struct {
 	// Loader, when set, loads a snapshot at run start that replaces Config, Catalog,
 	// Tools and Definition, which is looked up by its name. Subagents inherit it.
 	Loader *Loader
+	// Interactive marks the TUI's multi-turn primary conversation, which the
+	// claude-code provider keeps in a stored Claude Code session.
+	Interactive bool
 
 	// depth is the number of ancestor runs; the primary agent has none.
 	depth int
@@ -75,7 +81,7 @@ func Run(ctx context.Context, p RunParams) (string, error) {
 	}
 	text := ""
 	if err == nil {
-		text, err = r.loop(ctx)
+		text, err = r.dispatch(ctx)
 	}
 	ev := Event{Kind: EventRunFinished, DurationMS: durationMS(start)}
 	if err != nil {
@@ -135,7 +141,11 @@ func (r *run) loop(ctx context.Context) (string, error) {
 			return "", err
 		}
 	}
-	return "", fmt.Errorf("stopped after %d model round trips (limits.max_steps) without a final answer", r.Config.Limits.MaxSteps)
+	return "", errMaxSteps(r.Config.Limits.MaxSteps)
+}
+
+func errMaxSteps(n int) error {
+	return fmt.Errorf("stopped after %d model round trips (limits.max_steps) without a final answer", n)
 }
 
 // refresh applies the loader's snapshot, if any, and returns its new warnings.
@@ -287,6 +297,15 @@ func (r *run) emitToolFinished(c llm.ToolCall, start time.Time, res tool.Result)
 	r.emit(Event{Kind: EventToolFinished, CallID: c.ID, Tool: c.Function.Name, Summary: tool.Summary(json.RawMessage(c.Function.Arguments), summaryMaxLen), DurationMS: durationMS(start), IsError: res.IsError})
 }
 
+// callTool executes one call as it arrives, outside a model batch: it assigns a call
+// id and emits tool started, then runs it like the loop does.
+func (r *run) callTool(ctx context.Context, name string, args json.RawMessage) tool.Result {
+	c := llm.ToolCall{ID: rand.Text(), Type: llm.ToolTypeFunction, Function: llm.FunctionCall{Name: name, Arguments: string(args)}}
+	r.emitToolStarted(c)
+	return r.runTool(ctx, c)
+}
+
+// runTool is the execution shared by the loop and the bridged path; it emits tool finished.
 func (r *run) runTool(ctx context.Context, c llm.ToolCall) tool.Result {
 	start := time.Now()
 	name := c.Function.Name

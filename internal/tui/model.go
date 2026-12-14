@@ -167,7 +167,8 @@ func (m *Model) shutdown() error {
 
 func (m *Model) save() error {
 	meter := m.reducer.meter
-	return m.recorder.Save(m.params.Conversation.Messages, meter.Model, meter.Usage)
+	conv := m.params.Conversation
+	return m.recorder.Save(conv.Messages, conv.ClaudeCode, meter.Model, meter.Usage)
 }
 
 func newModel(ctx context.Context, params agent.RunParams, opts Options, clock func() time.Time) *Model {
@@ -196,6 +197,7 @@ func newModel(ctx context.Context, params agent.RunParams, opts Options, clock f
 	m.header = append(m.header, recap(m.params.Conversation.Messages)...)
 	m.reducer.meter = opts.Meter
 	m.params.Sink = m.events.push
+	m.params.Interactive = true
 
 	ta := textarea.New()
 	ta.ShowLineNumbers = false

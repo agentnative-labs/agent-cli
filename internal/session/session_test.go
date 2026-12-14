@@ -33,7 +33,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	r := recorder(t, "/p", t0)
 	usage := &llm.Usage{PromptTokens: 10, CompletionTokens: 2, TotalTokens: 12}
 	msgs := conversation()
-	if err := r.Save(msgs, "fast", usage); err != nil {
+	if err := r.Save(msgs, nil, "fast", usage); err != nil {
 		t.Fatal(err)
 	}
 	got, err := r.Store.Load(r.Session.ID)
@@ -55,14 +55,14 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 
 func TestSaveModesAndAtomicity(t *testing.T) {
 	r := recorder(t, "/p", t0)
-	if err := r.Save(conversation()[:1], "", nil); err != nil {
+	if err := r.Save(conversation()[:1], nil, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(r.Store.Dir); !os.IsNotExist(err) {
 		t.Fatalf("a conversation without messages was written: %v", err)
 	}
 	for range 2 {
-		if err := r.Save(conversation(), "", nil); err != nil {
+		if err := r.Save(conversation(), nil, "", nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -83,6 +83,24 @@ func TestTitleTruncated(t *testing.T) {
 	long := strings.Repeat("é", titleMaxLen+5)
 	if got := Title([]llm.Message{{Role: llm.RoleUser, Content: long}}); got != strings.Repeat("é", titleMaxLen) {
 		t.Fatalf("title %q", got)
+	}
+}
+
+func TestClaudeCodeField(t *testing.T) {
+	r := recorder(t, "/p", t0)
+	cc := &ClaudeCode{ID: NewID(), Provider: "claude", Seen: 4}
+	if err := r.Save(conversation(), cc, "claude/haiku", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.Store.Load(r.Session.ID); err != nil || got.ClaudeCode == nil || *got.ClaudeCode != *cc {
+		t.Fatalf("round trip %+v %v", got, err)
+	}
+	old := `{"version":1,"id":"old","cwd":"/p","agent":"default","messages":[{"role":"user","content":"hi"}]}`
+	if err := os.WriteFile(r.Store.path("old"), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.Store.Load("old"); err != nil || got.ClaudeCode != nil || len(got.Messages) != 1 {
+		t.Fatalf("file without the field: %+v %v", got, err)
 	}
 }
 

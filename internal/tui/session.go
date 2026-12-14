@@ -7,6 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/semiherdogan/agent-cli/internal/llm"
+	"github.com/semiherdogan/agent-cli/internal/session"
 )
 
 const (
@@ -45,7 +46,7 @@ var meterStyles = map[meterLevel]lipgloss.Style{
 
 // Recorder persists the conversation after every turn.
 type Recorder interface {
-	Save(msgs []llm.Message, model string, usage *llm.Usage) error
+	Save(msgs []llm.Message, cc *session.ClaudeCode, model string, usage *llm.Usage) error
 	// Reset starts a new session for /clear and returns its id.
 	Reset() string
 }

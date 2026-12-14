@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/semiherdogan/agent-cli/internal/agent"
+	"github.com/semiherdogan/agent-cli/internal/claudecodetest"
 	"github.com/semiherdogan/agent-cli/internal/llm"
 	"github.com/semiherdogan/agent-cli/internal/llmtest"
 	"github.com/semiherdogan/agent-cli/internal/session"
@@ -31,7 +32,7 @@ func turn(t *testing.T, params agent.RunParams, opts tui.Options, prompt string)
 	if _, err := agent.Run(context.Background(), params); err != nil {
 		t.Fatal(err)
 	}
-	if err := opts.Recorder.Save(params.Conversation.Messages, "fake/model-h", nil); err != nil {
+	if err := opts.Recorder.Save(params.Conversation.Messages, params.Conversation.ClaudeCode, "fake/model-h", nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -116,6 +117,45 @@ func TestChatSessionResume(t *testing.T) {
 	}
 	if notice := opts.Header[len(opts.Header)-1]; !strings.Contains(notice, "session was started in /elsewhere") {
 		t.Fatalf("no directory notice in %q", opts.Header)
+	}
+}
+
+func TestMain(m *testing.M) {
+	claudecodetest.Main()
+	os.Exit(m.Run())
+}
+
+// TestChatContinuesClaudeCodeSession resumes the stored Claude Code session from the session file alone.
+func TestChatContinuesClaudeCodeSession(t *testing.T) {
+	_, cwd, configHome := setupWith(t)
+	t.Setenv("XDG_CONFIG_HOME", configHome)
+	t.Setenv("TMPDIR", t.TempDir())
+	cfg := "default_model: claude/cc\nproviders:\n  claude:\n    type: claude-code\n    command: " + claudecodetest.Install(t) + "\n"
+	if err := os.WriteFile(filepath.Join(configHome, "agent-cli", "config.yaml"), []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	chat := func(f chatFlags, prompt string) *session.Recorder {
+		params, opts, err := newChat(f, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		params.Interactive = true
+		turn(t, params, opts, claudecodetest.Prompt(claudecodetest.Script{Turns: []claudecodetest.Turn{{Text: prompt}}}))
+		return opts.Recorder.(*session.Recorder)
+	}
+	cc := chat(chatFlags{cwd: cwd}, "first").Session.ClaudeCode
+	if cc == nil || cc.Provider != "claude" {
+		t.Fatalf("stored %+v", cc)
+	}
+	chat(chatFlags{cwd: cwd, cont: true}, "second")
+	var resumed int
+	for _, r := range claudecodetest.Records(t, cwd) {
+		if r.Flag("--resume") == cc.ID {
+			resumed++
+		}
+	}
+	if resumed != 1 {
+		t.Fatalf("%d runs resumed %s", resumed, cc.ID)
 	}
 }
 

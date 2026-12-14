@@ -178,7 +178,7 @@ type fakeRecorder struct {
 	err           error
 }
 
-func (f *fakeRecorder) Save(_ []llm.Message, model string, usage *llm.Usage) error {
+func (f *fakeRecorder) Save(_ []llm.Message, _ *session.ClaudeCode, model string, usage *llm.Usage) error {
 	f.saves, f.model, f.usage = f.saves+1, model, usage
 	return f.err
 }

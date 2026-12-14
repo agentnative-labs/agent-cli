@@ -25,6 +25,13 @@ const (
 	defaultStreamIdleTimeout = 180 * time.Second
 	defaultBashTimeout       = 120 * time.Second
 	defaultBashMaxTimeout    = 30 * time.Minute
+
+	// ProviderOpenAI speaks the Chat Completions protocol; it is the default type.
+	ProviderOpenAI = "openai"
+	// ProviderClaudeCode runs each agent run through the installed Claude Code CLI.
+	ProviderClaudeCode = "claude-code"
+
+	defaultClaudeCommand = "claude"
 )
 
 const exampleConfig = `default_model: sonnet
@@ -48,9 +55,19 @@ type Config struct {
 }
 
 type Provider struct {
+	Type      string            `yaml:"type"`
 	BaseURL   string            `yaml:"base_url"`
 	APIKeyEnv string            `yaml:"api_key_env"`
 	Headers   map[string]string `yaml:"headers"`
+	// Command and AppendSystemPrompt apply to claude-code providers only.
+	Command            string `yaml:"command"`
+	AppendSystemPrompt *bool  `yaml:"append_system_prompt"`
+}
+
+// AppendsSystemPrompt reports whether the agent prompt is appended to Claude Code's
+// own system prompt rather than replacing it; unset means true.
+func (p Provider) AppendsSystemPrompt() bool {
+	return p.AppendSystemPrompt == nil || *p.AppendSystemPrompt
 }
 
 type Guard struct {
@@ -108,9 +125,14 @@ func Parse(data []byte) (*Config, error) {
 		return nil, errors.New("default_model is required")
 	}
 	for name, p := range cfg.Providers {
-		if p.BaseURL == "" {
-			return nil, fmt.Errorf("providers.%s.base_url is required", name)
+		if err := p.check(); err != nil {
+			return nil, fmt.Errorf("providers.%s.%w", name, err)
 		}
+		setDefault(&p.Type, ProviderOpenAI)
+		if p.Type == ProviderClaudeCode {
+			setDefault(&p.Command, defaultClaudeCommand)
+		}
+		cfg.Providers[name] = p
 	}
 	setDefault(&cfg.Guard.Command, defaultGuardCommand)
 	setDefault(&cfg.Guard.Timeout, defaultGuardTimeout)
@@ -119,6 +141,26 @@ func Parse(data []byte) (*Config, error) {
 	setDefault(&cfg.Limits.BashTimeout, defaultBashTimeout)
 	setDefault(&cfg.Limits.BashMaxTimeout, defaultBashMaxTimeout)
 	return &cfg, nil
+}
+
+// check validates the keys allowed for the provider's type; errors start with the key name.
+func (p Provider) check() error {
+	switch p.Type {
+	case "", ProviderOpenAI:
+		if p.BaseURL == "" {
+			return errors.New("base_url is required")
+		}
+		if p.Command != "" || p.AppendSystemPrompt != nil {
+			return fmt.Errorf("command and append_system_prompt need type %s", ProviderClaudeCode)
+		}
+	case ProviderClaudeCode:
+		if p.BaseURL != "" || p.APIKeyEnv != "" || len(p.Headers) > 0 {
+			return fmt.Errorf("base_url, api_key_env and headers are not allowed for type %s", ProviderClaudeCode)
+		}
+	default:
+		return fmt.Errorf("type %q is unknown; use %s or %s", p.Type, ProviderOpenAI, ProviderClaudeCode)
+	}
+	return nil
 }
 
 func setDefault[T comparable](v *T, def T) {

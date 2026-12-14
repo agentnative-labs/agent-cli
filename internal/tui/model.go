@@ -186,8 +186,12 @@ func newModel(ctx context.Context, params agent.RunParams, opts Options, clock f
 		m.params.Conversation = &agent.Conversation{}
 	}
 	// The header holds load warnings and a stored session's directory.
-	for _, line := range opts.Header {
-		m.header = append(m.header, sanitize(line))
+	for i, line := range opts.Header {
+		line = sanitize(line)
+		if i == 0 {
+			line += dim.Render(helpHint)
+		}
+		m.header = append(m.header, line)
 	}
 	m.header = append(m.header, recap(m.params.Conversation.Messages)...)
 	m.reducer.meter = opts.Meter
@@ -257,11 +261,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *Model) submit() tea.Cmd {
 	text := strings.TrimSpace(m.input.Value())
-	if m.running || text == "" {
+	if text == "" || (m.running && text != commandHelp) {
 		return nil
 	}
 	m.input.Reset()
 	switch text {
+	case commandHelp:
+		return m.printLines(helpLines())
 	case commandQuit:
 		return m.quit()
 	case commandClear:

@@ -46,6 +46,8 @@ var (
 	keyCtrlCMsg = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 	keyCtrlDMsg = tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}
 	keyCtrlJMsg = tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl}
+
+	keyShiftEnterMsg = tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift}
 )
 
 // harness drives the model through Update on the test goroutine and runs commands

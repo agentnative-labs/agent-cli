@@ -1,0 +1,70 @@
+package tui
+
+import (
+	"strings"
+
+	"charm.land/lipgloss/v2"
+)
+
+const (
+	commandHelp = "/help"
+
+	helpIndent  = "  "
+	helpKeysSep = " or "
+	helpKeys    = "keys"
+	helpCmds    = "commands"
+	helpNote    = keyShiftEnter + " needs a terminal that reports it (Kitty keyboard protocol); elsewhere it behaves like enter, so use " + keyCtrlJ + "."
+
+	helpSend     = "send (ignored while a turn runs)"
+	helpNewline  = "newline"
+	helpCancel   = "cancel the running turn"
+	helpCtrlC    = "cancel the running turn, or quit when idle"
+	helpCtrlD    = "quit when the input is empty"
+	helpShowHelp = "show this help"
+	helpClear    = "start a new conversation"
+	helpQuit     = "quit"
+
+	// helpHint is appended to the start-up header so the command can be found.
+	helpHint = infoSep + commandHelp
+)
+
+// helpEntry is one "binding  description" row of the help block.
+type helpEntry struct{ name, text string }
+
+var helpBlock = []helpEntry{
+	{helpKeys, ""},
+	{keyEnter, helpSend},
+	{keyShiftEnter + helpKeysSep + keyCtrlJ, helpNewline},
+	{keyEsc, helpCancel},
+	{keyCtrlC, helpCtrlC},
+	{keyCtrlD, helpCtrlD},
+	{helpCmds, ""},
+	{commandHelp, helpShowHelp},
+	{commandClear, helpClear},
+	{commandQuit, helpQuit},
+}
+
+// helpNameWidth is the widest binding among rows with a description, so all descriptions share one column.
+func helpNameWidth() int {
+	w := 0
+	for _, e := range helpBlock {
+		if e.text != "" {
+			w = max(w, lipgloss.Width(e.name))
+		}
+	}
+	return w
+}
+
+// helpLines renders the help block, dim, one string per line.
+func helpLines() []string {
+	lines := make([]string, 0, len(helpBlock)+1)
+	nameW := helpNameWidth()
+	for _, e := range helpBlock {
+		line := e.name
+		if e.text != "" {
+			line = helpIndent + e.name + strings.Repeat(" ", nameW-lipgloss.Width(e.name)) + columnGap + e.text
+		}
+		lines = append(lines, dim.Render(line))
+	}
+	return append(lines, dim.Render(helpNote))
+}

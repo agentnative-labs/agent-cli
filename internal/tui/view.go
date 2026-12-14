@@ -20,10 +20,6 @@ const (
 	inputPromptLen = 2
 	infoIndent     = "  "
 	infoSep        = " · "
-
-	hintKeys    = "enter send · ctrl+j newline · esc cancel · ctrl+c quit"
-	hintRunning = "running"
-	hintIdle    = "idle"
 )
 
 // promptFunc draws the glyph on the first input row and indents wrapped and later rows.
@@ -62,7 +58,7 @@ func (m *Model) View() tea.View {
 			lines = append(lines, line)
 		}
 	}
-	lines = append(lines, rule(m.width, m.title), m.input.View(), rule(m.width, ""), m.infoLine(), m.hintLine())
+	lines = append(lines, rule(m.width, m.title), m.input.View(), rule(m.width, ""), m.infoLine())
 	if m.running {
 		lines = append(lines, "")
 		lines = append(lines, m.reducer.Status(m.clock(), m.width)...)
@@ -98,12 +94,4 @@ func (m *Model) infoLine() string {
 		line += dim.Render(infoSep) + meterStyles[level].Render(meter)
 	}
 	return fitWidth(m.width, line)
-}
-
-func (m *Model) hintLine() string {
-	state := hintIdle
-	if m.running {
-		state = hintRunning
-	}
-	return fitWidth(m.width, dim.Render(infoIndent+state+columnGap+hintKeys))
 }

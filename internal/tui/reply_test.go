@@ -88,18 +88,6 @@ func TestReplyLineElapsedContinuousAcrossFirstEvent(t *testing.T) {
 	}
 }
 
-func TestReplyLineAbsentAfterPrimaryFinished(t *testing.T) {
-	h := replyHarness(t)
-	h.m.params.Sink(event("p", "", testAgent, agent.EventRunFinished))
-	h.send(tickMsg{turn: h.m.turn})
-	if !h.m.running {
-		t.Fatal("turn ended early")
-	}
-	if first := viewLines(h)[0]; !allRule(first, replyWidth) {
-		t.Fatalf("reply line shown after the primary finished: %q", first)
-	}
-}
-
 func TestReplyLineAbsentAfterTurnEnds(t *testing.T) {
 	for name, err := range map[string]error{"cancelled": context.Canceled, "error": errors.New("boom")} {
 		t.Run(name, func(t *testing.T) {

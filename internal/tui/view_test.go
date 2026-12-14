@@ -17,8 +17,6 @@ import (
 
 var ansiPattern = regexp.MustCompile("\x1b\\[[0-9;:]*[A-Za-z]")
 
-const hintText = "enter send · ctrl+j newline · esc cancel · ctrl+c quit"
-
 // viewLines renders the view without styling, trailing spaces trimmed.
 func viewLines(h *harness) []string {
 	lines := strings.Split(ansiPattern.ReplaceAllString(h.m.View().Content, ""), "\n")
@@ -37,11 +35,14 @@ func TestViewIdleLayout(t *testing.T) {
 	h.send(tea.WindowSizeMsg{Width: 70, Height: 20})
 	h.send(tea.PasteMsg{Content: "hi"})
 	lines := viewLines(h)
-	want := []string{"", "› hi", "", "  tester · fast", "  idle  " + hintText}
+	want := []string{"", "› hi", "", "  tester · fast"}
 	if len(lines) != len(want) || !allRule(lines[0], 70) || !allRule(lines[2], 70) {
 		t.Fatalf("view:\n%s", strings.Join(lines, "\n"))
 	}
-	for _, i := range []int{1, 3, 4} {
+	if strings.Contains(strings.Join(lines, "\n"), "idle") {
+		t.Fatal("hint line shown while idle")
+	}
+	for _, i := range []int{1, 3} {
 		if lines[i] != want[i] {
 			t.Errorf("line %d: %q, want %q", i, lines[i], want[i])
 		}
@@ -134,11 +135,14 @@ func TestViewRunningAgentList(t *testing.T) {
 	h := runningHarness(t)
 	h.send(tea.WindowSizeMsg{Width: 100, Height: 20})
 	lines := viewLines(h)
-	hint := slices.Index(lines, "  running  "+hintText)
-	if hint < 0 || lines[hint+1] != "" {
-		t.Fatalf("no hint followed by a blank line:\n%s", strings.Join(lines, "\n"))
+	info := slices.Index(lines, "  tester · ctx 0")
+	if info < 0 || lines[info+1] != "" {
+		t.Fatalf("no info line followed by a blank line:\n%s", strings.Join(lines, "\n"))
 	}
-	list := lines[hint+2:]
+	if strings.Contains(strings.Join(lines, "\n"), "running  ") {
+		t.Fatal("hint line shown while running")
+	}
+	list := lines[info+2:]
 	want := []string{
 		"● tester  streaming  12m06s",
 		"○ explorer  2 tools  6.0s",

@@ -69,7 +69,7 @@ func TestResumeRecapAndRequest(t *testing.T) {
 	opts := Options{Header: []string{"tester  fake/model-x  /p  session 0123abcd"}, Meter: Meter{Usage: &llm.Usage{PromptTokens: 50, CompletionTokens: 10}, Window: 1000}}
 	h := newHarnessWith(t, opts, conv, llmtest.TextReply("later answer"))
 	h.until("header", func() bool { return len(h.printed) > 0 })
-	want := []string{opts.Header[0], dim.Render("> earlier question"), dim.Render("one"), dim.Render("two"), dim.Render("three"), dim.Render(recapMore)}
+	want := []string{opts.Header[0] + dim.Render(helpHint), dim.Render("> earlier question"), dim.Render("one"), dim.Render("two"), dim.Render("three"), dim.Render(recapMore)}
 	if !slices.Equal(h.printed, want) {
 		t.Fatalf("printed %q\nwant %q", h.printed, want)
 	}
@@ -140,7 +140,7 @@ func TestSanitizedOutput(t *testing.T) {
 	conv := &agent.Conversation{Messages: []llm.Message{{Role: llm.RoleUser, Content: evil}, {Role: llm.RoleAssistant, Content: evil}}}
 	h := newHarnessWith(t, Options{Header: []string{evil}}, conv)
 	h.until("header", func() bool { return len(h.printed) > 0 })
-	if want := []string{clean, dim.Render(recapPrefix + clean), dim.Render(clean)}; !slices.Equal(h.printed, want) || h.m.title != clean {
+	if want := []string{clean + dim.Render(helpHint), dim.Render(recapPrefix + clean), dim.Render(clean)}; !slices.Equal(h.printed, want) || h.m.title != clean {
 		t.Fatalf("printed %q title %q", h.printed, h.m.title)
 	}
 	s := newScript(t)

@@ -75,7 +75,7 @@ Without `--json`, the primary agent's text streams to stdout and each finished t
 
 Scrollback, printed once:
 
-- a header with the agent, resolved model, cwd and the first 8 characters of the session id, then any load warnings
+- a header with the agent, resolved model, cwd and the first 8 characters of the session id, ending in a dim ` · /help`, then any load warnings
 - on resume, the last user message and the last assistant text, dimmed and cut to a few lines each
 - a blank line, then each message you send, prefixed with `› `
 - the primary agent's text, committed line by line as lines complete
@@ -89,7 +89,6 @@ Live area, redrawn below it, top to bottom:
 - the input: `› ` and the text, continuation rows indented to the same column, 1 to 8 rows, no border
 - a second dim rule
 - a dim info line: `agent · model · ctx ...`, the model as written (alias when used) and the context meter in its own colour
-- a dim hint line: `idle` or `running`, then the keys
 - while a turn runs, a blank line and the agent list
 
 The agent list has one line per active run, the primary (`●`) first and then the subagents (`○`) in start order: `● name  activity  elapsed`, where the activity is `waiting for provider`, `thinking`, `streaming`, or `tool: summary`, and the elapsed time is that of the activity. Right-aligned are the run's total time and the tokens it has used so far, such as `12m 6s · 183.9k tokens`. A run with several tools running shows `N tools` and one indented line per tool. On a narrow terminal the activity is truncated first, then the right-aligned part is dropped. Rules and lines follow the terminal width.
@@ -101,14 +100,14 @@ Subagent text and reasoning are never printed.
 | Key | Action |
 | --- | --- |
 | enter | send (ignored while a turn runs, or when the input is empty) |
-| ctrl+j, shift+enter | newline (shift+enter only on terminals with keyboard enhancements) |
+| ctrl+j, shift+enter | newline (shift+enter needs a terminal that reports it, via the Kitty keyboard protocol; elsewhere it behaves like enter, so use ctrl+j) |
 | esc | cancel the running turn |
 | ctrl+c | cancel the running turn; quit when idle |
 | ctrl+d | quit when the input is empty |
 
 Quitting during a turn cancels it and waits for it to stop, so no command is left running.
 
-Commands, typed as the whole input: `/clear` starts a new conversation in a new session, `/quit` exits. Anything else starting with `/` is sent as a message.
+Commands, typed as the whole input: `/help` prints the keys and commands to the scrollback (also while a turn runs), `/clear` starts a new conversation in a new session, `/quit` exits. Anything else starting with `/` is sent as a message.
 
 ### Sessions
 

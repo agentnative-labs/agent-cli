@@ -35,7 +35,7 @@ func TestViewIdleLayout(t *testing.T) {
 	h.send(tea.WindowSizeMsg{Width: 70, Height: 20})
 	h.send(tea.PasteMsg{Content: "hi"})
 	lines := viewLines(h)
-	want := []string{"", "› hi", "", "  tester · fast"}
+	want := []string{"", "❯ hi", "", "  tester · fast"}
 	if len(lines) != len(want) || !allRule(lines[0], 70) || !allRule(lines[2], 70) {
 		t.Fatalf("view:\n%s", strings.Join(lines, "\n"))
 	}
@@ -70,7 +70,7 @@ func TestViewMultilineInputIndent(t *testing.T) {
 	h.send(keyCtrlJMsg)
 	h.send(tea.PasteMsg{Content: "second"})
 	lines := viewLines(h)
-	if lines[1] != "› first" || lines[2] != "  second" {
+	if lines[1] != "❯ first" || lines[2] != "  second" {
 		t.Fatalf("input rows %q", lines[:4])
 	}
 }
@@ -183,11 +183,11 @@ func TestMessagesInScrollback(t *testing.T) {
 	h.submit("hello\n\nworld")
 	h.until("turn end", h.idle)
 	printed := plainAll(h.printed)
-	i := slices.Index(printed, inputGlyph+" hello")
+	i := slices.Index(printed, promptPrefix+"hello")
 	if i < 1 || printed[i-1] != "" {
 		t.Fatalf("printed %q", printed)
 	}
-	if got := printed[i : i+3]; !slices.Equal(got, []string{"› hello", "", "  world"}) {
+	if got := printed[i : i+3]; !slices.Equal(got, []string{"❯ hello", "", "  world"}) {
 		t.Fatalf("message lines %q", got)
 	}
 }

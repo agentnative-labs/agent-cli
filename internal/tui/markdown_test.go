@@ -17,6 +17,15 @@ func plainAll(lines []string) []string {
 	return out
 }
 
+// plainUserRows is plainAll for lines that include user block rows, whose padding is trimmed.
+func plainUserRows(lines []string) []string {
+	out := plainAll(lines)
+	for i, l := range out {
+		out[i] = strings.TrimRight(l, " ")
+	}
+	return out
+}
+
 func TestMarkdownInlineText(t *testing.T) {
 	for in, want := range map[string]string{
 		"a **b** c":               "a b c",

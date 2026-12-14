@@ -15,7 +15,7 @@ import (
 
 const (
 	replayMaxMessages = 200
-	// replayWidthWait bounds the wait for the first window size, after which the replay is printed unwrapped.
+	// replayWidthWait bounds the wait for the first window size, colour profile and background colour.
 	replayWidthWait = 200 * time.Millisecond
 	resumedLabel    = "resumed"
 	omittedFormat   = "%d earlier messages not shown"
@@ -28,22 +28,27 @@ func replayWait() tea.Cmd {
 	return tea.Tick(replayWidthWait, func(time.Time) tea.Msg { return replayWaitMsg{} })
 }
 
-// replayIfReady replays once both the size and the colour profile have arrived; the two come from separate goroutines.
+// replayIfReady replays once the size, the colour profile and the background colour have arrived; they come from separate goroutines.
 func (m *Model) replayIfReady() tea.Cmd {
-	if m.sized && m.profiled {
+	if m.sized && m.profiled && m.backgrounded {
 		return m.replay()
 	}
 	return nil
 }
 
 // replay prints the header and the stored conversation in one write, so nothing can land between
-// them, then starts the initial prompt that waited for it.
+// them, then starts the initial prompt that waited for it. Without a conversation it is the
+// release of a new session's initial prompt, which needs the terminal width for its block.
 func (m *Model) replay() tea.Cmd {
 	if !m.replaying {
 		return nil
 	}
 	m.replaying = false
-	printed := m.printLines(append(slices.Clone(m.header), m.replayLines()...))
+	lines := slices.Clone(m.header)
+	if len(m.params.Conversation.Messages) > 0 {
+		lines = append(lines, m.replayLines()...)
+	}
+	printed := m.printLines(lines)
 	if m.prompt == "" {
 		return printed
 	}
@@ -73,7 +78,7 @@ func (r *Reducer) replayMessage(msg llm.Message, out []string) []string {
 		if len(out) == 0 || out[len(out)-1] != "" {
 			out = append(out, "")
 		}
-		return append(out, userLines(sanitize(msg.Content))...)
+		return append(out, r.userLines(sanitize(msg.Content))...)
 	case msg.Role != llm.RoleAssistant:
 		return out
 	}

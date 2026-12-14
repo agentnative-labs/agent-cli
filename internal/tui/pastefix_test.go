@@ -75,7 +75,7 @@ func TestPastedTextIsTrimmedAtTheMessageEdgesOnly(t *testing.T) {
 	if got := h.sentText(); got != want {
 		t.Fatalf("sent %q, want %q", got, want)
 	}
-	h.wantPrinted(userLines(want)...)
+	h.wantPrinted(h.m.reducer.userLines(want)...)
 	if stored := storedSession(t, dir); !strings.Contains(stored, `"content": "a\n\n\tb\nc\nd\ne"`) && !strings.Contains(stored, `"content":"a\n\n\tb\nc\nd\ne"`) {
 		t.Fatalf("session file %s", stored)
 	}

@@ -8,6 +8,12 @@ const (
 	colorCode    = lipgloss.Cyan       // palette index 6
 	colorWarning = lipgloss.Yellow     // palette index 3
 	colorError   = lipgloss.Red        // palette index 1
+	// colorMarker is the assistant marker; the accent renders as dark violet on some dark themes.
+	colorMarker = lipgloss.BrightGreen // palette index 10
+
+	// userBgDark and userBgLight are the 256-colour backgrounds of a user message block.
+	userBgDark  = lipgloss.ANSIColor(236)
+	userBgLight = lipgloss.ANSIColor(254)
 )
 
 // indent is one level of indentation: nested finish lines, tool rows and help entries.
@@ -24,6 +30,7 @@ var (
 	styleAccent  = literal.Foreground(colorAccent)
 	styleBold    = literal.Bold(true)
 	styleCode    = literal.Foreground(colorCode)
+	styleMarker  = literal.Foreground(colorMarker)
 	styleWarning = lipgloss.NewStyle().Foreground(colorWarning)
 	styleError   = lipgloss.NewStyle().Foreground(colorError)
 	// styleAccentFaint is the agent name on a finished row.

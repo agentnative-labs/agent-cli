@@ -121,13 +121,14 @@ type Model struct {
 	frame    int // spinner frame, advanced per tick
 	running  bool
 	progress bool // the working sequence was queued and the idle one is not yet
-	// replaying is set from a resumed conversation until its replay is printed; submit waits for it.
+	// replaying is set from a resumed conversation or an initial prompt until the header, the replay
+	// and the prompt are printed; submit waits for it, so the prompt stays the first message.
 	replaying bool
 	// sized and profiled record that the first window size and colour profile were handled; both gate the replay.
-	sized, profiled bool
-	prompt          string
-	quitting        bool
-	cancel          context.CancelFunc
+	sized, profiled, backgrounded bool
+	prompt                        string
+	quitting                      bool
+	cancel                        context.CancelFunc
 	// title is the session title: the first user message, shown in the top rule.
 	title string
 	// focusList says the agent list has the keys; selected and detail are run ids, detail being the open activity view.
@@ -203,7 +204,7 @@ func newModel(ctx context.Context, params agent.RunParams, opts Options, clock f
 		}
 		m.header = append(m.header, line)
 	}
-	m.replaying = len(m.params.Conversation.Messages) > 0
+	m.replaying = len(m.params.Conversation.Messages) > 0 || m.prompt != ""
 	m.reducer.meter = opts.Meter
 	m.reducer.meter.Profile = sanitize(opts.Meter.Profile)
 	m.params.Sink = m.events.push
@@ -219,9 +220,10 @@ func newModel(ctx context.Context, params agent.RunParams, opts Options, clock f
 	styles := ta.Styles()
 	// A blinking cursor would redraw the view twice a second while idle.
 	styles.Cursor.Blink = false
+	styles.Focused.Prompt, styles.Blurred.Prompt = styleBold, styleBold
 	styles.Focused.CursorLine, styles.Blurred.CursorLine = lipgloss.NewStyle(), lipgloss.NewStyle()
 	ta.SetStyles(styles)
-	ta.SetPromptFunc(inputPromptLen, promptFunc)
+	ta.SetPromptFunc(promptWidth, promptFunc)
 	ta.SetWidth(m.width)
 	m.title = sanitize(session.Title(m.params.Conversation.Messages))
 	ta.Focus()
@@ -233,15 +235,10 @@ func newModel(ctx context.Context, params agent.RunParams, opts Options, clock f
 // running before any key is handled, so typed text can never overtake the prompt.
 func (m *Model) Init() tea.Cmd {
 	if m.replaying {
-		// The header is printed with the replay, in one write: a separate print here could land after it.
-		return replayWait()
+		// The header is printed with the replay or the prompt, in order: a separate print here could land after it.
+		return tea.Batch(replayWait(), tea.RequestBackgroundColor)
 	}
-	header := m.printLines(m.header)
-	if m.prompt == "" {
-		return header
-	}
-	// Not routed through submit, so the text is never taken for a slash command.
-	return tea.Sequence(header, m.startTurn(plainTurn(m.prompt)))
+	return tea.Batch(m.printLines(m.header), tea.RequestBackgroundColor)
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -258,7 +255,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.replay()
 	case tea.ColorProfileMsg:
 		m.profile = msg.Profile
+		m.reducer.noColor = !hasColor(msg.Profile)
 		m.profiled = true
+		return m, m.replayIfReady()
+	case tea.BackgroundColorMsg:
+		m.reducer.lightBg = !msg.IsDark()
+		m.backgrounded = true
 		return m, m.replayIfReady()
 	case tea.PasteMsg:
 		if cmd, ok := m.pasteAttach(msg.Content); ok {

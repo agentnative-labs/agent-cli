@@ -159,7 +159,7 @@ func TestSelectionGutterOnlyWhenFocusedAndSelected(t *testing.T) {
 	marked := func() []string {
 		var out []string
 		for _, line := range h.m.listLines() {
-			if strings.HasPrefix(line, styleAccent.Render(gutterMark)+" ") {
+			if strings.HasPrefix(line, styleAccent.Render(promptGlyph)+" ") {
 				out = append(out, plain(line))
 			}
 		}
@@ -169,15 +169,15 @@ func TestSelectionGutterOnlyWhenFocusedAndSelected(t *testing.T) {
 		t.Fatalf("gutter with focus in the input: %q", got)
 	}
 	h.send(keyDownMsg)
-	if got := marked(); len(got) != 1 || !strings.HasPrefix(got[0], "› ○ explorer") {
+	if got := marked(); len(got) != 1 || !strings.HasPrefix(got[0], "❯ ○ explorer") {
 		t.Fatalf("gutter after entering the list: %q", got)
 	}
 	h.send(keyDownMsg)
-	if got := marked(); len(got) != 1 || !strings.HasPrefix(got[0], "› ○ reviewer") {
+	if got := marked(); len(got) != 1 || !strings.HasPrefix(got[0], "❯ ○ reviewer") {
 		t.Fatalf("gutter after moving down: %q", got)
 	}
 	for _, line := range h.m.listLines() {
-		if !strings.HasPrefix(plain(line), "› ") && !strings.HasPrefix(plain(line), gutterBlank) && !strings.HasPrefix(plain(line), "↑") {
+		if !strings.HasPrefix(plain(line), promptPrefix) && !strings.HasPrefix(plain(line), promptIndent) && !strings.HasPrefix(plain(line), "↑") {
 			t.Errorf("row without a two column gutter: %q", plain(line))
 		}
 	}

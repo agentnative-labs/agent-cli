@@ -9,11 +9,6 @@ import (
 const (
 	detailMaxLines = 12
 
-	gutterMark  = "›"
-	gutterBlank = "  "
-	// gutterWidth is the selection gutter in front of every row.
-	gutterWidth = 2
-
 	// detailLead is the stretch of rule kept to the left of the detail title.
 	detailLead = 2
 	// titlePad is the two spaces around the embedded title.
@@ -49,7 +44,7 @@ func (m *Model) listLines() []string {
 	now := m.clock()
 	avail := m.width
 	if avail > 0 {
-		avail = max(avail-gutterWidth, 1)
+		avail = max(avail-promptWidth, 1)
 	}
 	rows := m.reducer.Rows(now, avail)
 	out := make([]string, 0, len(rows)+detailMaxLines+2)
@@ -57,9 +52,9 @@ func (m *Model) listLines() []string {
 		out = append(out, hint)
 	}
 	for _, row := range rows {
-		gutter := gutterBlank
+		gutter := promptIndent
 		if m.focusList && row.run != "" && row.run == m.selected {
-			gutter = styleAccent.Render(gutterMark) + " "
+			gutter = styleAccent.Render(promptGlyph) + " "
 		}
 		out = append(out, gutter+row.styled())
 	}

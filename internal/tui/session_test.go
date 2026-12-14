@@ -69,8 +69,8 @@ func TestResumeReplayAndRequest(t *testing.T) {
 	opts := Options{Header: []string{"tester  fake/model-x  /p  session 0123abcd"}, Meter: Meter{Usage: &llm.Usage{PromptTokens: 50, CompletionTokens: 10}, Window: 1000}}
 	h := newHarnessWith(t, opts, conv, llmtest.TextReply("later answer"))
 	h.firstSize(replayWidth)
-	want := []string{opts.Header[0] + helpHint, "", "› earlier question", "● one", "  two", resumedRule(replayWidth)}
-	if got := plainAll(h.printed); !slices.Equal(got, want) {
+	want := []string{opts.Header[0] + helpHint, "", "❯ earlier question", "● one", "  two", resumedRule(replayWidth)}
+	if got := plainUserRows(h.printed); !slices.Equal(got, want) {
 		t.Fatalf("printed %q\nwant %q", got, want)
 	}
 	if !strings.Contains(h.m.View().Content, "ctx 6% 60/1.0k") {
@@ -141,7 +141,7 @@ func TestSanitizedOutput(t *testing.T) {
 	conv := &agent.Conversation{Messages: []llm.Message{{Role: llm.RoleUser, Content: evil}, {Role: llm.RoleAssistant, Content: evil}}}
 	h := newHarnessWith(t, Options{Header: []string{evil}}, conv)
 	h.firstSize(replayWidth)
-	if want := []string{clean + helpHint, "", "› " + clean, "● " + clean, resumedRule(replayWidth)}; !slices.Equal(plainAll(h.printed), want) || h.m.title != clean {
+	if want := []string{clean + helpHint, "", "❯ " + clean, "● " + clean, resumedRule(replayWidth)}; !slices.Equal(plainUserRows(h.printed), want) || h.m.title != clean {
 		t.Fatalf("printed %q title %q", h.printed, h.m.title)
 	}
 	s := newScript(t)

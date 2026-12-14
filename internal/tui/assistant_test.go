@@ -173,8 +173,8 @@ func TestToolAndFinishLineStyles(t *testing.T) {
 }
 
 func TestUserWarningAndErrorStyles(t *testing.T) {
-	want := []string{styleAccent.Render(inputGlyph) + " " + styleBold.Render("hi"), "  " + styleBold.Render("there"), ""}
-	if got := userLines("hi\nthere\n"); !slices.Equal(got, want) {
+	want := []string{styleBold.Render(promptPrefix + "hi"), styleBold.Render("  there"), ""}
+	if got := newScript(t).r.userLines("hi\nthere\n"); !slices.Equal(got, want) {
 		t.Fatalf("user lines %q", got)
 	}
 	s := newScript(t)
@@ -223,7 +223,7 @@ func TestAgentRowStyled(t *testing.T) {
 // A rendered turn as it appears in the scrollback, styling removed.
 func TestRenderedTurnExample(t *testing.T) {
 	s := newScript(t)
-	s.lines = append(s.lines, plainAll(userLines("how does it work?"))...)
+	s.lines = append(s.lines, plainUserRows(s.r.userLines("how does it work?"))...)
 	s.emit(runP, agent.EventToolStarted, call("c1", "agent", "explorer: scan the module"))
 	s.emit(runA, agent.EventRunStarted, label("scan the module"))
 	s.emit(runA, agent.EventRunFinished, took(9500*time.Millisecond, false))
@@ -231,7 +231,7 @@ func TestRenderedTurnExample(t *testing.T) {
 	s.tool("go test ./...", false)
 	s.say("# Result\nIt is **fast** and uses `Run`.\n```go\nRun(ctx) // **raw**\n```\nDone.\n")
 	wantLines(t, s.out(),
-		"› how does it work?",
+		"❯ how does it work?",
 		"✓ explorer · scan the module · 9.5s · 0 tokens · 0 tools",
 		"[bash] go test ./... 1.0s",
 		"",

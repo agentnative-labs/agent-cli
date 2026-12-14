@@ -12,21 +12,28 @@ import (
 const (
 	ruleGlyph = "─"
 	// ruleTail is the stretch of rule kept to the right of an embedded title.
-	ruleTail       = 2
-	ruleMinLead    = 4
-	titleMaxLen    = 40
-	titleEllipsis  = "…"
-	inputGlyph     = "›"
-	inputPromptLen = 2
-	infoIndent     = "  "
+	ruleTail      = 2
+	ruleMinLead   = 4
+	titleMaxLen   = 40
+	titleEllipsis = "…"
+	// promptGlyph marks user messages, the input prompt and the selected agent row.
+	promptGlyph = "❯"
+	infoIndent  = "  "
+)
+
+// Derived from the display width, so a wider glyph keeps every alignment correct.
+var (
+	promptPrefix = promptGlyph + " "
+	promptWidth  = lipgloss.Width(promptPrefix)
+	promptIndent = strings.Repeat(" ", promptWidth)
 )
 
 // promptFunc draws the glyph on the first input row and indents wrapped and later rows.
 func promptFunc(info textarea.PromptInfo) string {
 	if info.LineNumber == 0 {
-		return inputGlyph + " "
+		return promptPrefix
 	}
-	return strings.Repeat(" ", inputPromptLen)
+	return promptIndent
 }
 
 // rule is a dim horizontal line across the width, with the title embedded near the

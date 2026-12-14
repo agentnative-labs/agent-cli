@@ -9,8 +9,14 @@ import (
 // tailMaxRows bounds the live tail so a very long unfinished line cannot fill the screen.
 const tailMaxRows = 6
 
+// tabWidth is the tab stop distance, in cells, of a user message shown in scrollback.
+const tabWidth = 4
+
 var (
-	replyPrefix = styleAccent.Render(markerPrimary) + " "
+	// minBlockWidth is the narrowest terminal where a user message row, the prompt and one cell of text, fits.
+	minBlockWidth = promptWidth + 2
+
+	replyPrefix = styleMarker.Render(markerPrimary) + " "
 	replyIndent = strings.Repeat(" ", lipgloss.Width(replyPrefix))
 )
 
@@ -119,13 +125,59 @@ func (r *Reducer) TailView(width int) string {
 	return strings.Join(rows[max(len(rows)-tailMaxRows, 0):], "\n")
 }
 
-// userLines is a message the user sent: accent glyph, bold text, later lines aligned under the first.
-func userLines(text string) []string {
-	lines := strings.Split(text, "\n")
-	for i, line := range lines {
-		if line != "" {
-			lines[i] = styleBold.Render(line)
+// expandTabs turns each tab into spaces up to the next tab stop, counted in display cells from
+// the start of the line, because the width functions count a tab as no cell at all.
+func expandTabs(line string) string {
+	if !strings.Contains(line, "\t") {
+		return line
+	}
+	var b strings.Builder
+	col := 0
+	for _, c := range line {
+		if c == '\t' {
+			n := tabWidth - col%tabWidth
+			b.WriteString(strings.Repeat(" ", n))
+			col += n
+			continue
+		}
+		b.WriteRune(c)
+		col += lipgloss.Width(string(c))
+	}
+	return b.String()
+}
+
+// userLines is a message the user sent: bold glyph and text on a background block, later lines
+// aligned under the first. With a known width every row is wrapped, and with colour padded to it.
+// Without colour, or at a width where a block row cannot fit, the rows are bold text only, and
+// below that width the terminal does the wrapping.
+func (r *Reducer) userLines(text string) []string {
+	wrap := r.width >= minBlockWidth
+	block := wrap && !r.noColor
+	var rows []string
+	for _, line := range strings.Split(text, "\n") {
+		line = expandTabs(line)
+		if !wrap {
+			rows = append(rows, line)
+			continue
+		}
+		rows = append(rows, strings.Split(lipgloss.Wrap(line, r.width-promptWidth, ""), "\n")...)
+	}
+	rows = prefixLines(promptPrefix, rows)
+	style := styleBold
+	if block {
+		bg := userBgDark
+		if r.lightBg {
+			bg = userBgLight
+		}
+		style = style.Background(bg)
+	}
+	for i, row := range rows {
+		if block {
+			row += strings.Repeat(" ", max(r.width-lipgloss.Width(row), 0))
+		}
+		if row != "" {
+			rows[i] = style.Render(row)
 		}
 	}
-	return prefixLines(styleAccent.Render(inputGlyph)+" ", lines)
+	return rows
 }

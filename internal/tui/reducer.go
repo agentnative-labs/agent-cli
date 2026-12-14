@@ -67,7 +67,11 @@ func (s *runState) setPhase(phase string, now time.Time) {
 type Reducer struct {
 	clock func() time.Time
 	// width wraps committed text; 0 until the terminal size is known, which leaves it unwrapped.
-	width     int
+	width int
+	// lightBg selects the light user message background; dark until the terminal says otherwise.
+	lightBg bool
+	// noColor drops the user message block, whose padding would only be trailing blanks.
+	noColor   bool
 	runs      []*runState
 	tail      lineBuffer
 	msg       message

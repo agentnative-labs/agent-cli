@@ -104,7 +104,7 @@ func (m *Model) resetSession() []string {
 }
 
 func (m *Model) startTurn(t userTurn) tea.Cmd {
-	lines := append(append([]string{""}, userLines(t.text)...), t.shown...)
+	lines := append(append([]string{""}, m.reducer.userLines(t.text)...), t.shown...)
 	if m.title == "" {
 		m.title = session.Title([]llm.Message{{Role: llm.RoleUser, Content: t.text}})
 	}

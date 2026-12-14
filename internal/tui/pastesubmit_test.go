@@ -54,7 +54,7 @@ func TestSubmitExpandsPastedText(t *testing.T) {
 	if input != "before [Pasted text #1 +6 lines] after" || got != want {
 		t.Fatalf("input %q, sent %q", input, got)
 	}
-	h.wantPrinted(userLines(want)...)
+	h.wantPrinted(h.m.reducer.userLines(want)...)
 	if strings.Contains(strings.Join(h.printed, "\n"), "Pasted text") {
 		t.Fatalf("placeholder in scrollback: %q", h.printed)
 	}
@@ -127,7 +127,7 @@ func TestSanitisedPaste(t *testing.T) {
 			t.Fatalf("%q survived: %q", bad, shown)
 		}
 	}
-	h.wantPrinted(userLines(want)...)
+	h.wantPrinted(h.m.reducer.userLines(want)...)
 }
 
 func TestSanitisedPasteReachesNoProgramOutput(t *testing.T) {
@@ -138,7 +138,7 @@ func TestSanitisedPasteReachesNoProgramOutput(t *testing.T) {
 	p.wait("idle sequence", p.idleSeen)
 	out := p.quit()
 	wantProgress(t, out, workingBytes, idleBytes)
-	if strings.Contains(out, "\x1b]52") || strings.Count(out, "\x07") != 2 {
+	if strings.Contains(out, "\x1b]52") || strings.Count(strings.ReplaceAll(out, bgQuery, ""), "\x07") != 2 {
 		t.Fatalf("escape reached the output: %q", out)
 	}
 }

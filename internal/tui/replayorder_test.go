@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"image/color"
 	"slices"
 	"strings"
 	"testing"
@@ -32,19 +33,22 @@ func TestReplayOrderOnRealProgram(t *testing.T) {
 	}
 }
 
-func TestReplayWaitsForSizeAndColourProfile(t *testing.T) {
+func TestReplayWaitsForSizeProfileAndBackground(t *testing.T) {
 	msgs := []llm.Message{userMsg("hi"), assistantMsg("hello")}
+	size, profile, bg := tea.WindowSizeMsg{Width: replayWidth}, tea.ColorProfileMsg{Profile: colorprofile.ANSI}, tea.BackgroundColorMsg{Color: color.Black}
 	for name, order := range map[string][]tea.Msg{
-		"size first":    {tea.WindowSizeMsg{Width: replayWidth}, tea.ColorProfileMsg{Profile: colorprofile.ANSI}},
-		"profile first": {tea.ColorProfileMsg{Profile: colorprofile.ANSI}, tea.WindowSizeMsg{Width: replayWidth}},
+		"size first":       {size, profile, bg},
+		"profile first":    {profile, size, bg},
+		"background first": {bg, profile, size},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarnessWith(t, Options{Header: []string{"header"}}, &agent.Conversation{Messages: msgs})
 			h.send(order[0])
-			if len(h.printed) != 0 {
-				t.Fatalf("printed after one of the two messages: %q", h.printed)
-			}
 			h.send(order[1])
+			if len(h.printed) != 0 {
+				t.Fatalf("printed after two of the three messages: %q", h.printed)
+			}
+			h.send(order[2])
 			if len(h.printed) == 0 || h.m.profile != colorprofile.ANSI {
 				t.Fatalf("printed %q with profile %v", h.printed, h.m.profile)
 			}
@@ -71,8 +75,8 @@ func TestReplayHeaderComesFirstInOnePrint(t *testing.T) {
 	if len(prints) != 1 {
 		t.Fatalf("%d prints: %q", len(prints), prints)
 	}
-	got := plainAll(strings.Split(prints[0], "\n"))
-	if want := []string{"header" + helpHint, "warning", "", "› hi", resumedRule(replayWidth)}; !slices.Equal(got, want) {
+	got := plainUserRows(strings.Split(prints[0], "\n"))
+	if want := []string{"header" + helpHint, "warning", "", "❯ hi", resumedRule(replayWidth)}; !slices.Equal(got, want) {
 		t.Fatalf("printed %q, want %q", got, want)
 	}
 }
@@ -126,7 +130,7 @@ func TestReplayBlankLineAfterOmittedCount(t *testing.T) {
 			return []llm.Message{userMsg(fmt.Sprintf("q%d", i)), assistantMsg(fmt.Sprintf("a%d", i))}
 		})
 		_, got := resumedHarness(t, Options{}, msgs)
-		if got[0] != omitted || got[1] != "" || got[2] != "› q0" {
+		if got[0] != omitted || got[1] != "" || got[2] != "❯ q0" {
 			t.Fatalf("first lines %q", got[:3])
 		}
 	})

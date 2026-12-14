@@ -171,7 +171,7 @@ func TestProgressNotForgedByInitialPrompt(t *testing.T) {
 	p.wait("idle sequence", p.idleSeen)
 	out := p.quit()
 	wantProgress(t, out, workingBytes, idleBytes)
-	if strings.Contains(out, "\x1b]52") || strings.Count(out, "\x07") != 2 {
+	if strings.Contains(out, "\x1b]52") || strings.Count(strings.ReplaceAll(out, bgQuery, ""), "\x07") != 2 {
 		t.Fatalf("escape reached the output: %q", out)
 	}
 }

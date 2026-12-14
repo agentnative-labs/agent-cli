@@ -83,7 +83,7 @@ func TestSubmitSendsAttachmentsInTextOrder(t *testing.T) {
 		!bytes.Equal(m.Images[0].Data, data[2]) || !bytes.Equal(m.Images[1].Data, data[0]) {
 		t.Fatalf("user message %+v %+v", m, parts)
 	}
-	h.wantPrinted(userLines("x [Image #3] y [Image #1]")[0],
+	h.wantPrinted(h.m.reducer.userLines("x [Image #3] y [Image #1]")[0],
 		indent+fmt.Sprintf("[Image #3] %s 6x3", filepath.Base(paths[2])), indent+fmt.Sprintf("[Image #1] %s 4x3", filepath.Base(paths[0])))
 	if h.m.input.Value() != "" || len(h.m.attach.items) != 0 {
 		t.Fatalf("after submit: input %q, %d pending", h.m.input.Value(), len(h.m.attach.items))

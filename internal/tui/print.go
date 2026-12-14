@@ -35,3 +35,8 @@ func (m *Model) downsample(s string) string {
 	}
 	return out.String()
 }
+
+// hasColor says whether the profile can show a background colour; an unknown profile is treated as full colour.
+func hasColor(p colorprofile.Profile) bool {
+	return p > colorprofile.ASCII || p == colorprofile.Unknown
+}

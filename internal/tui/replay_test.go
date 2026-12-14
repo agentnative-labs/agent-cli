@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"image/color"
 	"os"
 	"path/filepath"
 	"slices"
@@ -53,15 +54,16 @@ func resumedHarness(t *testing.T, opts Options, msgs []llm.Message, script ...ll
 	return h, replayed(h, opts)
 }
 
-// firstSize delivers the window size and the colour profile, both of which release the replay.
+// firstSize delivers the window size, the colour profile and the background colour, which release the replay.
 func (h *harness) firstSize(width int) {
 	h.send(tea.WindowSizeMsg{Width: width, Height: 24})
 	h.send(tea.ColorProfileMsg{Profile: colorprofile.TrueColor})
+	h.send(tea.BackgroundColorMsg{Color: color.Black})
 }
 
 // replayed is what was printed after the header, without styling.
 func replayed(h *harness, opts Options) []string {
-	return plainAll(h.printed[len(opts.Header):])
+	return plainUserRows(h.printed[len(opts.Header):])
 }
 
 func resumedRule(width int) string {
@@ -73,7 +75,7 @@ func TestReplayOpenAIConversation(t *testing.T) {
 	_, got := resumedHarness(t, Options{}, openAIConversation())
 	want := []string{
 		"",
-		"› list files",
+		"❯ list files",
 		"● Let me look.",
 		"",
 		"[bash] ls",
@@ -85,7 +87,7 @@ func TestReplayOpenAIConversation(t *testing.T) {
 		"",
 		"  code",
 		"",
-		"› thanks",
+		"❯ thanks",
 		"● you are welcome",
 		resumedRule(replayWidth),
 	}
@@ -100,7 +102,7 @@ func TestReplayOpenAIConversation(t *testing.T) {
 func TestReplayStyling(t *testing.T) {
 	h, _ := resumedHarness(t, Options{}, openAIConversation())
 	lines := h.printed
-	if lines[1] != userLines("list files")[0] || lines[2] != replyPrefix+"Let me look." || lines[4] != dim.Render("[bash] ls") {
+	if lines[1] != h.m.reducer.userLines("list files")[0] || lines[2] != replyPrefix+"Let me look." || lines[4] != dim.Render("[bash] ls") {
 		t.Fatalf("styled lines %q", lines[:5])
 	}
 }
@@ -108,7 +110,7 @@ func TestReplayStyling(t *testing.T) {
 func TestReplayBridgedConversation(t *testing.T) {
 	msgs := []llm.Message{userMsg("q1\nmore"), assistantMsg("a1"), userMsg("q2"), assistantMsg("a2")}
 	_, got := resumedHarness(t, Options{}, msgs)
-	want := []string{"", "› q1", "  more", "● a1", "", "› q2", "● a2", resumedRule(replayWidth)}
+	want := []string{"", "❯ q1", "  more", "● a1", "", "❯ q2", "● a2", resumedRule(replayWidth)}
 	if !slices.Equal(got, want) {
 		t.Fatalf("replay %q, want %q", got, want)
 	}
@@ -122,12 +124,12 @@ func TestReplayBound(t *testing.T) {
 	_, got := resumedHarness(t, Options{}, msgs)
 	users := 0
 	for _, l := range got {
-		if strings.HasPrefix(l, inputGlyph+" ") {
+		if strings.HasPrefix(l, promptPrefix) {
 			users++
 		}
 	}
 	// 300 messages: the last 200 are 100 turns, q50 first.
-	if got[0] != "100 earlier messages not shown" || got[2] != "› q50" || users != 100 || got[len(got)-2] != "● a149" {
+	if got[0] != "100 earlier messages not shown" || got[2] != "❯ q50" || users != 100 || got[len(got)-2] != "● a149" {
 		t.Fatalf("first lines %q, users %d", got[:3], users)
 	}
 	if _, exact := resumedHarness(t, Options{}, msgs[:replayMaxMessages]); strings.Contains(exact[0], "not shown") {
@@ -158,7 +160,7 @@ func TestReplayControlCharactersRemoved(t *testing.T) {
 	call := llmtest.Call("c1", "bash", `{"command":"`+`x\u001b[31my`+`"}`)
 	h, got := resumedHarness(t, Options{}, []llm.Message{userMsg(evil), assistantMsg(evil, call)})
 	shown := strings.Join(got, "\n")
-	if strings.ContainsAny(shown, controls+"\x1b") || !strings.Contains(shown, "› a]52;c;aGk=bc") || !strings.Contains(shown, "[bash] x[31my") {
+	if strings.ContainsAny(shown, controls+"\x1b") || !strings.Contains(shown, "❯ a]52;c;aGk=bc") || !strings.Contains(shown, "[bash] x[31my") {
 		t.Fatalf("replay %q", got)
 	}
 	if strings.ContainsAny(strings.Join(h.printed, ""), controls) {
@@ -170,7 +172,7 @@ func TestReplayWrapsToWidth(t *testing.T) {
 	msgs := []llm.Message{userMsg("hi"), assistantMsg("alpha beta gamma delta epsilon")}
 	h := newHarnessWith(t, Options{}, &agent.Conversation{Messages: msgs})
 	h.firstSize(20)
-	want := []string{"", "› hi", "● alpha beta gamma", "  delta epsilon", resumedRule(20)}
+	want := []string{"", "❯ hi", "● alpha beta gamma", "  delta epsilon", resumedRule(20)}
 	if got := replayed(h, Options{}); !slices.Equal(got, want) {
 		t.Fatalf("replay %q, want %q", got, want)
 	}
@@ -252,8 +254,8 @@ func TestInitialPromptFollowsReplay(t *testing.T) {
 	if len(msgs) != 4 || msgs[3].Content != "next" {
 		t.Fatalf("request %+v", msgs)
 	}
-	got := plainAll(h.printed)
-	sep, prompt := slices.Index(got, resumedRule(replayWidth)), slices.Index(got, "› next")
+	got := plainUserRows(h.printed)
+	sep, prompt := slices.Index(got, resumedRule(replayWidth)), slices.Index(got, "❯ next")
 	if sep < 0 || prompt < sep || slices.Index(got, "● earlier answer") > sep {
 		t.Fatalf("printed %q", got)
 	}

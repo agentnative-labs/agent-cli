@@ -1,0 +1,308 @@
+// Command agent-cli is a minimal personal coding agent.
+package main
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+
+	"github.com/semiherdogan/agent-cli/internal/agent"
+	"github.com/semiherdogan/agent-cli/internal/config"
+	"github.com/semiherdogan/agent-cli/internal/guard"
+	"github.com/semiherdogan/agent-cli/internal/llm"
+	"github.com/semiherdogan/agent-cli/internal/tool"
+)
+
+const (
+	exitOK          = 0
+	exitError       = 1
+	exitUsage       = 2
+	exitInterrupted = 130
+
+	cmdRun      = "run"
+	cmdAgents   = "agents"
+	cmdSessions = "sessions"
+	cmdVersion  = "version"
+
+	cmdChat = "agent-cli"
+
+	flagPrefix    = "-"
+	flagAgent     = "agent"
+	flagAgentHelp = "primary agent (default: config default_agent, else default)"
+	flagModel     = "model"
+	flagModelHelp = "model alias or provider/model-id"
+	flagCwd       = "cwd"
+	flagCwdHelp   = "working directory (default: current directory)"
+	flagJSON      = "json"
+	flagJSONHelp  = "emit NDJSON events on stdout"
+
+	warningPrefix = "warning: "
+)
+
+var version = "dev"
+
+const usage = `agent-cli: a minimal coding agent
+
+Usage:
+  agent-cli [--agent NAME] [--model REF] [--cwd DIR] [--continue | --resume ID]   interactive chat; needs a terminal
+  agent-cli run [--agent NAME] [--model REF] [--json] [--cwd DIR] "prompt"   (prompt from stdin when omitted)
+  agent-cli agents [--cwd DIR]
+  agent-cli sessions [--all] [--cwd DIR]
+  agent-cli version
+`
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 0 || strings.HasPrefix(args[0], flagPrefix) {
+		return chatCommand(args, stdin, stdout, stderr)
+	}
+	switch args[0] {
+	case cmdRun:
+		return runCommand(args[1:], stdin, stdout, stderr)
+	case cmdAgents:
+		return agentsCommand(args[1:], stdout, stderr)
+	case cmdSessions:
+		return sessionsCommand(args[1:], stdout, stderr)
+	case cmdVersion:
+		_, _ = fmt.Fprintln(stdout, version)
+		return exitOK
+	default:
+		_, _ = fmt.Fprintf(stderr, "unknown command %q\n\n%s", args[0], usage)
+		return exitUsage
+	}
+}
+
+func runCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet(cmdRun, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	agentName := fs.String(flagAgent, "", flagAgentHelp)
+	model := fs.String(flagModel, "", flagModelHelp)
+	jsonOut := fs.Bool(flagJSON, false, flagJSONHelp)
+	cwdFlag := fs.String(flagCwd, "", flagCwdHelp)
+	if err := fs.Parse(args); err != nil {
+		return exitUsage
+	}
+	fail := failer(stderr)
+
+	prompt := strings.Join(fs.Args(), " ")
+	if prompt == "" {
+		data, err := io.ReadAll(stdin)
+		if err != nil {
+			return fail(err)
+		}
+		prompt = strings.TrimSpace(string(data))
+	}
+	if prompt == "" {
+		_, _ = fmt.Fprint(stderr, "agent-cli: empty prompt\n\n"+usage)
+		return exitUsage
+	}
+
+	e, err := load(*cwdFlag)
+	if err != nil {
+		return fail(err)
+	}
+	for _, w := range e.warnings {
+		printWarning(stderr, w)
+	}
+	def, err := primaryAgent(e.snap, *agentName)
+	if err != nil {
+		return fail(err)
+	}
+
+	// A closed terminal sends SIGHUP; it must stop the run so its process groups are killed.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+
+	params := e.params(def, *model)
+	params.Conversation, params.Prompt, params.Sink = &agent.Conversation{}, prompt, newSink(*jsonOut, stdout, stderr)
+	_, err = agent.Run(ctx, params)
+	switch {
+	case errors.Is(err, context.Canceled):
+		_, _ = fmt.Fprintln(stderr, "agent-cli: interrupted")
+		return exitInterrupted
+	case err != nil:
+		return fail(err)
+	}
+	return exitOK
+}
+
+func primaryAgent(snap *agent.Snapshot, name string) (agent.Definition, error) {
+	return snap.Catalog.Lookup(cmp.Or(name, snap.Config.DefaultAgent, agent.DefaultName))
+}
+
+func newRegistry(cwd string, cfg *config.Config) *tool.Registry {
+	g := guard.Guard{Command: cfg.Guard.Command, Timeout: cfg.Guard.Timeout}
+	return tool.NewRegistry(
+		tool.Read{Cwd: cwd},
+		tool.Write{Cwd: cwd},
+		tool.Edit{Cwd: cwd},
+		tool.Bash{Cwd: cwd, Guard: g, Timeout: cfg.Limits.BashTimeout, MaxTimeout: cfg.Limits.BashMaxTimeout, HiddenEnv: cfg.SecretEnv()},
+	)
+}
+
+func agentsCommand(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet(cmdAgents, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	cwdFlag := fs.String(flagCwd, "", flagCwdHelp)
+	if err := fs.Parse(args); err != nil {
+		return exitUsage
+	}
+	e, err := load(*cwdFlag)
+	if err != nil {
+		return failer(stderr)(err)
+	}
+	cfg, cat := e.snap.Config, e.snap.Catalog
+	_, _ = fmt.Fprintln(stdout, "Agents:")
+	for _, name := range slices.Sorted(maps.Keys(cat.Agents)) {
+		d := cat.Agents[name]
+		model := d.ModelRef(cfg)
+		if d.Err != nil {
+			model = "error: " + d.Err.Error()
+		}
+		tools := slices.Clone(d.Tools)
+		if len(d.Callable) > 0 {
+			tools = append(tools, tool.AgentName)
+		}
+		_, _ = fmt.Fprintf(stdout, "  %s (%s)\n    model: %s\n    tools: %s\n    subagents: %s\n",
+			name, d.Source, model, strings.Join(tools, ", "), strings.Join(d.Callable, ", "))
+	}
+	_, _ = fmt.Fprintln(stdout, "Skills:")
+	for _, s := range cat.Skills {
+		_, _ = fmt.Fprintf(stdout, "  %s (%s)\n", s.Name, s.Source)
+	}
+	_, _ = fmt.Fprintln(stdout, "Warnings:")
+	for _, w := range e.warnings {
+		_, _ = fmt.Fprintf(stdout, "  %s\n", w)
+	}
+	return exitOK
+}
+
+func failer(stderr io.Writer) func(error) int {
+	return func(err error) int {
+		_, _ = fmt.Fprintf(stderr, "agent-cli: %v\n", err)
+		return exitError
+	}
+}
+
+// env is the working directory with the loader that every agent run reloads from,
+// and the first snapshot with its warnings.
+type env struct {
+	cwd      string
+	loader   *agent.Loader
+	snap     *agent.Snapshot
+	warnings []string
+}
+
+// load resolves the working directory and takes the first snapshot. Without a home
+// directory only the project level is loaded.
+func load(cwdFlag string) (*env, error) {
+	cwd, err := resolveCwd(cwdFlag)
+	if err != nil {
+		return nil, err
+	}
+	path, err := config.DefaultPath()
+	if err != nil {
+		return nil, err
+	}
+	home, _ := os.UserHomeDir()
+	e := &env{cwd: cwd, loader: &agent.Loader{ConfigPath: path, Home: home, Cwd: cwd}}
+	e.loader.NewTools = func(cfg *config.Config) *tool.Registry { return newRegistry(cwd, cfg) }
+	e.snap, e.warnings, err = e.loader.Load()
+	if err != nil {
+		return nil, err
+	}
+	return e, nil
+}
+
+// params is the run template for the primary agent; model is the --model flag.
+func (e *env) params(def agent.Definition, model string) agent.RunParams {
+	return agent.RunParams{
+		Definition: def,
+		Tools:      e.snap.Tools,
+		Config:     e.snap.Config,
+		Client:     llm.NewClient(),
+		Cwd:        e.cwd,
+		Model:      model,
+		Catalog:    e.snap.Catalog,
+		Loader:     e.loader,
+	}
+}
+
+func printWarning(w io.Writer, text string) {
+	_, _ = fmt.Fprintf(w, "agent-cli: %s%s\n", warningPrefix, text)
+}
+
+func resolveCwd(dir string) (string, error) {
+	if dir == "" {
+		return os.Getwd()
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	fi, err := os.Stat(abs)
+	if err != nil {
+		return "", err
+	}
+	if !fi.IsDir() {
+		return "", fmt.Errorf("--cwd %s is not a directory", dir)
+	}
+	return abs, nil
+}
+
+// newSink serialises writes because tools emit events from several goroutines.
+func newSink(jsonOut bool, stdout, stderr io.Writer) agent.Sink {
+	var mu sync.Mutex
+	if jsonOut {
+		enc := json.NewEncoder(stdout)
+		return func(ev agent.Event) {
+			mu.Lock()
+			defer mu.Unlock()
+			_ = enc.Encode(ev)
+		}
+	}
+	endsWithNewline := true
+	return func(ev agent.Event) {
+		mu.Lock()
+		defer mu.Unlock()
+		// Only the primary agent's text goes to stdout; subagent answers reach it as tool results.
+		primary := ev.ParentRunID == ""
+		switch ev.Kind {
+		case agent.EventTextDelta:
+			if primary {
+				_, _ = io.WriteString(stdout, ev.Text)
+				endsWithNewline = strings.HasSuffix(ev.Text, "\n")
+			}
+		case agent.EventToolFinished:
+			status, who := "", ""
+			if ev.IsError {
+				status = " (error)"
+			}
+			if !primary {
+				who = ev.Agent + " "
+			}
+			_, _ = fmt.Fprintf(stderr, "%s[%s] %s %dms%s\n", who, ev.Tool, ev.Summary, *ev.DurationMS, status)
+		case agent.EventRunFinished:
+			if primary && !endsWithNewline {
+				_, _ = io.WriteString(stdout, "\n")
+			}
+		case agent.EventWarning:
+			printWarning(stderr, ev.Text)
+		}
+	}
+}

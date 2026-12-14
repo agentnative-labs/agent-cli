@@ -1,0 +1,19 @@
+[tools]
+go = "1.27.5"
+golangci-lint = "2.16.0"
+
+[tasks.build]
+description = "Build bin/agent-cli"
+run = "go build -o bin/agent-cli ./cmd/agent-cli"
+
+[tasks.test]
+description = "Run unit tests with the race detector"
+run = "go test -race ./..."
+
+[tasks.lint]
+description = "Run golangci-lint"
+run = "golangci-lint run"
+
+[tasks.fmt]
+description = "Format code with golangci-lint fmt"
+run = "golangci-lint fmt"

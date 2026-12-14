@@ -1,0 +1,47 @@
+package agent
+
+import (
+	"time"
+
+	"github.com/semiherdogan/agent-cli/internal/llm"
+)
+
+type EventKind string
+
+const (
+	EventRunStarted       EventKind = "run_started"
+	EventWaiting          EventKind = "waiting"
+	EventStreamingStarted EventKind = "streaming_started"
+	EventTextDelta        EventKind = "text_delta"
+	EventReasoningDelta   EventKind = "reasoning_delta"
+	EventToolStarted      EventKind = "tool_started"
+	EventToolFinished     EventKind = "tool_finished"
+	EventUsage            EventKind = "usage"
+	EventRunFinished      EventKind = "run_finished"
+	// EventWarning carries a load problem in Text, such as a config that no longer parses.
+	EventWarning EventKind = "warning"
+)
+
+type Event struct {
+	Kind        EventKind `json:"kind"`
+	RunID       string    `json:"run_id"`
+	ParentRunID string    `json:"parent_run_id,omitempty"`
+	Agent       string    `json:"agent"`
+	Time        time.Time `json:"time"`
+	Text        string    `json:"text,omitempty"`
+	CallID      string    `json:"call_id,omitempty"`
+	Tool        string    `json:"tool,omitempty"`
+	Summary     string    `json:"summary,omitempty"`
+	// DurationMS is a pointer so a duration of 0 is still encoded on the events that carry it.
+	DurationMS *int64     `json:"duration_ms,omitempty"`
+	IsError    bool       `json:"is_error,omitempty"`
+	Error      string     `json:"error,omitempty"`
+	Usage      *llm.Usage `json:"usage,omitempty"`
+	// Model and ContextWindow are set on run_started: the model reference as written
+	// and its configured context window, 0 when unknown.
+	Model         string `json:"model,omitempty"`
+	ContextWindow int    `json:"context_window,omitempty"`
+}
+
+// Sink receives events; it is called from many goroutines and must be safe for that.
+type Sink func(Event)

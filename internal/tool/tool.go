@@ -1,0 +1,156 @@
+// Package tool defines the tools a model can call and the registry that runs them.
+package tool
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
+const (
+	ReadName  = "read"
+	WriteName = "write"
+	EditName  = "edit"
+	BashName  = "bash"
+	// AgentName is the subagent tool; the agent package implements it because it runs the agent loop.
+	AgentName = "agent"
+
+	ArgPath       = "path"
+	ArgCommand    = "command"
+	ArgContent    = "content"
+	ArgOffset     = "offset"
+	ArgLimit      = "limit"
+	ArgOldString  = "old_string"
+	ArgNewString  = "new_string"
+	ArgReplaceAll = "replace_all"
+	ArgTimeout    = "timeout"
+	ArgAgent      = "agent"
+	ArgPrompt     = "prompt"
+	ArgModel      = "model"
+
+	TypeString  = "string"
+	TypeInteger = "integer"
+	TypeBoolean = "boolean"
+	TypeObject  = "object"
+
+	jsonNull = "null"
+)
+
+// Call is one invocation. Agent is the name of the calling agent, used by the guard.
+type Call struct {
+	Agent string
+	Args  json.RawMessage
+}
+
+type Result struct {
+	Text    string
+	IsError bool
+}
+
+type Tool interface {
+	Name() string
+	Description() string
+	Schema() Schema
+	Run(ctx context.Context, call Call) Result
+}
+
+type Property struct {
+	Type        string   `json:"type"`
+	Description string   `json:"description,omitempty"`
+	Enum        []string `json:"enum,omitempty"`
+}
+
+type Schema struct {
+	Properties map[string]Property
+	Required   []string
+}
+
+func (s Schema) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		Type                 string              `json:"type"`
+		Properties           map[string]Property `json:"properties"`
+		Required             []string            `json:"required,omitempty"`
+		AdditionalProperties bool                `json:"additionalProperties"`
+	}{TypeObject, s.Properties, s.Required, false})
+}
+
+func errorf(format string, args ...any) Result {
+	return Result{Text: fmt.Sprintf(format, args...), IsError: true}
+}
+
+type Registry struct {
+	tools map[string]Tool
+}
+
+func NewRegistry(tools ...Tool) *Registry {
+	r := &Registry{tools: make(map[string]Tool, len(tools))}
+	for _, t := range tools {
+		r.tools[t.Name()] = t
+	}
+	return r
+}
+
+func (r *Registry) Get(name string) (Tool, bool) {
+	t, ok := r.tools[name]
+	return t, ok
+}
+
+// Run validates the arguments against the tool's schema before executing it and
+// turns a panic into an error result.
+func (r *Registry) Run(ctx context.Context, name string, call Call) (res Result) {
+	t, ok := r.tools[name]
+	if !ok {
+		return errorf("unknown tool %q", name)
+	}
+	if err := Validate(t.Schema(), call.Args); err != nil {
+		return errorf("invalid arguments for %s: %v", name, err)
+	}
+	defer func() {
+		if p := recover(); p != nil {
+			res = errorf("tool %s panicked: %v", name, p)
+		}
+	}()
+	return t.Run(ctx, call)
+}
+
+// Validate checks required and unknown fields; enum values are left to the tool.
+func Validate(s Schema, args json.RawMessage) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(args, &fields); err != nil {
+		return err
+	}
+	for _, req := range s.Required {
+		v, ok := fields[req]
+		if !ok || bytes.Equal(v, []byte(jsonNull)) {
+			return fmt.Errorf("missing required field %q", req)
+		}
+	}
+	for k := range fields {
+		if _, ok := s.Properties[k]; !ok {
+			return fmt.Errorf("unknown field %q", k)
+		}
+	}
+	return nil
+}
+
+// Summary is a short one-line description of a call for display.
+func Summary(args json.RawMessage, maxLen int) string {
+	var fields map[string]any
+	_ = json.Unmarshal(args, &fields)
+	s := string(args)
+	for _, key := range []string{ArgCommand, ArgPath} {
+		if v, ok := fields[key].(string); ok {
+			s = v
+			break
+		}
+	}
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i] + " ..."
+	}
+	if r := []rune(s); len(r) > maxLen {
+		s = string(r[:maxLen]) + "..."
+	}
+	return s
+}

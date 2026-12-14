@@ -1,0 +1,362 @@
+// Package tui is the interactive chat: an inline Bubble Tea program around the agent loop.
+package tui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/textarea"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/semiherdogan/agent-cli/internal/agent"
+	"github.com/semiherdogan/agent-cli/internal/llm"
+	"github.com/semiherdogan/agent-cli/internal/session"
+)
+
+const (
+	keyEnter      = "enter"
+	keyEsc        = "esc"
+	keyCtrlC      = "ctrl+c"
+	keyCtrlD      = "ctrl+d"
+	keyCtrlJ      = "ctrl+j"
+	keyShiftEnter = "shift+enter"
+
+	commandClear = "/clear"
+	commandQuit  = "/quit"
+
+	tickInterval = 80 * time.Millisecond
+	defaultWidth = 80
+	inputMinRows = 1
+	inputMaxRows = 8
+	// inputMaxContentRows lifts the textarea's default of refusing input past its visible height.
+	inputMaxContentRows = 10000
+
+	userPrefix    = inputGlyph + " "
+	recapPrefix   = "> "
+	clearedNotice = "conversation cleared"
+	// blankLine stands in for an empty line, which the renderer would not print on its own.
+	blankLine = " "
+)
+
+var dim = lipgloss.NewStyle().Faint(true)
+
+type tickMsg struct{ turn int }
+
+type turnDoneMsg struct {
+	turn int
+	err  error
+}
+
+// eventBuffer is the agent sink. The run appends from many goroutines and the
+// model drains it on ticks, so intake does not depend on Program.Send under load.
+type eventBuffer struct {
+	mu     sync.Mutex
+	events []agent.Event
+}
+
+func (b *eventBuffer) push(ev agent.Event) {
+	b.mu.Lock()
+	b.events = append(b.events, ev)
+	b.mu.Unlock()
+}
+
+// drain returns the buffered events and keeps spare as the next buffer, so two
+// slices are reused instead of allocating per tick.
+func (b *eventBuffer) drain(spare []agent.Event) []agent.Event {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := b.events
+	b.events = spare[:0]
+	return out
+}
+
+// runGuard lets Run wait for a turn that is still executing when the program stops
+// without finishing it, so no child process outlives it.
+type runGuard struct {
+	mu     sync.Mutex
+	closed bool
+	wg     sync.WaitGroup
+}
+
+func (g *runGuard) begin() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.closed {
+		return false
+	}
+	g.wg.Add(1)
+	return true
+}
+
+func (g *runGuard) end() {
+	g.wg.Done()
+}
+
+func (g *runGuard) closeAndWait() {
+	g.mu.Lock()
+	g.closed = true
+	g.mu.Unlock()
+	g.wg.Wait()
+}
+
+type Model struct {
+	params   agent.RunParams
+	ctx      context.Context
+	guard    *runGuard
+	reducer  *Reducer
+	events   *eventBuffer
+	spare    []agent.Event
+	input    textarea.Model
+	clock    func() time.Time
+	print    func(string) tea.Cmd
+	header   []string
+	recorder Recorder
+	width    int
+	turn     int
+	running  bool
+	quitting bool
+	cancel   context.CancelFunc
+	// title is the session title: the first user message, shown in the top rule.
+	title string
+}
+
+// Run starts the chat on the given terminal. params is the template for every turn;
+// Prompt and Sink are set by the model, and a non-nil Conversation is resumed.
+func Run(params agent.RunParams, opts Options, in io.Reader, out io.Writer) error {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	m := newModel(ctx, params, opts, time.Now)
+	p := tea.NewProgram(m, tea.WithInput(in), tea.WithOutput(out))
+	// Bubble Tea quits on SIGTERM; SIGHUP (closed terminal) does the same until the turn is saved.
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	defer func() { signal.Stop(hup); close(hup) }()
+	go func() {
+		if _, ok := <-hup; ok {
+			p.Quit()
+		}
+	}()
+	_, err := p.Run()
+	return errors.Join(err, m.shutdown())
+}
+
+// shutdown cancels, awaits and saves a turn still running after a signal quit skipped finishTurn.
+func (m *Model) shutdown() error {
+	m.cancelTurn()
+	m.guard.closeAndWait()
+	if !m.running || m.recorder == nil {
+		return nil
+	}
+	m.drain(nil)
+	if err := m.save(); err != nil {
+		return fmt.Errorf("%s%w", saveFailed, err)
+	}
+	return nil
+}
+
+func (m *Model) save() error {
+	meter := m.reducer.meter
+	return m.recorder.Save(m.params.Conversation.Messages, meter.Model, meter.Usage)
+}
+
+func newModel(ctx context.Context, params agent.RunParams, opts Options, clock func() time.Time) *Model {
+	m := &Model{
+		params:   params,
+		ctx:      ctx,
+		guard:    &runGuard{},
+		reducer:  NewReducer(clock),
+		events:   &eventBuffer{},
+		clock:    clock,
+		print:    func(s string) tea.Cmd { return tea.Println(s) },
+		recorder: opts.Recorder,
+		width:    defaultWidth,
+	}
+	if m.params.Conversation == nil {
+		m.params.Conversation = &agent.Conversation{}
+	}
+	// The header holds load warnings and a stored session's directory.
+	for _, line := range opts.Header {
+		m.header = append(m.header, sanitize(line))
+	}
+	m.header = append(m.header, recap(m.params.Conversation.Messages)...)
+	m.reducer.meter = opts.Meter
+	m.params.Sink = m.events.push
+
+	ta := textarea.New()
+	ta.ShowLineNumbers = false
+	ta.DynamicHeight = true
+	ta.MinHeight = inputMinRows
+	ta.MaxHeight = inputMaxRows
+	ta.MaxContentHeight = inputMaxContentRows
+	ta.KeyMap.InsertNewline = key.NewBinding(key.WithKeys(keyCtrlJ, keyShiftEnter))
+	styles := ta.Styles()
+	// A blinking cursor would redraw the view twice a second while idle.
+	styles.Cursor.Blink = false
+	styles.Focused.CursorLine, styles.Blurred.CursorLine = lipgloss.NewStyle(), lipgloss.NewStyle()
+	ta.SetStyles(styles)
+	ta.SetPromptFunc(inputPromptLen, promptFunc)
+	ta.SetWidth(m.width)
+	m.title = sanitize(session.Title(m.params.Conversation.Messages))
+	ta.Focus()
+	m.input = ta
+	return m
+}
+
+func (m *Model) Init() tea.Cmd {
+	return m.printLines(m.header)
+}
+
+func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width = msg.Width
+		m.input.SetWidth(msg.Width)
+		return m, nil
+	case tickMsg:
+		if msg.turn != m.turn || !m.running {
+			return m, nil
+		}
+		return m, tea.Batch(m.printLines(m.drain(nil)), m.tick())
+	case turnDoneMsg:
+		return m, m.finishTurn(msg.err)
+	case tea.KeyPressMsg:
+		switch msg.String() {
+		case keyEnter:
+			return m, m.submit()
+		case keyEsc:
+			m.cancelTurn()
+			return m, nil
+		case keyCtrlC:
+			if m.running {
+				m.cancelTurn()
+				return m, nil
+			}
+			return m, m.quit()
+		case keyCtrlD:
+			if m.input.Value() == "" {
+				return m, m.quit()
+			}
+		}
+	}
+	var cmd tea.Cmd
+	m.input, cmd = m.input.Update(msg)
+	return m, cmd
+}
+
+func (m *Model) submit() tea.Cmd {
+	text := strings.TrimSpace(m.input.Value())
+	if m.running || text == "" {
+		return nil
+	}
+	m.input.Reset()
+	switch text {
+	case commandQuit:
+		return m.quit()
+	case commandClear:
+		m.params.Conversation = &agent.Conversation{}
+		m.reducer.meter.Usage = nil
+		m.title = ""
+		notice := clearedNotice
+		if m.recorder != nil {
+			notice += newSessionLabel + session.ShortID(m.recorder.Reset())
+		}
+		return m.printLines([]string{notice})
+	}
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		lines[i] = userPrefix + line
+	}
+	lines = append([]string{""}, lines...)
+	if m.title == "" {
+		m.title = session.Title([]llm.Message{{Role: llm.RoleUser, Content: text}})
+	}
+	m.turn++
+	m.running = true
+	m.reducer.StartTurn()
+	ctx, cancel := context.WithCancel(m.ctx)
+	m.cancel = cancel
+	params, turn, guard := m.params, m.turn, m.guard
+	params.Prompt = text
+	run := func() tea.Msg {
+		if !guard.begin() {
+			return turnDoneMsg{turn: turn, err: context.Canceled}
+		}
+		defer guard.end()
+		_, err := agent.Run(ctx, params)
+		return turnDoneMsg{turn: turn, err: err}
+	}
+	return tea.Batch(m.printLines(lines), run, m.tick())
+}
+
+// finishTurn drains once more, since the last events may have arrived after the last tick.
+func (m *Model) finishTurn(err error) tea.Cmd {
+	lines := m.drain(nil)
+	end, summary := m.reducer.EndTurn(err)
+	lines = append(append(lines, end...), dim.Render(summary))
+	// The run has returned, so the conversation is no longer written to.
+	if m.recorder != nil {
+		if err := m.save(); err != nil {
+			lines = append(lines, warningPrefix+saveFailed+err.Error())
+		}
+	}
+	m.running = false
+	m.cancel()
+	commit := m.printLines(lines)
+	if m.quitting {
+		return tea.Sequence(commit, tea.Quit)
+	}
+	return commit
+}
+
+func (m *Model) drain(lines []string) []string {
+	events := m.events.drain(m.spare)
+	for _, ev := range events {
+		lines = m.reducer.Apply(ev, lines)
+	}
+	clear(events)
+	m.spare = events
+	return lines
+}
+
+func (m *Model) tick() tea.Cmd {
+	turn := m.turn
+	return tea.Tick(tickInterval, func(time.Time) tea.Msg { return tickMsg{turn: turn} })
+}
+
+func (m *Model) cancelTurn() {
+	if m.running {
+		m.cancel()
+	}
+}
+
+// quit waits for a running turn to return before the program exits.
+func (m *Model) quit() tea.Cmd {
+	if !m.running {
+		return tea.Quit
+	}
+	m.quitting = true
+	m.cancel()
+	return nil
+}
+
+// printLines sends lines to the terminal scrollback in one write to keep their order.
+func (m *Model) printLines(lines []string) tea.Cmd {
+	if len(lines) == 0 {
+		return nil
+	}
+	s := strings.Join(lines, "\n")
+	if s == "" {
+		s = blankLine
+	}
+	return m.print(s)
+}

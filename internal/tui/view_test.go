@@ -111,6 +111,7 @@ func runningHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t)
 	h.m.running, h.m.cancel = true, func() {}
+	h.m.reducer.StartTurn()
 	sink := h.m.params.Sink
 	sink(event("p", "", testAgent, agent.EventRunStarted))
 	sink(event("p", "", testAgent, agent.EventStreamingStarted))

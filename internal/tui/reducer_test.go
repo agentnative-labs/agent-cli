@@ -187,6 +187,13 @@ func TestReducerPrimaryWithParallelSubagents(t *testing.T) {
 	}
 }
 
+func TestReducerPrimaryActivityNeverExceedsTotal(t *testing.T) {
+	s := newScript(t)
+	s.clock.advance(2 * time.Second)
+	s.emit(runP, agent.EventWaiting)
+	s.status(0, "● main  waiting for provider  2.0s  2s · 0 tokens")
+}
+
 func TestReducerToolsStatesAndReset(t *testing.T) {
 	s := newScript(t)
 	s.emit(runP, agent.EventRunStarted)

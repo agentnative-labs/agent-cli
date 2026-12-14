@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 
+	"charm.land/bubbles/v2/spinner"
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -52,14 +53,14 @@ func rule(width int, title string) string {
 	return dim.Render(strings.Repeat(ruleGlyph, lead) + label + strings.Repeat(ruleGlyph, tail))
 }
 
-const spinnerFrames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
-
 func (m *Model) View() tea.View {
 	var lines []string
 	if tail := m.reducer.Tail(); tail != "" {
 		lines = append(lines, lipgloss.Wrap(tail, m.width, ""))
 	} else if m.running {
-		lines = append(lines, m.replyLine())
+		if line := m.replyLine(); line != "" {
+			lines = append(lines, line)
+		}
 	}
 	lines = append(lines, rule(m.width, m.title), m.input.View(), rule(m.width, ""), m.infoLine(), m.hintLine())
 	if m.running {
@@ -69,14 +70,20 @@ func (m *Model) View() tea.View {
 	return tea.NewView(strings.Join(lines, "\n"))
 }
 
+// spinnerSet only supplies frames; the model's own tick and frame counter drive them.
+var spinnerSet = spinner.MiniDot
+
 func spinnerFrame(i int) string {
-	frames := []rune(spinnerFrames)
-	return string(frames[i%len(frames)])
+	return spinnerSet.Frames[i%len(spinnerSet.Frames)]
 }
 
 // replyLine marks where the reply will appear: spinner, the primary's activity and its elapsed time.
+// It is empty when the primary has nothing left to do.
 func (m *Model) replyLine() string {
-	activity, elapsed := m.reducer.PrimaryActivity(m.clock())
+	activity, elapsed, ok := m.reducer.PrimaryActivity(m.clock())
+	if !ok {
+		return ""
+	}
 	return fitWidth(m.width, dim.Render(spinnerFrame(m.frame)+" "+activity+columnGap+elapsed))
 }
 

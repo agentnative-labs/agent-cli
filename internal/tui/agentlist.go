@@ -55,14 +55,19 @@ func (s *runState) activity(now time.Time) (text, elapsed string) {
 	return fmt.Sprintf("%d tools", len(s.tools)), formatDuration(now.Sub(s.since))
 }
 
-// PrimaryActivity is the primary agent's activity; before its first event it is waiting since the turn start.
-func (r *Reducer) PrimaryActivity(now time.Time) (text, elapsed string) {
+// PrimaryActivity is the primary agent's activity; before its first event it is waiting since the
+// turn start. ok is false once the primary has finished, as nothing is left to wait for.
+func (r *Reducer) PrimaryActivity(now time.Time) (text, elapsed string, ok bool) {
 	for _, run := range r.runs {
 		if run.parent == "" {
-			return run.activity(now)
+			text, elapsed = run.activity(now)
+			return text, elapsed, true
 		}
 	}
-	return phaseWaiting, formatDuration(now.Sub(r.turnStart))
+	if r.primaryDone {
+		return "", "", false
+	}
+	return phaseWaiting, formatDuration(now.Sub(r.turnStart)), true
 }
 
 // runLine lays out "head  activity  elapsed" with right aligned at the end. The

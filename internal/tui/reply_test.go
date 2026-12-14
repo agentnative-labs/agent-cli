@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -72,6 +74,64 @@ func TestReplyLineShowsToolAfterCompletedLine(t *testing.T) {
 	h.clock.advance(3 * time.Second)
 	if got, want := viewLines(h)[0], spinnerFrame(1)+" read: x.go  3.0s"; got != want {
 		t.Fatalf("reply line %q, want %q", got, want)
+	}
+}
+
+func TestReplyLineElapsedContinuousAcrossFirstEvent(t *testing.T) {
+	h := replyHarness(t)
+	h.clock.advance(2 * time.Second)
+	h.m.params.Sink(event("p", "", testAgent, agent.EventWaiting))
+	h.clock.advance(time.Second)
+	h.send(tickMsg{turn: h.m.turn})
+	if got, want := viewLines(h)[0], spinnerFrame(1)+" "+phaseWaiting+"  3.0s"; got != want {
+		t.Fatalf("reply line %q, want %q", got, want)
+	}
+}
+
+func TestReplyLineAbsentAfterPrimaryFinished(t *testing.T) {
+	h := replyHarness(t)
+	h.m.params.Sink(event("p", "", testAgent, agent.EventRunFinished))
+	h.send(tickMsg{turn: h.m.turn})
+	if !h.m.running {
+		t.Fatal("turn ended early")
+	}
+	if first := viewLines(h)[0]; !allRule(first, replyWidth) {
+		t.Fatalf("reply line shown after the primary finished: %q", first)
+	}
+}
+
+func TestReplyLineAbsentAfterTurnEnds(t *testing.T) {
+	for name, err := range map[string]error{"cancelled": context.Canceled, "error": errors.New("boom")} {
+		t.Run(name, func(t *testing.T) {
+			h := replyHarness(t)
+			failed := func(e *agent.Event) { e.IsError = !errors.Is(err, context.Canceled) }
+			h.m.params.Sink(event("p", "", testAgent, agent.EventRunFinished, failed))
+			h.send(tickMsg{turn: h.m.turn})
+			if !h.m.running {
+				t.Fatal("turn ended early")
+			}
+			if first := viewLines(h)[0]; !allRule(first, replyWidth) {
+				t.Fatalf("reply line shown after the primary finished: %q", first)
+			}
+			h.send(turnDoneMsg{turn: h.m.turn, err: err})
+			if first := viewLines(h)[0]; !allRule(first, replyWidth) {
+				t.Fatalf("reply line shown after the turn ended: %q", first)
+			}
+		})
+	}
+}
+
+func TestReplyLineWaitsAgainOnNextTurn(t *testing.T) {
+	h := replyHarness(t)
+	h.m.params.Sink(event("p", "", testAgent, agent.EventRunFinished))
+	h.send(tickMsg{turn: h.m.turn})
+	h.send(turnDoneMsg{turn: h.m.turn})
+	h.submit("again")
+	if !h.m.running {
+		t.Fatal("second turn did not start")
+	}
+	if want := spinnerFrame(0) + " " + phaseWaiting + "  0.0s"; viewLines(h)[0] != want {
+		t.Fatalf("reply line %q, want %q", viewLines(h)[0], want)
 	}
 }
 

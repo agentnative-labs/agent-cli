@@ -61,6 +61,8 @@ type Reducer struct {
 	tail      strings.Builder
 	usage     *llm.Usage
 	turnStart time.Time
+	// primaryDone marks the window between the primary's finish event and the end of the turn.
+	primaryDone bool
 	// meter outlives turns; only /clear resets its usage.
 	meter Meter
 }
@@ -70,7 +72,7 @@ func NewReducer(clock func() time.Time) *Reducer {
 }
 
 func (r *Reducer) StartTurn() {
-	r.turnStart = r.clock()
+	r.turnStart, r.primaryDone = r.clock(), false
 }
 
 // Apply appends the lines the event completes to out. Start times come from the
@@ -86,6 +88,10 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 	if run == nil && ev.Kind != agent.EventRunFinished {
 		// Also covers a missing run_started event.
 		run = &runState{id: ev.RunID, parent: ev.ParentRunID, agent: ev.Agent, phase: phaseWaiting, since: now, start: now}
+		if primary {
+			// The primary has been waiting since the turn began, so neither timer may restart.
+			run.since, run.start = r.turnStart, r.turnStart
+		}
 		r.runs = append(r.runs, run)
 	}
 	switch ev.Kind {
@@ -131,6 +137,7 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 	case agent.EventRunFinished:
 		r.remove(ev.RunID)
 		if primary {
+			r.primaryDone = true
 			out = r.flushTail(out)
 		} else {
 			out = append(out, r.finishLine(ev))

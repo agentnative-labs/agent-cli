@@ -19,6 +19,7 @@ Scrollback lines are styled strings written raw, so `downsample` (print.go) conv
 - `agentlist.go`: `Rows`, `runState.parts` (the content of a row), `PrimaryActivity`, `formatTotal`, truncation helpers. `rowfit.go`: `rowParts` (`fit`, `segments`) and the styled `segment`s a row is made of. `wording.go`: the phase and tool wording of activities (`toolActivity`).
 - `listfocus.go`: focus and selection (`enterList`, `listKey`, `reconcileList`). `listview.go`: the hint line, the selection gutter, the list and the detail rule.
 - `attach.go`: image attachments (`attachState`, `ctrlV`, `pasteAttach`, `attached`, `take`). `attachjobs.go`: the commands (`attachCmd`, `fromClipboard`, `readClipboard`, `pastedFileJob`, `processFile`, `processData`). `pastepath.go`: `pastedPath`, `unshell`.
+- `progress.go`: the OSC 9;4 constants and `endProgress`.
 - `markdown.go`, `styles.go`, `help.go`, `session.go` (`Options`, `Recorder`, `Meter`, `contextMeter`, `compactCount`, `sanitize`, `recap`, `prefixLines`).
 
 ## Reducer and model
@@ -35,6 +36,14 @@ The agent `Sink` is `eventBuffer.push` (mutex-protected append), called from any
 
 Turn lifecycle: `submit` (trim input; `/help`, `/clear`, `/quit` handled; other text starts a turn) increments `turn`, calls `StartTurn`, and returns a batch of the user lines, the run command and the first tick. The run command registers with `runGuard`, calls `agent.Run` and returns `turnDoneMsg`. `finishTurn` drains, calls `EndTurn` (commits what is left, prints `cancelled` or a red `error: ...`, drops runs without a finish event, returns the summary), saves the session (a failure prints a warning line), clears `running`, and quits if a quit was pending. While a turn runs, `submit` ignores everything except `/help`.
 
+## Progress sequence and initial prompt
+
+`startTurn` returns `tea.Sequence(tea.Raw(progressWorking), tea.Batch(print, run, tick))` and sets `progress`; `finishTurn` returns `tea.Sequence(tea.Raw(progressIdle), commit)` and clears it, also for a failed or cancelled turn. Both are `ansi` constants (`internal/tui/progress.go`): `ESC ] 9 ; 4 ; 3 BEL` and `ESC ] 9 ; 4 ; 0 BEL`, written once per state change and nothing else. `tea.View.ProgressBar` is not used (D46). When a quit is pending, `finishTurn` leaves `progress` set and `Run` writes the idle sequence to the output after `Program.Run` returns (`endProgress`); the same covers SIGTERM and SIGHUP during a turn.
+
+`Options.Prompt` (sanitised, then trimmed; blank is ignored) is started by `Init` as `tea.Sequence(header, startTurn(prompt))`. `startTurn` runs inside `Init`, so the turn is marked running before any key is handled and typed text cannot start a turn ahead of it; it is never parsed as a slash command and appears in the scrollback like a typed message (D45).
+
+Known limit of the progress signal: the idle sequence of one turn and the working sequence of the next are issued by separate commands, so when a new turn starts within microseconds of the previous one ending their order on the wire is not guaranteed; a host should treat working and idle as the latest state seen, not as strictly paired.
+
 ## Keys and focus
 
 Two focus states: the input (`focusList` false) and the agent list (`focusList` true, input blurred). `selected` and `detail` are run ids, so the selection follows the run, not the row.
@@ -47,7 +56,7 @@ Two focus states: the input (`focusList` false) and the agent list (`focusList` 
 - esc (`escape`, one step per press, in this order): with the list focused, close its open detail, else back to the input; with the detail open and focus in the input, close it; else cancel the pending attachments and the held-back submit (`attachState.abandon`); else cancel the running turn.
 - ctrl+c: cancel the running turn, quit when idle. ctrl+d: quit when the input is empty (also from the list).
 - A printable key in the list returns focus to the input and is inserted. A paste does too.
-- `/help` prints `helpLines` (also while running), `/clear` resets conversation, meter, title, runs and starts a new session, `/quit` quits.
+- `/help` prints `helpLines` (also while running), `/clear` resets conversation, meter, title, runs and starts a new session (`Recorder.Reset`; a caller-chosen id stays and its file is emptied in place, with a notice that names no new id), `/quit` quits.
 
 Quit during a turn: `quit` sets `quitting`, cancels the turn and waits for `turnDoneMsg`; `Run` also handles SIGHUP (`p.Quit`) and afterwards `shutdown` waits on `runGuard.closeAndWait` so no child process outlives the program, then drains and saves.
 

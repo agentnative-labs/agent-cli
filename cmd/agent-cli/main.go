@@ -56,7 +56,8 @@ var version = "dev"
 const usage = `agent-cli: a minimal coding agent
 
 Usage:
-  agent-cli [--agent NAME] [--model REF] [--cwd DIR] [--continue | --resume ID]   interactive chat; needs a terminal
+  agent-cli [--agent NAME] [--model REF] [--cwd DIR] [--continue | --resume ID | --session-id UUID] [-- "prompt"]
+                                       interactive chat; needs a terminal; the prompt is sent as the next message, the first one in a new session
   agent-cli run [--agent NAME] [--model REF] [--json] [--cwd DIR] "prompt"   (prompt from stdin when omitted)
   agent-cli agents [--cwd DIR]
   agent-cli sessions [--all] [--cwd DIR]

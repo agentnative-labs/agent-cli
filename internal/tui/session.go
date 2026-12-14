@@ -59,8 +59,9 @@ var meterStyles = map[meterLevel]lipgloss.Style{
 // Recorder persists the conversation after every turn.
 type Recorder interface {
 	Save(msgs []llm.Message, cc *session.ClaudeCode, model string, usage *llm.Usage) error
-	// Reset starts a new session for /clear and returns its id.
-	Reset() string
+	// Reset clears the conversation for /clear. It returns the id of the new session, or ""
+	// when the session keeps its caller-chosen id and was emptied in place.
+	Reset() (string, error)
 }
 
 // Meter is the primary agent's latest usage with the model reference and context
@@ -74,6 +75,8 @@ type Meter struct {
 // Options configure a chat. A conversation to resume is passed in the run params.
 type Options struct {
 	Header []string
+	// Prompt is sent as the first message at start-up, never as a slash command; blank is ignored.
+	Prompt string
 	// Recorder is nil when sessions are not saved.
 	Recorder Recorder
 	// Meter restores the context meter of a resumed session.

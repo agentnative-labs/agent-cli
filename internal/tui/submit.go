@@ -50,11 +50,24 @@ func (m *Model) runCommand(text string) tea.Cmd {
 	m.attach.reset()
 	m.reducer.Reset()
 	m.resetList()
+	return m.printLines(m.resetSession())
+}
+
+// resetSession resets the stored session and returns the lines that tell the user.
+func (m *Model) resetSession() []string {
 	notice := clearedNotice
-	if m.recorder != nil {
-		notice += newSessionLabel + session.ShortID(m.recorder.Reset())
+	if m.recorder == nil {
+		return []string{notice}
 	}
-	return m.printLines([]string{notice})
+	id, err := m.recorder.Reset()
+	if id != "" {
+		notice += newSessionLabel + session.ShortID(id)
+	}
+	lines := []string{notice}
+	if err != nil {
+		lines = append(lines, styleWarning.Render(warningPrefix+saveFailed+err.Error()))
+	}
+	return lines
 }
 
 func (m *Model) startTurn(text string) tea.Cmd {
@@ -80,7 +93,9 @@ func (m *Model) startTurn(text string) tea.Cmd {
 		_, err := agent.Run(ctx, params)
 		return turnDoneMsg{turn: turn, err: err}
 	}
-	return tea.Batch(m.printLines(lines), run, m.tick())
+	m.progress = true
+	// Sequence, so the working bytes are queued before a fast run can report its end.
+	return tea.Sequence(tea.Raw(progressWorking), tea.Batch(m.printLines(lines), run, m.tick()))
 }
 
 // escape does one thing per press: close the open detail, else cancel a pending

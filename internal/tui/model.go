@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -120,6 +121,8 @@ type Model struct {
 	turn     int
 	frame    int // spinner frame, advanced per tick
 	running  bool
+	progress bool // the working sequence was queued and the idle one is not yet
+	prompt   string
 	quitting bool
 	cancel   context.CancelFunc
 	// title is the session title: the first user message, shown in the top rule.
@@ -147,6 +150,7 @@ func Run(params agent.RunParams, opts Options, in io.Reader, out io.Writer) erro
 		}
 	}()
 	_, err := p.Run()
+	m.endProgress(out)
 	return errors.Join(err, m.shutdown())
 }
 
@@ -180,6 +184,7 @@ func newModel(ctx context.Context, params agent.RunParams, opts Options, clock f
 		clock:    clock,
 		print:    func(s string) tea.Cmd { return tea.Println(s) },
 		recorder: opts.Recorder,
+		prompt:   strings.TrimSpace(sanitize(opts.Prompt)),
 		width:    defaultWidth,
 		profile:  colorprofile.TrueColor,
 		attach:   attachState{clip: opts.Clipboard, dir: opts.ImageDir, timeout: attachTimeout},
@@ -220,8 +225,15 @@ func newModel(ctx context.Context, params agent.RunParams, opts Options, clock f
 	return m
 }
 
+// Init starts the turn for Options.Prompt here, not from a later message: the turn is marked
+// running before any key is handled, so typed text can never overtake the prompt.
 func (m *Model) Init() tea.Cmd {
-	return m.printLines(m.header)
+	header := m.printLines(m.header)
+	if m.prompt == "" {
+		return header
+	}
+	// Not routed through submit, so the text is never taken for a slash command.
+	return tea.Sequence(header, m.startTurn(m.prompt))
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -301,9 +313,11 @@ func (m *Model) finishTurn(err error) tea.Cmd {
 	m.cancel()
 	commit := m.printLines(lines)
 	if m.quitting {
+		// Run writes the idle sequence after the program exits, where it cannot be lost.
 		return tea.Sequence(commit, tea.Quit)
 	}
-	return commit
+	m.progress = false
+	return tea.Sequence(tea.Raw(progressIdle), commit)
 }
 
 func (m *Model) drain(lines []string) []string {

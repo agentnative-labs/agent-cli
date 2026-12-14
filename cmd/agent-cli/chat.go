@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -25,27 +26,73 @@ const (
 	flagContinueHelp  = "resume the latest session in this directory"
 	flagResume        = "resume"
 	flagResumeHelp    = "resume the session with this id or unique id prefix"
+	flagSessionID     = "session-id"
+	flagSessionIDHelp = "start a new session with this UUID as its id"
+
+	// terminator ends the flags; the initial prompt is accepted only after it, so a mistyped word costs no request.
+	terminator          = "--"
+	errPromptTerminator = "the prompt must follow " + terminator
+	errExclusive        = "--" + flagContinue + " and --" + flagResume + " are mutually exclusive"
+	errIDResume         = "--" + flagSessionID + " cannot be combined with --" + flagContinue + " or --" + flagResume
+	errIDInUse          = "session id %s is in use; use --" + flagResume + " %s to continue it"
 )
 
 type chatFlags struct {
-	agent, model, cwd, resume string
-	cont                      bool
+	agent, model, cwd, resume, id, prompt string
+	cont, idGiven                         bool
 }
 
-func chatCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+// validate checks the flag combination and normalises the session id. It returns a usage message.
+func (f *chatFlags) validate() string {
+	switch {
+	case f.cont && f.resume != "":
+		return errExclusive
+	case f.idGiven && (f.cont || f.resume != ""):
+		return errIDResume
+	case f.idGiven:
+		id, err := session.ParseID(f.id)
+		if err != nil {
+			return fmt.Sprintf("--%s: %v", flagSessionID, err)
+		}
+		f.id = id
+	}
+	return ""
+}
+
+// parseChat reads the flags and the initial prompt; ok is false after a usage error was printed.
+func parseChat(args []string, stderr io.Writer) (f chatFlags, ok bool) {
 	fs := flag.NewFlagSet(cmdChat, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	var f chatFlags
 	fs.StringVar(&f.agent, flagAgent, "", flagAgentHelp)
 	fs.StringVar(&f.model, flagModel, "", flagModelHelp)
 	fs.StringVar(&f.cwd, flagCwd, "", flagCwdHelp)
 	fs.BoolVar(&f.cont, flagContinue, false, flagContinueHelp)
 	fs.BoolVar(&f.cont, flagContinueShort, false, flagContinueHelp)
 	fs.StringVar(&f.resume, flagResume, "", flagResumeHelp)
+	fs.StringVar(&f.id, flagSessionID, "", flagSessionIDHelp)
 	if err := fs.Parse(args); err != nil {
+		return f, false
+	}
+	fs.Visit(func(fl *flag.Flag) { f.idGiven = f.idGiven || fl.Name == flagSessionID })
+	rest := fs.Args()
+	f.prompt = strings.TrimSpace(strings.Join(rest, " "))
+	msg := f.validate()
+	if before := len(args) - len(rest) - 1; msg == "" && len(rest) > 0 && (before < 0 || args[before] != terminator) {
+		msg = errPromptTerminator
+	}
+	if msg != "" {
+		_, _ = fmt.Fprintf(stderr, "agent-cli: %s\n\n%s", msg, usage)
+		return f, false
+	}
+	return f, true
+}
+
+func chatCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	f, ok := parseChat(args, stderr)
+	if !ok {
 		return exitUsage
 	}
-	if fs.NArg() > 0 || (f.cont && f.resume != "") || !isTerminal(stdin) || !isTerminal(stdout) {
+	if !isTerminal(stdin) || !isTerminal(stdout) {
 		_, _ = fmt.Fprint(stderr, usage)
 		return exitUsage
 	}
@@ -101,11 +148,20 @@ func newChat(f chatFlags, stderr io.Writer) (agent.RunParams, tui.Options, error
 	if err != nil {
 		return agent.RunParams{}, opts, err
 	}
+	if f.idGiven {
+		// The host relies on the file existing, so a failed write fails the start.
+		if err := store.Create(sess); errors.Is(err, session.ErrExists) {
+			return agent.RunParams{}, opts, fmt.Errorf(errIDInUse, sess.ID, sess.ID)
+		} else if err != nil {
+			return agent.RunParams{}, opts, err
+		}
+	}
 	opts.Header = []string{fmt.Sprintf("%s  %s/%s  %s  session %s", def.Name, resolved.ProviderName, resolved.ID, e.cwd, session.ShortID(sess.ID))}
 	for _, w := range warnings {
 		opts.Header = append(opts.Header, warningPrefix+w)
 	}
 	opts.Header = append(opts.Header, notices...)
+	opts.Prompt = f.prompt
 	opts.Recorder = &session.Recorder{Store: store, Session: sess, Now: time.Now}
 	opts.Clipboard, opts.ImageDir = clipboard.System(), tool.SpillDir()
 	opts.Meter = tui.Meter{Usage: sess.Usage, Model: ref, Window: cfg.ContextWindow(ref)}
@@ -121,10 +177,15 @@ func pickSession(store session.Store, f chatFlags, cwd string) (*session.Session
 	case f.cont:
 		return store.Latest(cwd)
 	case f.resume != "":
-		sess, err := store.Resolve(f.resume)
+		// Ids are stored lower-cased; a host may pass an upper-case UUID.
+		sess, err := store.Resolve(strings.ToLower(f.resume))
 		return sess, nil, err
 	}
-	return session.New(cwd, f.agent, time.Now()), nil, nil
+	sess := session.New(cwd, f.agent, time.Now())
+	if f.idGiven {
+		sess.ID = f.id
+	}
+	return sess, nil, nil
 }
 
 // isTerminal reports whether f is a character device, which is as close as the

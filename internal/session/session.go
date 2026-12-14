@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -36,6 +38,11 @@ const (
 	uuidVariantRFC  = 0x80
 )
 
+// ErrExists is returned by Store.Create when the session id is already taken.
+var ErrExists = errors.New("session already exists")
+
+var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
 // Meta is everything but the messages, enough to list and pick a session.
 type Meta struct {
 	Version int        `json:"version"`
@@ -47,6 +54,8 @@ type Meta struct {
 	Updated time.Time  `json:"updated"`
 	Title   string     `json:"title"`
 	Usage   *llm.Usage `json:"usage,omitempty"`
+	// CallerID marks an id chosen by the caller with --session-id; /clear then keeps it.
+	CallerID bool `json:"caller_id,omitempty"`
 	// ClaudeCode is absent until a turn ran on a claude-code provider.
 	ClaudeCode *ClaudeCode `json:"claude_code,omitempty"`
 }
@@ -158,15 +167,56 @@ func (r *Recorder) Save(msgs []llm.Message, cc *ClaudeCode, model string, usage 
 	return r.Store.Save(s)
 }
 
-// Reset starts a new session with the same directory and agent and returns its id.
-func (r *Recorder) Reset() string {
-	r.Session = New(r.Session.Cwd, r.Session.Agent, r.Now())
-	return r.Session.ID
+// Reset clears the conversation. A generated id moves to a new session, whose id is returned;
+// a caller-chosen id stays and its file is emptied in place, which returns "".
+func (r *Recorder) Reset() (string, error) {
+	s := r.Session
+	if !s.CallerID {
+		r.Session = New(s.Cwd, s.Agent, r.Now())
+		return r.Session.ID, nil
+	}
+	s.Messages, s.Title, s.Usage, s.ClaudeCode, s.Updated = []llm.Message{}, "", nil, nil, r.Now()
+	return "", r.Store.Save(s)
 }
 
 // Save writes the session through a temporary file and a rename, so a crash never
 // leaves a half-written file.
 func (s Store) Save(sess *Session) error {
+	return s.write(sess, os.Rename)
+}
+
+// Create stores a new, possibly empty session under a caller-chosen id, which it validates
+// and lower-cases. It fails with ErrExists, leaving the existing file untouched, when the id
+// is taken. A hard link refuses to replace.
+func (s Store) Create(sess *Session) error {
+	id, err := ParseID(sess.ID)
+	if err != nil {
+		return err
+	}
+	sess.ID, sess.CallerID = id, true
+	if sess.Messages == nil {
+		sess.Messages = []llm.Message{}
+	}
+	err = s.write(sess, func(tmp, path string) error {
+		defer func() { _ = os.Remove(tmp) }()
+		return os.Link(tmp, path)
+	})
+	if errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("%w: %s", ErrExists, sess.ID)
+	}
+	return err
+}
+
+// ParseID checks a caller-chosen id: a canonical UUID of any version, returned lower-cased.
+func ParseID(id string) (string, error) {
+	if !uuidPattern.MatchString(id) {
+		return "", fmt.Errorf("%q is not a UUID (8-4-4-4-12 hexadecimal)", id)
+	}
+	return strings.ToLower(id), nil
+}
+
+// write publishes the temporary file under the session's name with publish.
+func (s Store) write(sess *Session, publish func(tmp, path string) error) error {
 	data, err := json.Marshal(sess)
 	if err != nil {
 		return err
@@ -181,7 +231,7 @@ func (s Store) Save(sess *Session) error {
 	_, err = f.Write(data)
 	err = errors.Join(err, f.Chmod(fileMode), f.Close())
 	if err == nil {
-		err = os.Rename(f.Name(), s.path(sess.ID))
+		err = publish(f.Name(), s.path(sess.ID))
 	}
 	if err != nil {
 		_ = os.Remove(f.Name())
@@ -226,16 +276,18 @@ func (s Store) List(cwd string) ([]Summary, []string, error) {
 	return out, warnings, nil
 }
 
-// Latest loads the most recently updated session in cwd and returns the skip warnings.
+// Latest loads the most recently updated session in cwd that has messages, so a session a
+// host created and never used does not hide the last real conversation. It returns the skip warnings.
 func (s Store) Latest(cwd string) (*Session, []string, error) {
 	list, warnings, err := s.List(cwd)
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(list) == 0 {
+	i := slices.IndexFunc(list, func(sum Summary) bool { return sum.MessageCount > 0 })
+	if i < 0 {
 		return nil, warnings, fmt.Errorf("no session to continue in %s", cwd)
 	}
-	sess, err := s.Load(list[0].ID)
+	sess, err := s.Load(list[i].ID)
 	return sess, warnings, err
 }
 

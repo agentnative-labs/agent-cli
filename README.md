@@ -89,6 +89,8 @@ The config file, agent files, AGENTS.md files and skills are read again at the s
 agent-cli                     # interactive chat; also takes --agent, --model, --cwd
 agent-cli --continue          # resume the latest chat in this directory (also -c)
 agent-cli --resume 3f2a       # resume a chat by id or unique id prefix
+agent-cli --session-id 0a1b2c3d-4e5f-4a6b-8c7d-0123456789ab   # new chat with this UUID as its id
+agent-cli -- "fix the failing test"    # interactive chat; sends the prompt as the first message
 agent-cli sessions [--all]    # stored chats in this directory, or in every directory
 agent-cli run "fix the failing test in ./internal/foo"
 echo "summarise README.md" | agent-cli run
@@ -99,6 +101,8 @@ agent-cli agents              # loaded agents, skills and load warnings
 agent-cli version
 ```
 
+Interactive mode takes an optional prompt, accepted only after an explicit `--` (`agent-cli [flags] -- "prompt"`, flags first, several words joined with a space). A positional argument without the `--` before it is a usage error, and a first word that is not a subcommand is an unknown command, so a mistyped subcommand never costs a model request. The prompt is sent as the next message once the chat has started, which is the first one in a new session, as if typed but with control characters removed (newlines and tabs stay), and it is never a slash command: `-- "/clear"` sends the text `/clear`. It is always the first submission, so text typed meanwhile cannot start a turn ahead of it. A blank prompt is ignored; with `--continue` or `--resume` it becomes the next message after the recap. `-- run` sends the word `run`. `--session-id UUID` (any version, case-insensitive, stored lower-cased) starts a new session with that id and writes its file at once, empty, so `--resume UUID` works even if nothing was sent; `--resume` also ignores the case of its argument. It fails when the id is already in use and cannot be combined with `--continue` or `--resume`.
+
 Without `--json`, the primary agent's text streams to stdout and each finished tool call prints one line to stderr (prefixed with the agent name for subagents). Load warnings go to stderr at start, and new ones found by a reload when they appear (`warning` events in NDJSON). Ctrl-C cancels the run, every running subagent, and running commands.
 
 With `--json`, every event is one JSON line on stdout: `kind`, `run_id`, `parent_run_id` (omitted for the primary agent), `agent` and `time`, plus fields that depend on the kind. `run_started` carries `model`, `context_window` and, for a subagent run, `label`, the task label (see Subagents below), and `call_id`, the parent's `agent` tool call that started it. The tool summary in `tool_started` and `tool_finished` for an `agent` call is `agent (model): label`.
@@ -106,6 +110,8 @@ With `--json`, every event is one JSON line on stdout: `kind`, `run_id`, `parent
 ## Chat TUI
 
 `agent-cli` with no subcommand starts an inline chat (no alternate screen; output stays in the terminal's scrollback). It needs a terminal on stdin and stdout; otherwise it prints usage and exits with status 2. One conversation with the primary agent is kept until `/clear` or exit, and saved as a session after every turn.
+
+While a turn runs the chat writes the terminal progress sequence `ESC ] 9 ; 4 ; 3 BEL` and removes it with `ESC ] 9 ; 4 ; 0 BEL` when the turn ends or the program exits; terminals that do not know it ignore it, and headless `run` never writes it.
 
 Scrollback, printed once:
 
@@ -180,11 +186,11 @@ Each attachment inserts a placeholder `[Image #N]` at the cursor. N counts up an
 
 Files and file paths go through the same checks and scaling as images read by the `read` tool (see Images). An image that is only on the clipboard as TIFF data (a screenshot, for example) is decoded and converted to PNG by the clipboard library before those checks, so the size limits do not apply to that conversion; a failure in it prints a warning. A failure prints a one-line warning and attaches nothing. Like read images, attached images are shown to the model during that turn only. A clipboard image is saved as a PNG file (mode 0600) in the per-user temp directory (`agent-cli-<uid>` under the system temp directory, which also holds spilled bash output; files there are never deleted by agent-cli), and the text sent to the model ends with one line per image, `[Image #1]: <path> (shown during this turn only; read the file to see it again)`, so it can read the file later; an attached file gives its own path. Those lines are part of the stored message, the image data is not.
 
-Commands, typed as the whole input: `/help` prints the keys and commands to the scrollback (also while a turn runs), `/clear` starts a new conversation in a new session, `/quit` exits. Anything else starting with `/` is sent as a message.
+Commands, typed as the whole input: `/help` prints the keys and commands to the scrollback (also while a turn runs), `/clear` starts a new conversation in a new session (for a session whose id was chosen with `--session-id` it keeps the id and empties that session's file instead, and the notice names no new id), `/quit` exits. Anything else starting with `/` is sent as a message.
 
 ### Sessions
 
-Each chat is a session stored as `$XDG_STATE_HOME/agent-cli/sessions/<id>.json` (default `~/.local/state/agent-cli/sessions/`), with a random UUID as id. The file holds the directory, agent, last model reference, timestamps, a title (the first message), the last usage, the messages and, once a turn ran on a `claude-code` provider, the Claude Code session it continues (older files without it load as before); the system prompt is not stored but rebuilt from the current agent definition on resume. It is written atomically after every turn, also a failed or cancelled one, and not at all for an empty conversation; a failed save is a warning line. `--continue` resumes the most recently updated session of the current directory (after `--cwd`, symlinks resolved), `--resume ID` any session by id or unique prefix. A resumed session uses its own agent unless `--agent` is given; `--model` still applies. A session from another directory continues in the current one, with a notice. A session file that is corrupt or has an unknown version is skipped by `sessions` and `--continue` with one warning line per file; `--resume` fails only when the id it resolves is that file. `agent-cli sessions` prints `id  updated  agent  messages  title`, newest first; `--all` adds the directory. Headless `run` never reads or writes sessions.
+Each chat is a session stored as `$XDG_STATE_HOME/agent-cli/sessions/<id>.json` (default `~/.local/state/agent-cli/sessions/`), with a random UUID as id. The file holds the directory, agent, last model reference, timestamps, a title (the first message), the last usage, the messages and, once a turn ran on a `claude-code` provider, the Claude Code session it continues (older files without it load as before); the system prompt is not stored but rebuilt from the current agent definition on resume. It is written atomically after every turn, also a failed or cancelled one, and not at all for an empty conversation (except with an explicit `--session-id`, which writes the empty file at start); a failed save is a warning line. A session created with `--session-id` carries `"caller_id": true`. `--continue` resumes the most recently updated session of the current directory that has messages (after `--cwd`, symlinks resolved; `sessions` still lists empty ones), `--resume ID` any session by id or unique prefix. A resumed session uses its own agent unless `--agent` is given; `--model` still applies. A session from another directory continues in the current one, with a notice. A session file that is corrupt or has an unknown version is skipped by `sessions` and `--continue` with one warning line per file; `--resume` fails only when the id it resolves is that file. `agent-cli sessions` prints `id  updated  agent  messages  title`, newest first; `--all` adds the directory. Headless `run` never reads or writes sessions.
 
 ## Agents
 

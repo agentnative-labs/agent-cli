@@ -29,13 +29,41 @@ func (m *Model) submit() tea.Cmd {
 	if text == "" {
 		return nil
 	}
-	m.input.Reset()
 	if command {
+		m.input.Reset()
 		// A submit held back earlier was for text that is gone now.
 		m.attach.submitWhenReady = false
 		return m.runCommand(text)
 	}
-	return m.startTurn(text)
+	turn, ok := m.compose(text)
+	if !ok {
+		return nil
+	}
+	m.input.Reset()
+	m.attach.clearPending()
+	return m.startTurn(turn)
+}
+
+// userTurn is a message ready to send. text is what the user sees and what titles the
+// session; prompt adds the image path lines.
+type userTurn struct {
+	text, prompt string
+	images       []llm.Image
+	shown        []string
+}
+
+// plainTurn is a message sent as given, such as the initial prompt: it touches no pending attachment.
+func plainTurn(text string) userTurn { return userTurn{text: text, prompt: text} }
+
+// compose resolves the placeholders of typed text without consuming them; ok is false when nothing is left to send.
+func (m *Model) compose(text string) (userTurn, bool) {
+	full := strings.TrimSpace(m.attach.expand(text))
+	if full == "" {
+		return userTurn{}, false
+	}
+	// take works on the typed text, so a pasted text cannot name an image; the path lines stay last.
+	prompt, images, shown := m.attach.take(text)
+	return userTurn{text: full, prompt: full + prompt[len(text):], images: images, shown: shown}, true
 }
 
 func (m *Model) runCommand(text string) tea.Cmd {
@@ -71,11 +99,10 @@ func (m *Model) resetSession() []string {
 	return lines
 }
 
-func (m *Model) startTurn(text string) tea.Cmd {
-	prompt, images, shown := m.attach.take(text)
-	lines := append(append([]string{""}, userLines(text)...), shown...)
+func (m *Model) startTurn(t userTurn) tea.Cmd {
+	lines := append(append([]string{""}, userLines(t.text)...), t.shown...)
 	if m.title == "" {
-		m.title = session.Title([]llm.Message{{Role: llm.RoleUser, Content: text}})
+		m.title = session.Title([]llm.Message{{Role: llm.RoleUser, Content: t.text}})
 	}
 	m.turn++
 	m.frame = 0
@@ -85,7 +112,7 @@ func (m *Model) startTurn(text string) tea.Cmd {
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.cancel = cancel
 	params, turn, guard := m.params, m.turn, m.guard
-	params.Prompt, params.Images = prompt, images
+	params.Prompt, params.Images = t.prompt, t.images
 	run := func() tea.Msg {
 		if !guard.begin() {
 			return turnDoneMsg{turn: turn, err: context.Canceled}

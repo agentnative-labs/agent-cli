@@ -48,6 +48,9 @@ type attachState struct {
 	// items are in the order they were attached; seq numbers the placeholders.
 	items []attachment
 	seq   int
+	// texts and textSeq are the same for collapsed pastes, numbered apart from images.
+	texts   []pastedText
+	textSeq int
 	// busy counts commands in flight; a submit waits for them so no attachment is missed.
 	busy            int
 	submitWhenReady bool
@@ -60,6 +63,7 @@ type attachState struct {
 
 func (s *attachState) reset() {
 	s.items, s.seq = nil, 0
+	s.texts, s.textSeq = nil, 0
 	s.gen++
 }
 
@@ -157,8 +161,11 @@ func (m *Model) applyAttached(msg attachedMsg) []tea.Cmd {
 		cmds = append(cmds, m.printLines([]string{styleWarning.Render(warningPrefix + attachFailed + attachReason(msg.err))}))
 	}
 	if !msg.found && msg.pass != nil {
-		if _, isPaste := msg.pass.(tea.PasteMsg); isPaste && m.focusList {
-			m.setFocus(false)
+		if paste, isPaste := msg.pass.(tea.PasteMsg); isPaste {
+			if m.focusList {
+				m.setFocus(false)
+			}
+			return append(cmds, m.pasteText(paste.Content))
 		}
 		var cmd tea.Cmd
 		m.input, cmd = m.input.Update(msg.pass)
@@ -177,7 +184,12 @@ func attachReason(err error) string {
 	return sanitize(err.Error())
 }
 
-// take consumes the attachments for a message: those whose placeholder is still in text,
+// clearPending drops the images and pasted texts once a message is sent.
+func (s *attachState) clearPending() {
+	s.items, s.texts = nil, nil
+}
+
+// take selects the attachments for a message without consuming them: those whose placeholder is still in text,
 // in the order they appear there. It returns the prompt (text plus one path line per
 // image), the images and the faint lines for the scrollback.
 func (s *attachState) take(text string) (string, []llm.Image, []string) {
@@ -191,7 +203,6 @@ func (s *attachState) take(text string) (string, []llm.Image, []string) {
 			hits = append(hits, hit{pos, a})
 		}
 	}
-	s.items = nil
 	slices.SortStableFunc(hits, func(x, y hit) int { return x.pos - y.pos })
 	prompt := text
 	var images []llm.Image

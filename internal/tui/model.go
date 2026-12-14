@@ -240,7 +240,7 @@ func (m *Model) Init() tea.Cmd {
 		return header
 	}
 	// Not routed through submit, so the text is never taken for a slash command.
-	return tea.Sequence(header, m.startTurn(m.prompt))
+	return tea.Sequence(header, m.startTurn(plainTurn(m.prompt)))
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -267,6 +267,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.focusList {
 			m.setFocus(false)
 		}
+		return m, m.pasteText(msg.Content)
 	case attachedMsg:
 		return m, m.attached(msg)
 	case tickMsg:

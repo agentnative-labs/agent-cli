@@ -47,7 +47,7 @@ func (m *Model) replay() tea.Cmd {
 	if m.prompt == "" {
 		return printed
 	}
-	return tea.Sequence(printed, m.startTurn(m.prompt))
+	return tea.Sequence(printed, m.startTurn(plainTurn(m.prompt)))
 }
 
 // replayLines renders the last replayMaxMessages stored messages through the live rendering

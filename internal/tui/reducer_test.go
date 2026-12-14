@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -182,7 +183,7 @@ func TestReducerPrimaryWithParallelSubagents(t *testing.T) {
 	s.status(0)
 
 	lines, summary := s.r.EndTurn(nil)
-	if len(lines) != 0 || summary != "1m06s, 10 prompt / 5 completion tokens" {
+	if len(lines) != 0 || summary != "1m06s · 4 requests · 10 in · 5 out" {
 		t.Fatalf("end lines %q summary %q", lines, summary)
 	}
 }
@@ -234,6 +235,77 @@ func TestReducerToolsStatesAndReset(t *testing.T) {
 	s.status(0)
 	if s.r.Tail() != "" {
 		t.Fatalf("tail %q", s.r.Tail())
+	}
+}
+
+func (s *script) usage(run string, prompt, completion int) {
+	s.emit(run, agent.EventUsage, func(e *agent.Event) {
+		e.Usage = &llm.Usage{PromptTokens: prompt, CompletionTokens: completion}
+	})
+}
+
+func (s *script) summary(err error) string {
+	s.t.Helper()
+	_, summary := s.r.EndTurn(err)
+	return summary
+}
+
+func TestTurnSummarySingleRequest(t *testing.T) {
+	s := newScript(t)
+	s.emit(runP, agent.EventWaiting)
+	s.usage(runP, 6312, 16)
+	s.clock.advance(1800 * time.Millisecond)
+	if got := s.summary(nil); got != "1.8s · 6.3k in · 16 out" {
+		t.Fatalf("summary %q", got)
+	}
+}
+
+func TestTurnSummaryMultiAgentSumsAndMeter(t *testing.T) {
+	s := newScript(t)
+	s.emit(runP, agent.EventWaiting)
+	s.usage(runP, 1000, 100)
+	s.emit(runA, agent.EventWaiting)
+	s.usage(runA, 20000, 500)
+	s.emit(runB, agent.EventWaiting)
+	s.usage(runB, 15000, 500)
+	s.emit(runP, agent.EventWaiting)
+	s.usage(runP, 2400, 100)
+	s.clock.advance(42 * time.Second)
+	if got := s.summary(nil); got != "42.0s · 4 requests · 38.4k in · 1.2k out" {
+		t.Fatalf("summary %q", got)
+	}
+	if got, _ := contextMeter(s.r.meter); got != "ctx 2.5k" {
+		t.Fatalf("meter %q", got)
+	}
+}
+
+func TestTurnSummaryWithoutUsage(t *testing.T) {
+	s := newScript(t)
+	s.emit(runP, agent.EventWaiting)
+	s.clock.advance(time.Second)
+	if got := s.summary(nil); got != "1.0s" {
+		t.Fatalf("one request %q", got)
+	}
+	s.r.StartTurn()
+	s.emit(runP, agent.EventWaiting)
+	s.emit(runP, agent.EventWaiting)
+	if got := s.summary(nil); got != "0.0s · 2 requests" {
+		t.Fatalf("two requests %q", got)
+	}
+}
+
+func TestTurnSummaryResetsAndKeepsPartialOnCancel(t *testing.T) {
+	s := newScript(t)
+	s.emit(runP, agent.EventWaiting)
+	s.usage(runP, 5000, 50)
+	s.summary(nil)
+
+	s.r.StartTurn()
+	s.emit(runP, agent.EventWaiting)
+	s.usage(runP, 700, 7)
+	s.emit(runP, agent.EventWaiting)
+	if got := s.summary(context.Canceled); got != "0.0s · 2 requests · 700 in · 7 out" {
+		t.Fatalf("summary %q", got)
 	}
 }
 

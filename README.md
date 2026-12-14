@@ -80,7 +80,7 @@ Scrollback, printed once:
 - a blank line, then each message you send, prefixed with `› `
 - the primary agent's text, committed line by line as lines complete
 - one line per finished tool call (`[tool] summary duration`, with `(error)` on failure and the agent name in front for subagents), and one line when a subagent finishes
-- a dim summary after each turn: turn duration and the prompt and completion tokens of the last request; errors and `cancelled` before it
+- a dim summary after each turn: turn duration, the request count when above one, and the prompt and completion tokens summed over every request of the turn including subagents, such as `42.0s · 4 requests · 38.4k in · 1.2k out` (token parts are left out when no usage was reported); errors and `cancelled` before it
 
 Live area, redrawn below it, top to bottom:
 

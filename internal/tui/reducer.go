@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/semiherdogan/agent-cli/internal/agent"
-	"github.com/semiherdogan/agent-cli/internal/llm"
 )
 
 const (
@@ -23,6 +23,11 @@ const (
 	errorLinePrefix = "error: "
 	toolLabelSep    = ": "
 	tenth           = 100 * time.Millisecond
+
+	summarySep    = " · "
+	requestsUnit  = " requests"
+	inTokensUnit  = " in"
+	outTokensUnit = " out"
 )
 
 type toolCall struct {
@@ -35,6 +40,10 @@ func (t toolCall) label() string {
 		return t.name
 	}
 	return t.name + toolLabelSep + t.summary
+}
+
+type turnTotals struct {
+	requests, usages, prompt, completion int
 }
 
 type runState struct {
@@ -59,8 +68,9 @@ type Reducer struct {
 	clock     func() time.Time
 	runs      []*runState
 	tail      strings.Builder
-	usage     *llm.Usage
 	turnStart time.Time
+	// turn holds what the whole turn consumed, across the primary and all subagents.
+	turn turnTotals
 	// primaryDone marks the window between the primary's finish event and the end of the turn.
 	primaryDone bool
 	// meter outlives turns; only /clear resets its usage.
@@ -72,7 +82,7 @@ func NewReducer(clock func() time.Time) *Reducer {
 }
 
 func (r *Reducer) StartTurn() {
-	r.turnStart, r.primaryDone = r.clock(), false
+	r.turnStart, r.primaryDone, r.turn = r.clock(), false, turnTotals{}
 }
 
 // Apply appends the lines the event completes to out. Start times come from the
@@ -100,6 +110,8 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 			r.meter.Model, r.meter.Window = ev.Model, ev.ContextWindow
 		}
 	case agent.EventWaiting:
+		// Emitted once per provider request, with or without a usage report.
+		r.turn.requests++
 		if primary {
 			out = r.flushTail(out)
 		}
@@ -129,10 +141,13 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 		out = append(out, toolLine(ev, primary))
 	case agent.EventUsage:
 		if primary {
-			r.usage, r.meter.Usage = ev.Usage, ev.Usage
+			r.meter.Usage = ev.Usage
 		}
 		if ev.Usage != nil {
 			run.tokens += ev.Usage.TotalTokens
+			r.turn.usages++
+			r.turn.prompt += ev.Usage.PromptTokens
+			r.turn.completion += ev.Usage.CompletionTokens
 		}
 	case agent.EventRunFinished:
 		r.remove(ev.RunID)
@@ -157,12 +172,19 @@ func (r *Reducer) EndTurn(err error) (lines []string, summary string) {
 	case err != nil:
 		lines = append(lines, errorLinePrefix+sanitize(err.Error()))
 	}
-	summary = formatDuration(r.clock().Sub(r.turnStart))
-	if r.usage != nil {
-		summary += fmt.Sprintf(", %d prompt / %d completion tokens", r.usage.PromptTokens, r.usage.CompletionTokens)
+	r.runs = nil
+	return lines, r.turnSummary()
+}
+
+func (r *Reducer) turnSummary() string {
+	parts := []string{formatDuration(r.clock().Sub(r.turnStart))}
+	if r.turn.requests > 1 {
+		parts = append(parts, strconv.Itoa(r.turn.requests)+requestsUnit)
 	}
-	r.runs, r.usage = nil, nil
-	return lines, summary
+	if r.turn.usages > 0 {
+		parts = append(parts, compactCount(r.turn.prompt)+inTokensUnit, compactCount(r.turn.completion)+outTokensUnit)
+	}
+	return strings.Join(parts, summarySep)
 }
 
 // Tail is the unfinished last line of the primary agent's text.

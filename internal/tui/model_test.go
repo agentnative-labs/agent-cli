@@ -30,7 +30,7 @@ func TestModelSubmitCommitsText(t *testing.T) {
 	}
 	h.clock.advance(1500 * time.Millisecond)
 	h.until("turn end", h.idle)
-	h.wantPrinted("header"+dim.Render(helpHint), "› hello", "› world", "line one", "line two", dim.Render("1.5s, 12 prompt / 3 completion tokens"))
+	h.wantPrinted("header"+dim.Render(helpHint), "› hello", "› world", "line one", "line two", dim.Render("1.5s · 12 in · 3 out"))
 	if got := h.srv.Requests()[0].Messages; got[len(got)-1].Content != "hello\nworld" {
 		t.Fatalf("prompt %q", got[len(got)-1].Content)
 	}

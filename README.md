@@ -84,7 +84,7 @@ Scrollback, printed once:
 
 Live area, redrawn below it, top to bottom:
 
-- the unfinished last line of the reply
+- the unfinished last line of the reply; while a turn runs and that line is empty, a dim reply line with a braille spinner, the primary agent's activity and its elapsed time
 - a dim rule across the full width; once the session has a title (the first message), it sits near the right end, cut to 40 characters
 - the input: `› ` and the text, continuation rows indented to the same column, 1 to 8 rows, no border
 - a second dim rule

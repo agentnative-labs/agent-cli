@@ -33,20 +33,36 @@ func (r *Reducer) Status(now time.Time, width int) []string {
 		}
 		head := marker + " " + run.agent
 		right := formatTotal(now.Sub(run.start)) + rightSep + compactCount(run.tokens) + tokensLabel
-		switch len(run.tools) {
-		case 0:
-			out = append(out, runLine(width, head, run.phase, formatDuration(now.Sub(run.since)), right))
-		case 1:
-			t := run.tools[0]
-			out = append(out, runLine(width, head, t.label(), formatDuration(now.Sub(t.start)), right))
-		default:
-			out = append(out, runLine(width, head, fmt.Sprintf("%d tools", len(run.tools)), formatDuration(now.Sub(run.since)), right))
+		activity, elapsed := run.activity(now)
+		out = append(out, runLine(width, head, activity, elapsed, right))
+		if len(run.tools) > 1 {
 			for _, t := range run.tools {
 				out = append(out, runLine(width, toolIndent, t.label(), formatDuration(now.Sub(t.start)), ""))
 			}
 		}
 	}
 	return out
+}
+
+// activity is what the run is doing and for how long, as the agent list shows it.
+func (s *runState) activity(now time.Time) (text, elapsed string) {
+	switch len(s.tools) {
+	case 0:
+		return s.phase, formatDuration(now.Sub(s.since))
+	case 1:
+		return s.tools[0].label(), formatDuration(now.Sub(s.tools[0].start))
+	}
+	return fmt.Sprintf("%d tools", len(s.tools)), formatDuration(now.Sub(s.since))
+}
+
+// PrimaryActivity is the primary agent's activity; before its first event it is waiting since the turn start.
+func (r *Reducer) PrimaryActivity(now time.Time) (text, elapsed string) {
+	for _, run := range r.runs {
+		if run.parent == "" {
+			return run.activity(now)
+		}
+	}
+	return phaseWaiting, formatDuration(now.Sub(r.turnStart))
 }
 
 // runLine lays out "head  activity  elapsed" with right aligned at the end. The

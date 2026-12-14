@@ -52,10 +52,14 @@ func rule(width int, title string) string {
 	return dim.Render(strings.Repeat(ruleGlyph, lead) + label + strings.Repeat(ruleGlyph, tail))
 }
 
+const spinnerFrames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+
 func (m *Model) View() tea.View {
 	var lines []string
 	if tail := m.reducer.Tail(); tail != "" {
 		lines = append(lines, lipgloss.Wrap(tail, m.width, ""))
+	} else if m.running {
+		lines = append(lines, m.replyLine())
 	}
 	lines = append(lines, rule(m.width, m.title), m.input.View(), rule(m.width, ""), m.infoLine(), m.hintLine())
 	if m.running {
@@ -63,6 +67,17 @@ func (m *Model) View() tea.View {
 		lines = append(lines, m.reducer.Status(m.clock(), m.width)...)
 	}
 	return tea.NewView(strings.Join(lines, "\n"))
+}
+
+func spinnerFrame(i int) string {
+	frames := []rune(spinnerFrames)
+	return string(frames[i%len(frames)])
+}
+
+// replyLine marks where the reply will appear: spinner, the primary's activity and its elapsed time.
+func (m *Model) replyLine() string {
+	activity, elapsed := m.reducer.PrimaryActivity(m.clock())
+	return fitWidth(m.width, dim.Render(spinnerFrame(m.frame)+" "+activity+columnGap+elapsed))
 }
 
 // infoLine is "agent · model · ctx ..."; the meter keeps its own colour.

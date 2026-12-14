@@ -123,6 +123,7 @@ type Model struct {
 	recorder Recorder
 	width    int
 	turn     int
+	frame    int // spinner frame, advanced per tick
 	running  bool
 	quitting bool
 	cancel   context.CancelFunc
@@ -226,6 +227,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.turn != m.turn || !m.running {
 			return m, nil
 		}
+		m.frame++
 		return m, tea.Batch(m.printLines(m.drain(nil)), m.tick())
 	case turnDoneMsg:
 		return m, m.finishTurn(msg.err)
@@ -281,6 +283,7 @@ func (m *Model) submit() tea.Cmd {
 		m.title = session.Title([]llm.Message{{Role: llm.RoleUser, Content: text}})
 	}
 	m.turn++
+	m.frame = 0
 	m.running = true
 	m.reducer.StartTurn()
 	ctx, cancel := context.WithCancel(m.ctx)

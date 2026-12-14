@@ -130,15 +130,12 @@ func (m *Model) startTurn(t userTurn) tea.Cmd {
 	return tea.Sequence(tea.Raw(progressWorking), tea.Batch(m.printLines(lines), run, m.tick()))
 }
 
-// escape does one thing per press: close the open detail, else cancel a pending
-// attachment and the submit waiting for it, else cancel the running turn.
+// escape does one thing per press: cancel a pending attachment and the submit
+// waiting for it, else cancel the running turn.
 func (m *Model) escape() {
-	switch {
-	case m.detail != "":
-		m.detail = ""
-	case m.attach.pending():
+	if m.attach.pending() {
 		m.attach.abandon()
-	default:
-		m.cancelTurn()
+		return
 	}
+	m.cancelTurn()
 }

@@ -74,12 +74,12 @@ func TestCancelledTurnSelectsFirstRemainingRun(t *testing.T) {
 	h.send(keyDownMsg)
 	h.send(keyDownMsg)
 	h.send(keyEnterMsg)
-	if h.m.selected != subB || h.m.detail != subB {
-		t.Fatalf("selected %q detail %q", h.m.selected, h.m.detail)
+	if h.m.selected != subB || h.m.full.run != subB {
+		t.Fatalf("selected %q viewed %q", h.m.selected, h.m.full.run)
 	}
 	h.send(turnDoneMsg{turn: h.m.turn, err: context.Canceled})
-	if h.m.selected != subA || h.m.detail != "" || !h.m.focusList {
-		t.Fatalf("selected %q detail %q focusList %v", h.m.selected, h.m.detail, h.m.focusList)
+	if h.m.selected != subA || h.m.full.on() || !h.m.focusList {
+		t.Fatalf("selected %q viewed %q focusList %v", h.m.selected, h.m.full.run, h.m.focusList)
 	}
 }
 
@@ -88,35 +88,12 @@ func TestCancelledTurnWithoutRunsReturnsToInput(t *testing.T) {
 	h.send(keyDownMsg)
 	h.send(keyEnterMsg)
 	h.send(turnDoneMsg{turn: h.m.turn, err: context.Canceled})
-	if h.m.focusList || !h.m.input.Focused() || h.m.selected != "" || h.m.detail != "" {
-		t.Fatalf("focusList %v selected %q detail %q", h.m.focusList, h.m.selected, h.m.detail)
+	if h.m.focusList || !h.m.input.Focused() || h.m.selected != "" || h.m.full.on() {
+		t.Fatalf("focusList %v selected %q viewed %q", h.m.focusList, h.m.selected, h.m.full.run)
 	}
 	h.send(keyEnterMsg)
 	if h.m.focusList || h.m.running || len(h.srv.Requests()) != 0 {
 		t.Fatalf("enter after the cancellation: focusList %v running %v", h.m.focusList, h.m.running)
-	}
-}
-
-func TestEnteringListClosesDetailOfAnotherRun(t *testing.T) {
-	h := runningHarness(t)
-	h.send(keyDownMsg)
-	h.send(keyDownMsg)
-	h.send(keyEnterMsg)
-	h.send(keyUpMsg)
-	h.send(keyUpMsg)
-	if h.m.focusList || h.m.detail != subB {
-		t.Fatalf("focusList %v detail %q", h.m.focusList, h.m.detail)
-	}
-	h.send(keyDownMsg)
-	if h.m.selected != subA || h.m.detail != "" {
-		t.Fatalf("selected %q detail %q", h.m.selected, h.m.detail)
-	}
-
-	h.send(keyEnterMsg)
-	h.send(keyUpMsg)
-	h.send(keyDownMsg)
-	if h.m.selected != subA || h.m.detail != subA {
-		t.Fatalf("detail of the selected run was closed: selected %q detail %q", h.m.selected, h.m.detail)
 	}
 }
 

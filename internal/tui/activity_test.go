@@ -11,10 +11,11 @@ import (
 
 func (s *script) detail(run string, n int) []string {
 	s.t.Helper()
-	got, lines := s.r.Detail(run, n)
+	got := s.r.find(run)
 	if got == nil {
 		s.t.Fatalf("no run %s", run)
 	}
+	lines, _ := got.log.tail(n)
 	return lines
 }
 
@@ -104,13 +105,13 @@ func TestActivityLogLifetime(t *testing.T) {
 		t.Fatalf("subagents %q", ids)
 	}
 	s.r.StartTurn()
-	if run, _ := s.r.Detail(runA, 5); run != nil || len(s.r.Subagents()) != 0 {
+	if s.r.find(runA) != nil || len(s.r.Subagents()) != 0 {
 		t.Fatal("log kept across turn start")
 	}
 
 	s.emit(runA, agent.EventTextDelta, text("again\n"))
 	s.r.Reset()
-	if run, _ := s.r.Detail(runA, 5); run != nil {
+	if s.r.find(runA) != nil {
 		t.Fatal("log kept after reset")
 	}
 }

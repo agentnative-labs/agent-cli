@@ -131,10 +131,14 @@ type Model struct {
 	cancel                        context.CancelFunc
 	// title is the session title: the first user message, shown in the top rule.
 	title string
-	// focusList says the agent list has the keys; selected and detail are run ids, detail being the open activity view.
-	focusList        bool
-	selected, detail string
-	attach           attachState
+	// focusList says the agent list has the keys; selected is a run id.
+	focusList bool
+	selected  string
+	attach    attachState
+	// full is the alternate-screen view of one run; pending holds the lines printed meanwhile.
+	full     fullView
+	pending  []string
+	printing int // prints issued and not yet acknowledged
 }
 
 // Run starts the chat on the given terminal. params is the template for every turn;
@@ -143,7 +147,7 @@ func Run(params agent.RunParams, opts Options, in io.Reader, out io.Writer) erro
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	m := newModel(ctx, params, opts, time.Now)
-	p := tea.NewProgram(m, tea.WithInput(in), tea.WithOutput(out))
+	p := m.program(in, out)
 	// Bubble Tea quits on SIGTERM; SIGHUP (closed terminal) does the same until the turn is saved.
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
@@ -156,6 +160,10 @@ func Run(params agent.RunParams, opts Options, in io.Reader, out io.Writer) erro
 	_, err := p.Run()
 	m.endProgress(out)
 	return errors.Join(err, m.shutdown())
+}
+
+func (m *Model) program(in io.Reader, out io.Writer) *tea.Program {
+	return tea.NewProgram(m, tea.WithInput(in), tea.WithOutput(out), tea.WithFilter(m.quitFilter))
 }
 
 // shutdown cancels, awaits and saves a turn still running after a signal quit skipped finishTurn.
@@ -192,6 +200,7 @@ func newModel(ctx context.Context, params agent.RunParams, opts Options, clock f
 		width:    defaultWidth,
 		profile:  colorprofile.TrueColor,
 		attach:   attachState{clip: opts.Clipboard, dir: opts.ImageDir, timeout: attachTimeout},
+		full:     newFullView(defaultWidth),
 	}
 	if m.params.Conversation == nil {
 		m.params.Conversation = &agent.Conversation{}
@@ -244,13 +253,10 @@ func (m *Model) Init() tea.Cmd {
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		// A non-terminal output reports 0x0, which is no size.
-		if msg.Width > 0 {
-			m.width, m.reducer.width = msg.Width, msg.Width
-			m.input.SetWidth(msg.Width)
-		}
-		m.sized = true
-		return m, m.replayIfReady()
+		return m, m.resized(msg)
+	case printedMsg:
+		m.printing = max(m.printing-1, 0)
+		return m, nil
 	case replayWaitMsg:
 		return m, m.replay()
 	case tea.ColorProfileMsg:
@@ -262,7 +268,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.reducer.lightBg = !msg.IsDark()
 		m.backgrounded = true
 		return m, m.replayIfReady()
+	case tea.MouseMsg:
+		m.mouse(msg)
+		return m, nil
+	case leaveQuitMsg:
+		return m, tea.Sequence(m.leaveFull(), msg.final)
 	case tea.PasteMsg:
+		if m.full.on() {
+			return m, nil
+		}
 		if cmd, ok := m.pasteAttach(msg.Content); ok {
 			return m, cmd
 		}
@@ -274,14 +288,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case attachedMsg:
 		return m, m.attached(msg)
 	case tickMsg:
-		if msg.turn != m.turn || !m.running {
-			return m, nil
-		}
-		m.frame++
-		return m, tea.Batch(m.printLines(m.drain(nil)), m.tick())
+		return m, m.onTick(msg)
 	case turnDoneMsg:
 		return m, m.finishTurn(msg.err)
 	case tea.KeyPressMsg:
+		if m.full.on() {
+			return m, m.fullKey(msg)
+		}
 		if cmd, ok := m.ctrlV(msg); ok {
 			return m, cmd
 		}
@@ -315,11 +328,23 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+// onTick is dropped when its turn is over; otherwise it applies the events and refreshes the full-screen view.
+func (m *Model) onTick(msg tickMsg) tea.Cmd {
+	if msg.turn != m.turn || !m.running {
+		return nil
+	}
+	m.frame++
+	printed := m.printLines(m.drain(nil))
+	m.pushFull()
+	return tea.Batch(printed, m.tick())
+}
+
 // finishTurn drains once more, since the last events may have arrived after the last tick.
 func (m *Model) finishTurn(err error) tea.Cmd {
 	lines := m.drain(nil)
 	end, summary := m.reducer.EndTurn(err)
 	m.reconcileList()
+	m.pushFull()
 	lines = append(append(lines, end...), dim.Render(summary))
 	// The run has returned, so the conversation is no longer written to.
 	if m.recorder != nil {

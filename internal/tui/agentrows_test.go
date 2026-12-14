@@ -189,8 +189,8 @@ func TestSelectionGutterOnlyWhenFocusedAndSelected(t *testing.T) {
 }
 
 func TestListHasNoReverseVideo(t *testing.T) {
-	h := openDetail(t, 100)
-	h.streamLines(2)
+	h := openFull(t, 100, 30)
+	h.say("one", "two")
 	if raw := h.m.View().Content; reverseVideo.MatchString(raw) || strings.Contains(raw, "\x1b[7m") {
 		t.Fatalf("reverse video in the view:\n%q", raw)
 	}

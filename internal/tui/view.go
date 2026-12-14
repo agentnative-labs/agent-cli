@@ -56,6 +56,9 @@ func rule(width int, title string) string {
 }
 
 func (m *Model) View() tea.View {
+	if v, ok := m.fullScreen(); ok {
+		return v
+	}
 	var lines []string
 	if tail := m.reducer.TailView(m.reducer.width); tail != "" {
 		lines = append(lines, tail)

@@ -73,40 +73,8 @@ func TestHintLineFitsNarrowWidth(t *testing.T) {
 	}
 }
 
-func TestDetailRuleEmbedsAgentAndLabel(t *testing.T) {
-	for _, tc := range []struct {
-		name          string
-		width         int
-		agent, label  string
-		want          string
-		wantFillWidth int
-	}{
-		{"label", 40, "explorer", "scan files", "── explorer · scan files " + strings.Repeat("─", 15), 40},
-		{"no label", 30, "explorer", "", "── explorer " + strings.Repeat("─", 18), 30},
-		{"label cut", 24, "explorer", "scan every file in the repository", "── explorer · scan ever ", 24},
-		{"narrow", 8, "explorer", "x", "── expl ", 8},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got := plain(detailRule(tc.width, tc.agent, tc.label))
-			if got != tc.want || lipgloss.Width(got) != tc.wantFillWidth {
-				t.Fatalf("detail rule %q (%d wide), want %q", got, lipgloss.Width(got), tc.want)
-			}
-		})
-	}
-}
-
-func TestDetailTailIsIndentedByListIndent(t *testing.T) {
-	h := openDetail(t, 100)
-	h.streamLines(2)
-	lines := viewLines(h)
-	i, tail := detailOf(t, lines)
-	if len(tail) != 2 || tail[0] != indent+"answer line 0" || tail[1] != indent+"answer line 1" {
-		t.Fatalf("tail %q after rule %q", tail, lines[i])
-	}
-}
-
 // The live area at two widths, for the documentation: one running subagent, two finished,
-// one selected with its detail open.
+// one selected.
 func TestAgentListExample(t *testing.T) {
 	for _, width := range []int{100, 50} {
 		h := newHarness(t)
@@ -131,7 +99,6 @@ func TestAgentListExample(t *testing.T) {
 		h.clock.advance(6 * time.Second)
 		h.send(tea.WindowSizeMsg{Width: width, Height: 40})
 		h.send(keyDownMsg)
-		h.send(keyEnterMsg)
 		lines := viewLines(h)
 		for _, line := range lines {
 			if w := lipgloss.Width(line); w > width {

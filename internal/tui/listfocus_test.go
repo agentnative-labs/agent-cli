@@ -74,17 +74,12 @@ func TestListEnterAndEscPrecedence(t *testing.T) {
 	h.m.cancel = func() { cancelled++ }
 	h.send(keyDownMsg)
 	h.send(keyEnterMsg)
-	if h.m.detail != subA || h.m.running != true || len(h.srv.Requests()) != 0 {
-		t.Fatalf("enter: detail %q", h.m.detail)
+	if h.m.full.run != subA || !h.m.running || len(h.srv.Requests()) != 0 {
+		t.Fatalf("enter: full-screen run %q", h.m.full.run)
 	}
-	h.send(keyEnterMsg)
-	if h.m.detail != "" {
-		t.Fatal("enter did not close the open detail")
-	}
-	h.send(keyEnterMsg)
 	h.send(keyEscMsg)
-	if h.m.detail != "" || !h.m.focusList {
-		t.Fatalf("first esc: detail %q focusList %v", h.m.detail, h.m.focusList)
+	if h.m.full.on() || !h.m.focusList || h.m.selected != subA {
+		t.Fatalf("first esc: run %q focusList %v selected %q", h.m.full.run, h.m.focusList, h.m.selected)
 	}
 	h.send(keyEscMsg)
 	if h.m.focusList || cancelled != 0 {
@@ -93,15 +88,6 @@ func TestListEnterAndEscPrecedence(t *testing.T) {
 	h.send(keyEscMsg)
 	if cancelled != 1 {
 		t.Fatalf("esc from the input cancelled %d times", cancelled)
-	}
-
-	// With the detail open and focus in the input, esc closes the detail first.
-	h.send(keyDownMsg)
-	h.send(keyEnterMsg)
-	h.send(keyXMsg)
-	h.send(keyEscMsg)
-	if h.m.detail != "" || cancelled != 1 {
-		t.Fatalf("esc with an open detail: detail %q, cancelled %d", h.m.detail, cancelled)
 	}
 }
 
@@ -135,24 +121,22 @@ func TestSelectionFollowsRunNotRow(t *testing.T) {
 	}
 }
 
-func TestDetailOutlivesTurnUntilNextSubmit(t *testing.T) {
+func TestFinishedRunViewableAfterTurnUntilNextSubmit(t *testing.T) {
 	h := runningHarness(t, llmtest.TextReply("ok"))
 	h.m.params.Sink(event(subA, "p", "explorer", agent.EventRunFinished, took(time.Second, false)))
 	h.send(tickMsg{turn: h.m.turn})
 	h.send(keyDownMsg)
 	h.send(keyEnterMsg)
 	h.m.Update(turnDoneMsg{turn: h.m.turn})
-	if h.m.running || !h.m.focusList || h.m.detail != subA {
-		t.Fatalf("after the turn: running %v focusList %v detail %q", h.m.running, h.m.focusList, h.m.detail)
-	}
-	if !h.m.listVisible() || len(h.m.detailLines()) == 0 {
-		t.Fatal("finished run not viewable after the turn")
+	h.acked()
+	if h.m.running || !h.m.focusList || h.m.full.run != subA || !h.m.View().AltScreen {
+		t.Fatalf("after the turn: running %v focusList %v run %q", h.m.running, h.m.focusList, h.m.full.run)
 	}
 
 	h.send(keyEscMsg)
 	h.send(keyEscMsg)
 	h.submit("next")
-	if h.m.detail != "" || h.m.selected != "" || h.m.focusList || len(h.m.reducer.Subagents()) != 0 {
+	if h.m.full.on() || h.m.selected != "" || h.m.focusList || len(h.m.reducer.Subagents()) != 0 {
 		t.Fatal("list state survived the next submit")
 	}
 	h.until("next turn", h.idle)

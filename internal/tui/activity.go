@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-// activityLogMax bounds the lines kept per subagent run.
-const activityLogMax = 200
+// activityLogMax bounds the lines kept per subagent run; it is also the cost bound of the full-screen view.
+const activityLogMax = 2000
 
 // lineBuffer collects streamed text: completed lines go out, the partial last line stays.
 type lineBuffer struct{ partial strings.Builder }
@@ -40,9 +40,14 @@ type activityLog struct {
 	lineBuffer
 	lines []string
 	fence int
+	// version changes with every addition, so a viewer knows whether its copy is stale.
+	version int
+	// dropped counts the lines trimmed from the front, so a viewer can tell how far the start moved.
+	dropped int
 }
 
 func (l *activityLog) addText(text string) {
+	l.version++
 	l.render(l.add(text, nil))
 }
 
@@ -54,6 +59,7 @@ func (l *activityLog) addLine(line string) {
 
 // flushPartial ends the current text message.
 func (l *activityLog) flushPartial() {
+	l.version++
 	l.render(l.flush(nil))
 	l.fence = 0
 }
@@ -72,21 +78,24 @@ func (l *activityLog) render(raw []string) {
 func (l *activityLog) trim() {
 	if n := len(l.lines) - activityLogMax; n > 0 {
 		l.lines = slices.Delete(l.lines, 0, n)
+		l.dropped += n
 	}
 }
 
-// tail is the last n lines, with the live partial line last.
-func (l *activityLog) tail(n int) []string {
+// tail is the last n lines, with the live partial line last, and the position of its first line
+// counted from the first line ever added.
+func (l *activityLog) tail(n int) ([]string, int) {
 	live, _, show := renderMarkdown(l.partial.String(), l.fence)
 	partial := l.partial.Len() > 0 && show
 	if partial {
 		n--
 	}
-	out := slices.Clone(l.lines[max(len(l.lines)-n, 0):])
+	start := max(len(l.lines)-n, 0)
+	out := slices.Clone(l.lines[start:])
 	if partial {
 		out = append(out, live)
 	}
-	return out
+	return out, l.dropped + start
 }
 
 // Subagents lists the ids of the subagent runs of the current turn, finished ones included, in start order.
@@ -98,12 +107,4 @@ func (r *Reducer) Subagents() []string {
 		}
 	}
 	return ids
-}
-
-// Detail returns a run and the last n lines of its activity log; run is nil for an unknown id.
-func (r *Reducer) Detail(id string, n int) (run *runState, lines []string) {
-	if run = r.find(id); run == nil {
-		return nil, nil
-	}
-	return run, run.log.tail(n)
 }

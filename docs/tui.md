@@ -1,12 +1,12 @@
 # TUI
 
-`internal/tui`, an inline Bubble Tea v2 program around `agent.Run`. User-visible behaviour is described in [README.md](../README.md) ("Chat TUI"); this file is for changing the code. Rationale: [decisions.md](decisions.md) D16 to D21 and D55.
+`internal/tui`, an inline Bubble Tea v2 program around `agent.Run`. User-visible behaviour is described in [README.md](../README.md) ("Chat TUI"); this file is for changing the code. Rationale: [decisions.md](decisions.md) D16 to D21, D55 and D56.
 
 ## Layout and what goes where
 
-Inline: no alternate screen. Two kinds of output:
+Inline, except for the full-screen view of one subagent run (below). Two kinds of output:
 - Scrollback (printed once, never redrawn): `Model.printLines` joins lines and sends them with `tea.Println` in one write (an empty result is `blankLine`, a space). Contents: header (`Init`, or with the resume replay in one write), the resume replay (`replay.go`), the user's message (`Reducer.userLines`), the primary's committed text and tool lines, subagent finish lines, the turn end lines and the summary.
-- Live area (`View`, view.go), top to bottom: the unfinished last line (`TailView`) or, while a turn runs with nothing to show, the reply line (spinner, activity, elapsed); a rule with the session title; the input; a rule; the info line (`agent · model · profile · ctx ...`, the profile from `Meter.Profile` and only when one is active, cut by `fitWidth` like the rest); while a turn runs or the list has focus, a blank line, the key hint line (when there is a subagent row to point at), the agent list and the open detail. `View` reads only the reducer's current state, so its cost does not depend on conversation length.
+- Live area (`View`, view.go), top to bottom: the unfinished last line (`TailView`) or, while a turn runs with nothing to show, the reply line (spinner, activity, elapsed); a rule with the session title; the input; a rule; the info line (`agent · model · profile · ctx ...`, the profile from `Meter.Profile` and only when one is active, cut by `fitWidth` like the rest); while a turn runs or the list has focus, a blank line, the key hint line (when there is a subagent row to point at) and the agent list. `View` reads only the reducer's current state, so its cost does not depend on conversation length.
 
 Scrollback lines are styled strings written raw, so `downsample` (print.go) converts them with `colorprofile` to the terminal profile that `tea.ColorProfileMsg` reported (`TrueColor` or `Unknown` pass through).
 
@@ -15,9 +15,10 @@ Scrollback lines are styled strings written raw, so `downsample` (print.go) conv
 - `model.go`: `Model`, `Run`, `Update`, `finishTurn`, `shutdown`, `eventBuffer`, `runGuard`, constants for keys, commands and the tick. `submit.go`: `submit`, `runCommand`, `startTurn`, `escape`.
 - `reducer.go`: `Reducer`, `Apply`, `StartTurn`, `EndTurn`, `finishRun`, `turnSummary`, duration formatting.
 - `assistant.go`: committing the primary's text (`commitText`, `commitLine`, `endMessage`), `wrapRows`, `TailView`, `Reducer.userLines`, spacing state (`blockKind`, `message`).
-- `activity.go`: `lineBuffer`, `activityLog` (per-subagent log), `Subagents`, `Detail`.
+- `activity.go`: `lineBuffer`, `activityLog` (per-subagent log, with a `version`), `Subagents`.
+- `fullscreen.go`: the full-screen view (`fullView`, `showRun`, `pushFull`, `fullKey`, `leaveFull`, `quitFilter`, `fullScreen`, `fullHeader`).
 - `agentlist.go`: `Rows`, `runState.parts` (the content of a row), `PrimaryActivity`, `formatTotal`, truncation helpers. `rowfit.go`: `rowParts` (`fit`, `segments`) and the styled `segment`s a row is made of. `wording.go`: the phase and tool wording of activities (`toolActivity`).
-- `listfocus.go`: focus and selection (`enterList`, `listKey`, `reconcileList`). `listview.go`: the hint line, the selection gutter, the list and the detail rule.
+- `listfocus.go`: focus and selection (`enterList`, `listKey`, `reconcileList`). `listview.go`: the hint line, the selection gutter and the list.
 - `attach.go`: image attachments (`attachState`, `ctrlV`, `pasteAttach`, `attached`, `take`). `attachjobs.go`: the commands (`attachCmd`, `fromClipboard`, `readClipboard`, `pastedFileJob`, `processFile`, `processData`). `pastepath.go`: `pastedPath`, `unshell`. `paste.go`: collapsed long pastes (`collapse`, `expand`, `pasteText`).
 - `progress.go`: the OSC 9;4 constants and `endProgress`.
 - `replay.go`: the resume replay (`replay`, `replayLines`, `replayMessage`, `replayWait`).
@@ -33,7 +34,7 @@ What `Apply` does per kind: `run_started` records the model and, for a subagent,
 
 ## Tick and event buffer
 
-The agent `Sink` is `eventBuffer.push` (mutex-protected append), called from any goroutine. `Update` handles `tickMsg` every `tickInterval` (80 ms): advance the spinner frame, `drain` the buffer through the reducer, print the lines, schedule the next tick. A tick carries its turn number and is dropped when the turn changed or nothing runs, so ticking stops with the turn and an idle chat redraws nothing. `drain` swaps in a spare slice to avoid allocation. The buffer is drained once more in `finishTurn` and in `shutdown`.
+The agent `Sink` is `eventBuffer.push` (mutex-protected append), called from any goroutine. `Update` handles `tickMsg` every `tickInterval` (80 ms): advance the spinner frame, `drain` the buffer through the reducer, print the lines, refresh the full-screen view (`pushFull`), schedule the next tick. A tick carries its turn number and is dropped when the turn changed or nothing runs, so ticking stops with the turn and an idle chat redraws nothing. `drain` swaps in a spare slice to avoid allocation. The buffer is drained once more in `finishTurn` and in `shutdown`.
 
 Turn lifecycle: `submit` (trim input; `/help`, `/clear`, `/profile`, `/quit` handled; other text starts a turn) increments `turn`, calls `StartTurn`, and returns a batch of the user lines, the run command and the first tick. The run command registers with `runGuard`, calls `agent.Run` and returns `turnDoneMsg`. `finishTurn` drains, calls `EndTurn` (commits what is left, prints `cancelled` or a red `error: ...`, drops runs without a finish event, returns the summary), saves the session (a failure prints a warning line), clears `running`, and quits if a quit was pending. While a turn runs, `submit` ignores everything except `/help`.
 
@@ -53,14 +54,14 @@ A model built on a non-empty conversation or with an initial prompt has `replayi
 
 ## Keys and focus
 
-Two focus states: the input (`focusList` false) and the agent list (`focusList` true, input blurred). `selected` and `detail` are run ids, so the selection follows the run, not the row.
+Two focus states: the input (`focusList` false) and the agent list (`focusList` true, input blurred). `selected` and `full.run` are run ids, so the selection follows the run, not the row.
 
-- enter: send; in the list, open or close the selected run's detail.
+- enter: send; in the list, open the selected run's full-screen view. While that view is shown the keys are its own, see Full-screen view.
 - ctrl+j, shift+enter: newline (`InsertNewline` binding; shift+enter needs the Kitty keyboard protocol).
 - ctrl+v: attach an image from the clipboard (see Attachments); with no image the key reaches the textarea afterwards.
 - down: on the last visual input row with at least one subagent, move into the list (`enterList`); in the list, next row.
 - up: in the list, previous row, or back to the input from the first.
-- esc (`escape`, one step per press, in this order): with the list focused, close its open detail, else back to the input; with the detail open and focus in the input, close it; else cancel the pending attachments and the held-back submit (`attachState.abandon`); else cancel the running turn.
+- esc (`escape`, one step per press, in this order): with the list focused, back to the input; else cancel the pending attachments and the held-back submit (`attachState.abandon`); else cancel the running turn.
 - ctrl+c: cancel the running turn, quit when idle. ctrl+d: quit when the input is empty (also from the list).
 - A printable key in the list returns focus to the input and is inserted. A paste does too.
 - `/help` prints `helpLines` (also while running), `/clear` resets conversation, meter, title, runs and starts a new session (`Recorder.Reset`; a caller-chosen id stays and its file is emptied in place, with a notice that names no new id), `/profile` (profile.go, `profileArg` also accepts `/profile NAME`) prints `Config.ProfileSummary` from `Loader.Config` as faint lines, and with a name calls `config.SwitchProfile` unless the loaded config is `Pinned` (flag or environment; then a faint notice, nothing written) and sets `Meter.Profile` at once; errors print as warnings. The profile name is sanitised where it enters the meter (the reducer's `Apply` and `newModel`). A turn that is running ignores `/profile` like any other message. `/quit` quits.
@@ -84,7 +85,7 @@ Submit (`submit.go`): the three slash commands run at once and clear `submitWhen
 
 `paste.go`: a `tea.PasteMsg` that the image triggers did not take (also a path-shaped paste that turned out not to be an image, which `applyAttached` hands over) goes through `pasteText`. `attachState.collapse` normalises line endings, `sanitize`s the text (it bypasses the textarea) and counts lines (one trailing newline ignored) and characters; above `pasteMaxLines` or `pasteMaxChars` it stores a `pastedText` in `texts`, numbers it with `textSeq` and `InsertString`s the placeholder; otherwise the textarea gets the paste with the same line ending normalisation, so a CRLF paste adds one row per line. `reset` (`/clear`) clears both. `compose` (from `submit` only) calls `take` on the typed text (images), then `expand`, a single pass that replaces the first occurrence of each pending placeholder by its text (a repeated placeholder stays literal after the first), and trims leading and trailing whitespace of the whole message (interior whitespace stays). When nothing is left, nothing is sent and the input and the pending lists stay as they are. After a send, texts whose placeholder is gone are dropped with the rest. The expanded text is what is printed, titled and sent; the image path lines stay last. The initial prompt is never expanded and does not consume the pending images and texts. Slash commands are matched in `submit` on the typed text, before expansion. Decision D48.
 
-## Agent list and detail
+## Agent list
 
 `Rows` yields one row per run: the primary (`●`) first, subagents (`○`) in start order, finished ones as `✓` or `✗`, plus one indented row per tool when a run has several tools running. `Rows` takes the width left after the two-column selection gutter, which `listLines` puts in front of every row: `❯ ` in the accent colour on the selected row while focus is in the list, two spaces otherwise. There is no reverse video.
 
@@ -94,9 +95,27 @@ Activity wording (`wording.go`): `waiting for model`, `thinking`, `responding`; 
 
 The hint line (`hintLine`) sits directly above the list and only when the list is visible: `↓ agents` while focus is in the input and a subagent row exists, `↑/↓ select · enter view · esc back` while focus is in the list. Both are built from the key constants.
 
-`activityLog` keeps at most 200 lines per subagent run (`activityLogMax`): finished tool lines and rendered text lines, plus the live partial line when shown. The detail view starts with a faint rule that embeds `agent · label` near its left end (`detailRule`, the agent name in a faint accent), followed by the last 12 lines (`detailMaxLines`), each fitted to the width and indented by `indent`. The row above already shows model, state and totals, so the detail has no header. Reasoning is never logged.
+`activityLog` keeps at most 2,000 lines per subagent run (`activityLogMax`): finished tool lines and rendered text lines, plus the live partial line when shown. Its `version` changes with every addition. Reasoning is never logged.
 
 Scrollback: a subagent run prints one line when it finishes, `✓ agent · label · 9.5s · 75.9k tokens · 8 tools` (`1 tool` in the singular; `✗` and a red ` (error)` on failure; the label is left out when the run has none), faint with the agent name in the accent colour and indented per nesting level (`finishLine`).
+
+## Full-screen view
+
+`enter` on a selected subagent row (`listKey`) calls `showRun`: `Model.full.run` is set, and `View` returns a view with `AltScreen` and `MouseModeCellMotion` (once no print is in flight, see Pending buffer); every inline view has neither, so the mouse is captured only here and native text selection keeps working in the chat. Layout: one header row (the run's list row with the state spelled out: the activity and its elapsed time while running, `finished` or `failed` and the total time after, the token total right-aligned; fitted by the row helpers), a `bubbles/viewport` with soft wrap filling the rest minus one row, and one faint footer row with the keys. The content is the run's activity log, with the live partial line (`activityLog.tail`).
+
+Minimum height: the view needs `fullMinHeight` rows (3: header, one viewport row, footer); a shorter one would scroll the alternate screen. Below it `enter` in the list does nothing (`fullView.fits`), and a resize below it while the view is shown leaves it through `leaveFull` (`Model.resized`), so the held lines are printed.
+
+Keys (`fullKey`; everything else, pastes included, is ignored, and `q` is not special): `up`, `down`, `pgup`, `pgdown` and the mouse wheel go to the viewport; `home` goes to the top, `end` to the bottom; `left` and `right` switch to the previous or next subagent row in list order, wrapping around, and move the list selection with them; `esc` and `ctrl+c` return to the inline chat with focus in the agent list on the same row (`ctrl+c` neither cancels the turn nor quits from here).
+
+Follow rule: `pushFull` runs on the tick, in `finishTurn` and when a run is shown. It pushes only when the run's `log.version` differs from the one last pushed (`fullView.seen`), and calls `GotoBottom` afterwards only if `AtBottom` was true before, so a view the user scrolled up holds its place. The cost of `SetContentLines` plus `View` with soft wrap is linear in the line count (about 4 ms per 1,000 lines at the bottom), which is why the log is capped at 2,000 lines and set only when it changed. No timer of its own: a finished run is viewed with no tick at all. The turn runs as usual meanwhile (events drained, progress sequences written, session saved at the end). When it ends while the view is shown, the view stays as long as the viewed run is still in the list; `reconcileList` leaves it when a finished turn removed the run. `resetList` (a turn starting, `/clear`) also leaves it: keys go to the view, but a submit held back for an attachment (`submitWhenReady`) runs from `attached` when the attachment completes, which can be while the view is shown; the print that `startTurn` or `/clear` makes right after flushes the held lines before its own.
+
+Cap: at `activityLogMax` every addition drops lines from the front of the log, counted in `activityLog.dropped`; `tail` also returns the log position of its first line. When the view is not following the tail, `pushFull` moves the viewport offset up by the wrapped height (as the viewport's soft wrap counts it) of the lines that left the front since the last push, taken from the content last pushed (`fullView.lines`, `fullView.first`), clamped at the top. The text in view stays in place until it is dropped itself.
+
+Pending buffer: `tea.Println` and `Model.printLines` must not be used while the alternate screen is shown (measured with the library versions in `go.mod`: the line is written into the top row of the alternate screen, corrupts it and is lost on return). `printLines`, the only print path, therefore appends to `Model.pending` while `full.on()` and prints nothing. The first `printLines` after the view is left prints pending and the new lines in one write, in order, and clears it; `leaveFull` makes that call in the same `Update` that stops returning `AltScreen`, which keeps the lines complete, once and in order, above the live area. Lines in `pending` were wrapped for the width at the time they were produced; a resize while the view is shown does not rewrap them. The reducer width is updated as always, so later lines use the new one. Tests fail on any call of the print function while the view is shown (`harness.print`).
+
+Prints in flight: a print command reaches the event loop late. A tick returns a batch, the batch runs in a goroutine and the print message is sent back from there, so an `enter` already queued is handled first; if that frame entered the alternate screen, the print would be written into it. `printLines` therefore returns `Sequence(print, printed)` and counts `Model.printing` up; `printedMsg` counts it down (never below zero). The event loop handles one message at a time and the sequence sends the acknowledgement only after the print message was taken, so the acknowledgement is handled after the print was written. While `printing` is above zero `fullScreen` reports false and `View` stays inline even with a run selected; lines are held from the moment the run is selected, so nothing new is printed, and the alternate screen is entered on the first frame after the count reaches zero. Keys in that window are already the view's. Every print goes through `printLines` (start-up, replay, the flush on leave, the commit while quitting), so each has exactly one acknowledgement.
+
+Quit rule: a quit from the alternate screen skips the final inline render and leaves a stale live-area row, and an interrupt (SIGINT delivered as `tea.InterruptMsg`, for example `kill -INT` or Ctrl+C when the terminal is not in raw mode) ends the program without printing the held lines. The program is built with `tea.WithFilter(m.quitFilter)` (`Model.program`), which turns a `tea.QuitMsg` (SIGTERM, SIGHUP through `Run`, `tea.Quit` after a pending quit) or a `tea.InterruptMsg` into `leaveQuitMsg` while the view is shown, carrying the original termination (`tea.Quit` or `tea.Interrupt`) in `final`; `Update` handles it with `Sequence(leaveFull(), final)`, so the inline view and the held lines come first. The view is left by then, so the filter lets `final` through and `Run` returns as it would outside the view (`tea.ErrInterrupted` for an interrupt). Without the filter neither message would reach `Update` at all.
 
 ## Styles and markdown
 

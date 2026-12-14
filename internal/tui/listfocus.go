@@ -11,6 +11,14 @@ const (
 	keyDown = "down"
 )
 
+// resetList forgets the selection when a turn starts or on /clear. Either can run while the full-screen
+// view is shown, from a submit held back for an attachment that completes then; the view is left and
+// the caller's print flushes what it held back.
+func (m *Model) resetList() {
+	m.selected, m.full.run = "", ""
+	m.setFocus(false)
+}
+
 // setFocus moves the keyboard between the input and the agent list.
 func (m *Model) setFocus(list bool) {
 	m.focusList = list
@@ -21,12 +29,6 @@ func (m *Model) setFocus(list bool) {
 	}
 }
 
-// resetList forgets the selection and the open detail, when a turn starts or on /clear.
-func (m *Model) resetList() {
-	m.selected, m.detail = "", ""
-	m.setFocus(false)
-}
-
 // enterList moves focus to the first subagent row when the cursor is on the last input row.
 func (m *Model) enterList() bool {
 	ids := m.reducer.Subagents()
@@ -35,18 +37,15 @@ func (m *Model) enterList() bool {
 		return false
 	}
 	m.selected = ids[0]
-	if m.detail != m.selected {
-		m.detail = ""
-	}
 	m.setFocus(true)
 	return true
 }
 
-// reconcileList drops a selection and an open detail whose run a finished turn removed.
+// reconcileList drops a selection and the full-screen view of a run that a finished turn removed.
 func (m *Model) reconcileList() {
 	ids := m.reducer.Subagents()
-	if !slices.Contains(ids, m.detail) {
-		m.detail = ""
+	if !slices.Contains(ids, m.full.run) {
+		m.full.run = ""
 	}
 	if m.selected == "" || slices.Contains(ids, m.selected) {
 		return
@@ -78,17 +77,11 @@ func (m *Model) listKey(msg tea.KeyPressMsg) bool {
 	case keyDown:
 		m.selected = ids[min(i+1, len(ids)-1)]
 	case keyEnter:
-		if m.detail == m.selected {
-			m.detail = ""
-		} else {
-			m.detail = m.selected
+		if i >= 0 && m.full.fits() {
+			m.showRun(m.selected)
 		}
 	case keyEsc:
-		if m.detail != "" {
-			m.detail = ""
-		} else {
-			m.setFocus(false)
-		}
+		m.setFocus(false)
 	case keyCtrlC, keyCtrlD:
 		return false
 	default:

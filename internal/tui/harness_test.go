@@ -42,7 +42,8 @@ func parseConfig(t *testing.T, src string) *config.Config {
 }
 
 // slowTool blocks until its context is cancelled, like a long shell command.
-type slowTool struct{ started chan struct{} }
+// A test can also end it early by closing release.
+type slowTool struct{ started, release chan struct{} }
 
 func (s slowTool) Name() string        { return slowName }
 func (s slowTool) Description() string { return "blocks until cancelled" }
@@ -52,8 +53,12 @@ func (s slowTool) Schema() tool.Schema {
 
 func (s slowTool) Run(ctx context.Context, _ tool.Call) tool.Result {
 	s.started <- struct{}{}
-	<-ctx.Done()
-	return tool.Result{Text: "cancelled", IsError: true}
+	select {
+	case <-s.release:
+		return tool.Result{Text: "released"}
+	case <-ctx.Done():
+		return tool.Result{Text: "cancelled", IsError: true}
+	}
 }
 
 var (
@@ -79,7 +84,9 @@ type harness struct {
 	slow    slowTool
 	msgs    chan tea.Msg
 	printed []string
-	quit    bool
+	// prints counts calls of the print function, one per printLines write.
+	prints int
+	quit   bool
 }
 
 func newHarness(t *testing.T, script ...llmtest.Handler) *harness {
@@ -90,7 +97,7 @@ func newHarness(t *testing.T, script ...llmtest.Handler) *harness {
 // newHarnessWith starts the model with opts on conv; a nil conv starts a new conversation.
 func newHarnessWith(t *testing.T, opts Options, conv *agent.Conversation, script ...llmtest.Handler) *harness {
 	t.Helper()
-	h := &harness{t: t, srv: llmtest.New(t, script...), clock: newFakeClock(), slow: slowTool{started: make(chan struct{}, 4)}, msgs: make(chan tea.Msg, 256)}
+	h := &harness{t: t, srv: llmtest.New(t, script...), clock: newFakeClock(), slow: slowTool{started: make(chan struct{}, 4), release: make(chan struct{})}, msgs: make(chan tea.Msg, 256)}
 	cfg := parseConfig(t, fmt.Sprintf("default_model: fake/model-x\nproviders:\n  fake:\n    base_url: %s\ncontext:\n  fake/model-x: 1000\n", h.srv.URL))
 	params := agent.RunParams{
 		Definition:   agent.Definition{Name: testAgent, Prompt: "test prompt", Tools: []string{slowName}},
@@ -107,6 +114,11 @@ func newHarnessWith(t *testing.T, opts Options, conv *agent.Conversation, script
 	})
 	h.m = newModel(ctx, params, opts, h.clock.Now)
 	h.m.print = func(s string) tea.Cmd {
+		// The library loses a print made while the alternate screen is shown.
+		if h.m.full.on() {
+			t.Errorf("print while the full-screen view is shown: %q", s)
+		}
+		h.prints++
 		h.printed = append(h.printed, strings.Split(s, "\n")...)
 		return nil
 	}

@@ -60,9 +60,23 @@ func startProgram(t *testing.T, prompt string, script ...llmtest.Handler) *progr
 
 func startProgramWith(t *testing.T, opts Options, conv *agent.Conversation, script ...llmtest.Handler) *program {
 	t.Helper()
+	return startProgramFor(t, opts, conv, nil, script...)
+}
+
+// startProgramFor is startProgramWith with a last look at the run parameters, for a test that needs subagents.
+func startProgramFor(t *testing.T, opts Options, conv *agent.Conversation, tweak func(*agent.RunParams), script ...llmtest.Handler) *program {
+	t.Helper()
+	p, params, in := newProgramParams(t, conv, tweak, script...)
+	go func() { p.done <- Run(params, opts, in, p.out) }()
+	return p
+}
+
+// newProgramParams prepares a program on pipes and its run parameters, and returns the input end to read from.
+func newProgramParams(t *testing.T, conv *agent.Conversation, tweak func(*agent.RunParams), script ...llmtest.Handler) (*program, agent.RunParams, io.Reader) {
+	t.Helper()
 	srv := llmtest.New(t, script...)
 	cfg := parseConfig(t, fmt.Sprintf("default_model: fake/model-x\nproviders:\n  fake:\n    base_url: %s\n", srv.URL))
-	p := &program{t: t, out: &syncBuffer{}, slow: slowTool{started: make(chan struct{}, 4)}, done: make(chan error, 1)}
+	p := &program{t: t, out: &syncBuffer{}, slow: slowTool{started: make(chan struct{}, 4), release: make(chan struct{})}, done: make(chan error, 1)}
 	params := agent.RunParams{
 		Definition:   agent.Definition{Name: testAgent, Prompt: "test prompt", Tools: []string{slowName}},
 		Conversation: conv,
@@ -71,11 +85,13 @@ func startProgramWith(t *testing.T, opts Options, conv *agent.Conversation, scri
 		Client:       llm.NewClient(),
 		Cwd:          t.TempDir(),
 	}
+	if tweak != nil {
+		tweak(&params)
+	}
 	pr, pw := io.Pipe()
 	p.in = pw
 	t.Cleanup(func() { _ = pw.Close() })
-	go func() { p.done <- Run(params, opts, pr, p.out) }()
-	return p
+	return p, params, pr
 }
 
 func (p *program) wait(what string, cond func() bool) {

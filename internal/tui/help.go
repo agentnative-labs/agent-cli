@@ -22,9 +22,11 @@ const (
 	helpCtrlD    = "quit when the input is empty"
 	helpList     = "agent list"
 	helpEnterLst = "enter the agent list (from the last input line)"
-	helpSelect   = "select an agent"
-	helpOpen     = "open or close the selected agent's activity"
-	helpBack     = "close the activity, then go back to the input"
+	helpSelect   = "select an agent; scroll in the full screen view"
+	helpOpen     = "open the selected agent's activity full screen"
+	helpPage     = "full screen: scroll a page (home or end: top or bottom; mouse wheel too)"
+	helpSwitch   = "full screen: previous or next agent"
+	helpBack     = "go back to the input (full screen: esc or ctrl+c)"
 	helpShowHelp = "show this help"
 	helpClear    = "start a new conversation"
 	helpQuit     = "quit"
@@ -48,6 +50,8 @@ var helpBlock = []helpEntry{
 	{keyDown, helpEnterLst},
 	{keyUp + helpKeysSep + keyDown, helpSelect},
 	{keyEnter, helpOpen},
+	{keyPgUp + helpKeysSep + keyPgDown, helpPage},
+	{keyLeft + helpKeysSep + keyRight, helpSwitch},
 	{keyEsc, helpBack},
 	{helpCmds, ""},
 	{commandHelp, helpShowHelp},

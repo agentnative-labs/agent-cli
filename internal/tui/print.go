@@ -10,8 +10,24 @@ import (
 // blankLine stands in for an empty line, which the renderer would not print on its own.
 const blankLine = " "
 
-// printLines sends lines to the terminal scrollback in one write to keep their order.
+// printedMsg acknowledges one print. A print command reaches the event loop through goroutines, so a
+// key queued meanwhile can open the full-screen view first; the view waits for every acknowledgement.
+// It follows its print in a sequence, so it is handled after the print was written.
+type printedMsg struct{}
+
+func printed() tea.Msg { return printedMsg{} }
+
+// printLines sends lines to the terminal scrollback in one write to keep their order. It is the only
+// print path: the library writes a print into the alternate screen and loses it, so while the
+// full-screen view is shown lines are held in pending and go out with the first print after it.
 func (m *Model) printLines(lines []string) tea.Cmd {
+	if m.full.on() {
+		m.pending = append(m.pending, lines...)
+		return nil
+	}
+	if len(m.pending) > 0 {
+		lines, m.pending = append(m.pending, lines...), nil
+	}
 	if len(lines) == 0 {
 		return nil
 	}
@@ -19,7 +35,8 @@ func (m *Model) printLines(lines []string) tea.Cmd {
 	if s == "" {
 		s = blankLine
 	}
-	return m.print(m.downsample(s))
+	m.printing++
+	return tea.Sequence(m.print(m.downsample(s)), printed)
 }
 
 // downsample adapts styled text to the terminal's colour profile; unlike the live view,

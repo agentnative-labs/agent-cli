@@ -92,14 +92,9 @@ func TestEscPrecedence(t *testing.T) {
 	h.submit("first")
 	h.waitSlowTool()
 	h.send(keyCtrlVMsg)
-	h.m.detail = "a run"
-	h.send(keyEscMsg)
-	if h.m.detail != "" || !h.m.attach.pending() || !h.m.running {
-		t.Fatalf("first esc: detail %q, pending %v, running %v", h.m.detail, h.m.attach.pending(), h.m.running)
-	}
 	h.send(keyEscMsg)
 	if h.m.attach.pending() || !h.m.running {
-		t.Fatalf("second esc: pending %v, running %v", h.m.attach.pending(), h.m.running)
+		t.Fatalf("first esc: pending %v, running %v", h.m.attach.pending(), h.m.running)
 	}
 	h.settled()
 	h.send(keyEscMsg)

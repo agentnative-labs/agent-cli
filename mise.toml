@@ -17,3 +17,11 @@ run = "golangci-lint run"
 [tasks.fmt]
 description = "Format code with golangci-lint fmt"
 run = "golangci-lint fmt"
+
+[tasks.cp]
+description = "cp to path"
+run = [
+    { task = "test" },
+    { task = "build" },
+    "cp ./bin/agent-cli /Users/semih/.local/bin",
+]

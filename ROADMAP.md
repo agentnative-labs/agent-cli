@@ -18,6 +18,8 @@ The benchmark slice (cold start, overhead before first request byte, guard overh
 ## Backlog
 
 - Connect OpenAI directly and repeat the prompt token measurement. Through 9Router a one-word user message is billed as about 2,491 prompt tokens non-streaming and 4,491 streaming, with no system prompt sent by the client. Source of the extra tokens is unknown.
+- Image input: attach images to a user message and read image files with the `read` tool. Planned next. Open points: tool results carrying images on OpenAI-compatible backends, vision capability per model, image size, session storage.
+- Session retention. Stored sessions are never deleted today.
 - `webfetch` tool. Until then agents use curl and lightpanda through bash.
 - Path checks for the file tools in agent-guard (today only shell commands are guarded; the per-agent tool list is the only control for write and edit).
 - Import agent-guard as a library instead of spawning it per bash call, if the measured spawn overhead matters.

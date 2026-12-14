@@ -227,6 +227,10 @@ A skill whose `name` differs from its directory is shown with the directory to r
 
 Before each `bash` call, agent-cli runs `agent-guard hook generic` with `{"command", "cwd", "agent"}` as JSON on stdin; exit 0 allows the command and exit 2 blocks it with stderr shown to the model. Anything else (missing binary, timeout, other exit codes, a command that is not valid UTF-8) blocks the command.
 
+## Documentation
+
+For contributors and coding agents: [AGENTS.md](AGENTS.md) (rules and package map), [docs/architecture.md](docs/architecture.md), [docs/decisions.md](docs/decisions.md), [docs/providers.md](docs/providers.md), [docs/tui.md](docs/tui.md), [docs/testing.md](docs/testing.md).
+
 ## Not included
 
 - MCP client support. The internal MCP server exists only to serve agent-cli's tools to the Claude Code provider.

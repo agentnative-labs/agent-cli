@@ -1,0 +1,59 @@
+# Testing
+
+Run everything with `mise run test` (`go test -race ./...`); lint and format with `mise run lint` and `mise run fmt`. Narrow runs: `mise exec -- go test -race ./internal/agent -run TestName`.
+
+## Organisation
+
+- Tests sit next to the code in the same package (white-box) and are split by topic, because lint caps every `.go` file at 400 lines, tests included.
+- Shared harnesses live in `_test.go` files of the package that uses them: `internal/agent/harness_test.go` (`newHarness`: fake server, a `probe` tool that records concurrency and order, `assertHistory` for the one-tool-message-per-call rule), `internal/tui/harness_test.go` (drives `Update` on the test goroutine, runs commands in goroutines and feeds their messages back like Bubble Tea, fake clock, a `slow` tool that blocks until cancelled), `internal/tui/reducer_test.go` (`script`: feeds events to the reducer and asserts committed and live lines), `cmd/agent-cli/helpers_test.go` (`setupWith`: temp config, fake server, temp cwd).
+- `cmd/agent-cli` also builds the real binary with `go build` into a temp directory (`buildBinary`, skipped when `go` is not on PATH) for `TestBinarySmoke`, `TestBinarySIGHUP` (the run and its bash child must die on SIGHUP) and `TestBinaryDelegation`.
+- Time is injected: the reducer and model take a clock; the TUI tests use `fakeClock`. Concurrency is proven with `llmtest.Barrier` and the `probe` tool's recorded peak, not with timing.
+- Packages with a fake `claude` (`internal/agent`, `internal/claudecode`, `internal/tui`) call `claudecodetest.Main()` first in `TestMain`.
+
+## Fake Chat Completions server (`internal/llmtest`)
+
+`s := llmtest.New(t, handlers...)` starts an `httptest` server (`s.URL` is the provider `base_url`; closed by `t.Cleanup`). Each request consumes the next handler of the script; a request with no handler left fails the test and gets HTTP 500. `s.Enqueue(h...)` appends handlers. `s.Route(match, h...)` gives matching requests their own script (routes are tried in order, before the default script), for deterministic answers to parallel requests; matchers: `ByModel(id)`, `ByLastMessage(substr)`. `s.Requests()` returns recorded bodies (`Model`, `Messages`, `Tools`, `Stream`, `StreamOptions`, `ReasoningEffort`, `Header`).
+
+Handlers: `TextReply(s)`, `ToolReply(calls...)` with `Call(id, name, argsJSON)`, `SSE(chunks...)` (chunks then `[DONE]`), `Raw(body)` (verbatim, so a stream can lack `[DONE]` or be truncated), `Status(code, headers, body)` (errors, `Retry-After`). Chunk builders: `Text`, `Reasoning(field, s)`, `Finish(reason)`, `Usage(prompt, completion)`, `ToolCall(index, id, name, args)` (index below 0 omits the index; empty id or name is omitted). `NewBarrier(t, n).Hold(h)` holds n handlers until all n requests have arrived, proving they were in flight together (10 s timeout fails the test).
+
+Typical use: config from `config.Parse` with `providers.fake.base_url: <s.URL>`, then `agent.Run` or the TUI harness, then assertions on `s.Requests()` and on the events.
+
+## Fake `claude` (`internal/claudecodetest`)
+
+The test binary doubles as the executable. `Install(t)` returns a path to a symlink named `claude` pointing at the test binary; use it as the provider's `command`. `Main()` (in `TestMain`) detects the name `claude` and runs the fake instead of the tests.
+
+The fake performs the real handshake against the in-process MCP server (reads `--mcp-config`, then `initialize`, `notifications/initialized`, `tools/list`), prints a `system` init line, waits up to 5 s for the bridge to remove the config file (recorded as `ConfigGone`), runs the scripted turns and prints `stream_event` lines, `assistant` lines with a deliberately stale usage snapshot, `user` tool results and a `result` line.
+
+Scripting: the script is JSON in the last line of the user prompt (so a transcript block may precede it); `Prompt(Script{...})` builds it, and a plain-text last line becomes a one-turn reply.
+- `Script`: `MCPStatus` (init status override, for the not-connected case), `Version`, `RateLimit`, `LongLine` (one huge text delta), `Turns`, `Result` (replace the success result, for error subtypes), `NoResult`, `Stderr`, `ExitCode`.
+- `Turn`: `Text`, `Thinking`, `Calls` (`{Name, Args}`, run through `tools/call`), `Parallel` (calls concurrently), `ResultsFirst` (tool results before `message_stop`).
+- Usage constants (`Input`, `CacheCreation`, `CacheRead`, `Output`, `AssistantInput`, `AssistantOutput`) are what the fake reports, so tests can assert that usage comes from `message_start` and `message_delta`.
+
+Inspection: each fake writes `fake-claude-<pid>.json` into its working directory; `Records(t, dir)` returns `Record`s (`Args`, `Prompt`, `Env`, `Config`, `ConfigGone`, `Token`, `Tools`, `Results`, `Done`) and `Record.Flag(name)` reads a flag value. Sessions: a `--session-id` creates an empty file under `$HOME/fake-claude-sessions/`; `--resume` of an id without that file prints Claude Code's `resume_target_not_found` result and exits 1. `SessionPath(home, id)` lets a test delete it to force the fallback.
+
+## Isolation rule
+
+Tests never touch the real home, user config, state directory, `~/.agents` or `~/.claude`, and never run the real `claude` binary. Every location is injectable:
+- `t.Setenv("HOME", t.TempDir())` and `t.Setenv("XDG_STATE_HOME", t.TempDir())` where code resolves the home or state directory; `XDG_CONFIG_HOME` points at a temp config (`cmd/agent-cli`), or the config is parsed from inline YAML (`config.Parse`).
+- `agent.Loader{ConfigPath, Home, Cwd}` and `session.Store{Dir}` take explicit paths.
+- Bridge tests also set `TMPDIR` to a temp directory (the MCP config file and spill files land there) and use `claudecodetest.Install` for `command`. The bridge forwards `HOME`, so the fake's session files stay in the temp home.
+- The guard is a stub: `/usr/bin/true`, `/usr/bin/false` or a throwaway script in a temp directory; never a real `agent-guard`.
+
+## Opt-in live test
+
+`TestLiveClaude` (`internal/claudecode/live_test.go`) runs the real `claude` binary with the owner's login (real HOME) against model `haiku` and expects the word `pong` and one `waiting` and one `usage` event. It is skipped unless `AGENT_CLI_LIVE_CLAUDE=1`:
+
+`AGENT_CLI_LIVE_CLAUDE=1 mise exec -- go test ./internal/claudecode -run TestLiveClaude -count=1`
+
+It is the only test allowed to leave the isolation rule. Never set the variable in the gate.
+
+## Manual checks during development
+
+Not automated and not part of the gate:
+- Live runs of the built `bin/agent-cli` used a clean environment (no inherited variables beyond what the check needs), temporary `XDG_CONFIG_HOME` and `XDG_STATE_HOME` directories with a throwaway config, and a temporary working directory.
+- The real `HOME` was used only for bridge checks, because Claude Code finds its login there.
+- The TUI was driven under a pseudo-terminal with `expect`: spawn the binary, send keys, match the output. The chat needs a character device on both stdin and stdout, so piped input shows usage and exits 2.
+
+## Lint limits
+
+`.golangci.yml` enables `funlen` (80 lines, statement limit off, not applied to `_test.go`) and revive `file-length-limit` (400 lines, applies to tests too), plus gofmt. Both counts are raw lines. When a file or function grows past the limit, split by topic; do not raise the numbers and do not add exclusions.

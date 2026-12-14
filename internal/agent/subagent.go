@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
@@ -43,8 +42,8 @@ func (r *run) agentSchema() tool.Schema {
 		Required: []string{tool.ArgAgent, tool.ArgPrompt},
 	}
 	// An empty enum is invalid JSON Schema, so the model argument exists only with aliases.
-	if len(r.Config.Models) > 0 {
-		s.Properties[tool.ArgModel] = tool.Property{Type: tool.TypeString, Description: modelArgDescription, Enum: slices.Sorted(maps.Keys(r.Config.Models))}
+	if aliases := r.Config.Aliases(); len(aliases) > 0 {
+		s.Properties[tool.ArgModel] = tool.Property{Type: tool.TypeString, Description: modelArgDescription, Enum: aliases}
 	}
 	return s
 }
@@ -79,7 +78,7 @@ func (r *run) runSubagent(ctx context.Context, callID string, args json.RawMessa
 	if !slices.Contains(r.Definition.Callable, a.Agent) {
 		return tool.Result{Text: fmt.Sprintf("agent %q is not callable by %s; callable: %s", a.Agent, r.Definition.Name, strings.Join(r.Definition.Callable, ", ")), IsError: true}
 	}
-	if _, ok := r.Config.Models[a.Model]; a.Model != "" && !ok {
+	if a.Model != "" && !slices.Contains(r.Config.Aliases(), a.Model) {
 		return tool.Result{Text: fmt.Sprintf("model %q is not a configured alias", a.Model), IsError: true}
 	}
 	if r.depth+1 >= maxDepth {

@@ -101,7 +101,7 @@ func (r *Reducer) Reset() { r.runs = nil }
 // Apply appends the lines the event completes to out. Start times come from the
 // clock rather than the event so the live timers use one time source.
 func (r *Reducer) Apply(ev agent.Event, out []string) []string {
-	ev.Text, ev.Summary, ev.Tool, ev.Agent, ev.Model, ev.Label = sanitize(ev.Text), sanitize(ev.Summary), sanitize(ev.Tool), sanitize(ev.Agent), sanitize(ev.Model), sanitize(ev.Label)
+	ev.Text, ev.Summary, ev.Tool, ev.Agent, ev.Model, ev.Label, ev.Profile = sanitize(ev.Text), sanitize(ev.Summary), sanitize(ev.Tool), sanitize(ev.Agent), sanitize(ev.Model), sanitize(ev.Label), sanitize(ev.Profile)
 	now := r.clock()
 	primary := ev.ParentRunID == ""
 	if ev.Kind == agent.EventWarning {
@@ -124,7 +124,7 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 			r.started[ev.CallID] = true
 		}
 		if primary {
-			r.meter.Model, r.meter.Window = ev.Model, ev.ContextWindow
+			r.meter.Model, r.meter.Window, r.meter.Profile = ev.Model, ev.ContextWindow, ev.Profile
 		}
 	case agent.EventWaiting:
 		// Emitted once per provider request, with or without a usage report.

@@ -80,6 +80,7 @@ func Run(ctx context.Context, p RunParams) (string, error) {
 	if err == nil {
 		started.Model = r.modelRef()
 		started.ContextWindow = r.Config.ContextWindow(started.Model)
+		started.Profile = r.Config.Active
 	}
 	r.emit(started)
 	for _, w := range warnings {

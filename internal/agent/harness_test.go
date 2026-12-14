@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -69,6 +71,20 @@ func (p *probe) Run(ctx context.Context, call tool.Call) tool.Result {
 	return res
 }
 
+// parseConfig loads src as a config file in a fresh directory.
+func parseConfig(t *testing.T, src string) *config.Config {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
 type harness struct {
 	srv    *llmtest.Server
 	dir    string
@@ -81,10 +97,7 @@ type harness struct {
 func newHarness(t *testing.T, maxSteps int, script ...llmtest.Handler) *harness {
 	t.Helper()
 	h := &harness{srv: llmtest.New(t, script...), dir: t.TempDir(), probe: &probe{}}
-	cfg, err := config.Parse(fmt.Appendf(nil, "default_model: fake/model-x\nproviders:\n  fake:\n    base_url: %s\nlimits:\n  max_steps: %d\n", h.srv.URL, maxSteps))
-	if err != nil {
-		t.Fatal(err)
-	}
+	cfg := parseConfig(t, fmt.Sprintf("default_model: fake/model-x\nproviders:\n  fake:\n    base_url: %s\nlimits:\n  max_steps: %d\n", h.srv.URL, maxSteps))
 	h.params = RunParams{
 		Definition: Definition{
 			Name:   "tester",

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -24,6 +25,10 @@ type Snapshot struct {
 // files, AGENTS.md and skills apply from the next run without a file watcher.
 type Loader struct {
 	ConfigPath string
+	// StateDir holds the stored profile choice; empty ignores it.
+	StateDir string
+	// Profile is the --profile flag value; empty falls back to the environment, then the stored choice.
+	Profile string
 	// Home is the user's home directory; empty skips the user level.
 	Home string
 	Cwd  string
@@ -43,13 +48,14 @@ func (l *Loader) Load() (*Snapshot, []string, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	var warnings []string
-	cfg, err := config.Load(l.ConfigPath)
+	cfg, err := l.Config()
 	switch {
 	case err == nil:
 		snap := &Snapshot{Config: cfg, Catalog: Load(cfg, l.Home, l.Cwd)}
 		if l.NewTools != nil {
 			snap.Tools = l.NewTools(cfg)
 		}
+		snap.Catalog.Warnings = append(slices.Clone(cfg.Warnings), snap.Catalog.Warnings...)
 		l.last = snap
 		warnings = snap.Catalog.Warnings
 	case l.last == nil:
@@ -67,6 +73,18 @@ func (l *Loader) Load() (*Snapshot, []string, error) {
 	}
 	l.shown = current
 	return l.last, fresh, nil
+}
+
+// Config reads the configuration with the active profile selected, as the next snapshot would.
+func (l *Loader) Config() (*config.Config, error) {
+	cfg, err := config.Load(l.ConfigPath)
+	if err == nil {
+		err = cfg.SelectProfile(l.Profile, l.StateDir)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return cfg, nil
 }
 
 // Lookup returns a usable definition or an error naming the usable ones.

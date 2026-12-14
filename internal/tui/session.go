@@ -62,11 +62,12 @@ type Recorder interface {
 }
 
 // Meter is the primary agent's latest usage with the model reference and context
-// window of the run that reported it.
+// window of the run that reported it, and the profile that was active for it.
 type Meter struct {
-	Usage  *llm.Usage
-	Model  string
-	Window int
+	Usage   *llm.Usage
+	Model   string
+	Window  int
+	Profile string
 }
 
 // Options configure a chat. A conversation to resume is passed in the run params.

@@ -41,6 +41,8 @@ type Event struct {
 	// and its configured context window, 0 when unknown.
 	Model         string `json:"model,omitempty"`
 	ContextWindow int    `json:"context_window,omitempty"`
+	// Profile is the active profile on run_started; empty when none is active.
+	Profile string `json:"profile,omitempty"`
 	// Label is a subagent run's task label, set on its run_started.
 	Label string `json:"label,omitempty"`
 }

@@ -205,6 +205,7 @@ func newModel(ctx context.Context, params agent.RunParams, opts Options, clock f
 	}
 	m.replaying = len(m.params.Conversation.Messages) > 0
 	m.reducer.meter = opts.Meter
+	m.reducer.meter.Profile = sanitize(opts.Meter.Profile)
 	m.params.Sink = m.events.push
 	m.params.Interactive = true
 

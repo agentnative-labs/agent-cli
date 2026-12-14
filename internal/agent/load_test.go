@@ -17,11 +17,7 @@ var testNow = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
 func testConfig(t *testing.T, baseURL string) *config.Config {
 	t.Helper()
-	cfg, err := config.Parse(fmt.Appendf(nil, "default_model: fake/model-x\nproviders:\n  fake:\n    base_url: %s\nmodels:\n  big: fake/model-big\n  small: fake/model-small\n", baseURL))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return cfg
+	return parseConfig(t, fmt.Sprintf("default_model: fake/model-x\nproviders:\n  fake:\n    base_url: %s\nmodels:\n  big: fake/model-big\n  small: fake/model-small\n", baseURL))
 }
 
 // writeFiles creates files under root from a map of relative path to content.

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/semiherdogan/agent-cli/internal/agent"
-	"github.com/semiherdogan/agent-cli/internal/config"
 	"github.com/semiherdogan/agent-cli/internal/llm"
 	"github.com/semiherdogan/agent-cli/internal/llmtest"
 	"github.com/semiherdogan/agent-cli/internal/tool"
@@ -62,10 +61,7 @@ func startProgram(t *testing.T, prompt string, script ...llmtest.Handler) *progr
 func startProgramWith(t *testing.T, opts Options, conv *agent.Conversation, script ...llmtest.Handler) *program {
 	t.Helper()
 	srv := llmtest.New(t, script...)
-	cfg, err := config.Parse(fmt.Appendf(nil, "default_model: fake/model-x\nproviders:\n  fake:\n    base_url: %s\n", srv.URL))
-	if err != nil {
-		t.Fatal(err)
-	}
+	cfg := parseConfig(t, fmt.Sprintf("default_model: fake/model-x\nproviders:\n  fake:\n    base_url: %s\n", srv.URL))
 	p := &program{t: t, out: &syncBuffer{}, slow: slowTool{started: make(chan struct{}, 4)}, done: make(chan error, 1)}
 	params := agent.RunParams{
 		Definition:   agent.Definition{Name: testAgent, Prompt: "test prompt", Tools: []string{slowName}},

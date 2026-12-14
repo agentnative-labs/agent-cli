@@ -56,10 +56,11 @@ var version = "dev"
 const usage = `agent-cli: a minimal coding agent
 
 Usage:
-  agent-cli [--agent NAME] [--model REF] [--cwd DIR] [--continue | --resume ID | --session-id UUID] [-- "prompt"]
+  agent-cli [--agent NAME] [--model REF] [--profile NAME] [--cwd DIR] [--continue | --resume ID | --session-id UUID] [-- "prompt"]
                                        interactive chat; needs a terminal; the prompt is sent as the next message, the first one in a new session
-  agent-cli run [--agent NAME] [--model REF] [--json] [--cwd DIR] "prompt"   (prompt from stdin when omitted)
+  agent-cli run [--agent NAME] [--model REF] [--profile NAME] [--json] [--cwd DIR] "prompt"   (prompt from stdin when omitted)
   agent-cli agents [--cwd DIR]
+  agent-cli profile [NAME | --clear]   show the profiles, or store the active one for this machine
   agent-cli sessions [--all] [--cwd DIR]
   agent-cli version
 `
@@ -79,6 +80,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return agentsCommand(args[1:], stdout, stderr)
 	case cmdSessions:
 		return sessionsCommand(args[1:], stdout, stderr)
+	case cmdProfile:
+		return profileCommand(args[1:], stdout, stderr)
 	case cmdVersion:
 		_, _ = fmt.Fprintln(stdout, version)
 		return exitOK
@@ -95,6 +98,7 @@ func runCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	model := fs.String(flagModel, "", flagModelHelp)
 	jsonOut := fs.Bool(flagJSON, false, flagJSONHelp)
 	cwdFlag := fs.String(flagCwd, "", flagCwdHelp)
+	profile := fs.String(flagProfile, "", flagProfileHelp)
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
@@ -113,7 +117,7 @@ func runCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 
-	e, err := load(*cwdFlag)
+	e, err := load(*cwdFlag, *profile)
 	if err != nil {
 		return fail(err)
 	}
@@ -163,15 +167,19 @@ func agentsCommand(args []string, stdout, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
-	e, err := load(*cwdFlag)
+	e, err := load(*cwdFlag, "")
 	if err != nil {
 		return failer(stderr)(err)
 	}
 	cfg, cat := e.snap.Config, e.snap.Catalog
+	_, _ = fmt.Fprintln(stdout, cfg.ActiveLine())
 	_, _ = fmt.Fprintln(stdout, "Agents:")
 	for _, name := range slices.Sorted(maps.Keys(cat.Agents)) {
 		d := cat.Agents[name]
 		model := d.ModelRef(cfg)
+		if m, err := cfg.ResolveModel(model); err == nil && m.Ref() != model {
+			model += " (" + m.Ref() + ")"
+		}
 		if d.Err != nil {
 			model = "error: " + d.Err.Error()
 		}
@@ -215,9 +223,10 @@ type env struct {
 	warnings []string
 }
 
-// load resolves the working directory and takes the first snapshot. Without a home
-// directory only the project level is loaded.
-func load(cwdFlag string) (*env, error) {
+// load resolves the working directory and takes the first snapshot; profile is the
+// --profile flag. Without a home directory only the project level is loaded and no
+// stored profile is read.
+func load(cwdFlag, profile string) (*env, error) {
 	cwd, err := resolveCwd(cwdFlag)
 	if err != nil {
 		return nil, err
@@ -227,7 +236,8 @@ func load(cwdFlag string) (*env, error) {
 		return nil, err
 	}
 	home, _ := os.UserHomeDir()
-	e := &env{cwd: cwd, loader: &agent.Loader{ConfigPath: path, Home: home, Cwd: cwd}}
+	stateDir, _ := config.StateDir()
+	e := &env{cwd: cwd, loader: &agent.Loader{ConfigPath: path, StateDir: stateDir, Profile: profile, Home: home, Cwd: cwd}}
 	e.loader.NewTools = func(cfg *config.Config) *tool.Registry { return newRegistry(cwd, cfg) }
 	e.snap, e.warnings, err = e.loader.Load()
 	if err != nil {

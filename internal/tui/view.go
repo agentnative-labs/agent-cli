@@ -82,11 +82,14 @@ func (m *Model) replyLine() string {
 	return fitWidth(m.width, dim.Render(spinnerFrame(m.frame)+" "+activity+columnGap+elapsed))
 }
 
-// infoLine is "agent · model · ctx ..."; the meter keeps its own colour.
+// infoLine is "agent · model · profile · ctx ..."; the meter keeps its own colour.
 func (m *Model) infoLine() string {
 	parts := []string{m.params.Definition.Name}
 	if model := m.reducer.meter.Model; model != "" {
 		parts = append(parts, model)
+	}
+	if profile := m.reducer.meter.Profile; profile != "" {
+		parts = append(parts, profile)
 	}
 	line := dim.Render(infoIndent + strings.Join(parts, separator))
 	if meter, level := contextMeter(m.reducer.meter); meter != "" {

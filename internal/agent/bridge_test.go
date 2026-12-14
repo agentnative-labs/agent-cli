@@ -31,7 +31,7 @@ func TestMain(m *testing.M) {
 // OpenAI provider; extra is added to the claude provider entry.
 func bridgeConfig(t *testing.T, h *harness, defaultModel, extra string) *config.Config {
 	t.Helper()
-	cfg, err := config.Parse(fmt.Appendf(nil, `default_model: %s
+	return parseConfig(t, fmt.Sprintf(`default_model: %s
 providers:
   fake:
     base_url: %s
@@ -44,10 +44,6 @@ providers:
 limits:
   max_steps: 10
 `, defaultModel, h.srv.URL, claudecodetest.Install(t), extra))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return cfg
 }
 
 // newBridgeHarness runs tester, with read, write, bash and probe, on the bridged provider.

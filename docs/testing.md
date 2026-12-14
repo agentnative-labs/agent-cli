@@ -17,7 +17,7 @@ Run everything with `mise run test` (`go test -race ./...`); lint and format wit
 
 Handlers: `TextReply(s)`, `ToolReply(calls...)` with `Call(id, name, argsJSON)`, `SSE(chunks...)` (chunks then `[DONE]`), `Raw(body)` (verbatim, so a stream can lack `[DONE]` or be truncated), `Status(code, headers, body)` (errors, `Retry-After`). Chunk builders: `Text`, `Reasoning(field, s)`, `Finish(reason)`, `Usage(prompt, completion)`, `ToolCall(index, id, name, args)` (index below 0 omits the index; empty id or name is omitted). `NewBarrier(t, n).Hold(h)` holds n handlers until all n requests have arrived, proving they were in flight together (10 s timeout fails the test).
 
-Typical use: config from `config.Parse` with `providers.fake.base_url: <s.URL>`, then `agent.Run` or the TUI harness, then assertions on `s.Requests()` and on the events.
+Typical use: config from inline YAML written to a temp file and read with `config.Load` (`parseConfig` in the `agent` and `tui` tests), with `providers.fake.base_url: <s.URL>`, then `agent.Run` or the TUI harness, then assertions on `s.Requests()` and on the events.
 
 ## Fake `claude` (`internal/claudecodetest`)
 
@@ -35,7 +35,7 @@ Inspection: each fake writes `fake-claude-<pid>.json` into its working directory
 ## Isolation rule
 
 Tests never touch the real home, user config, state directory, `~/.agents` or `~/.claude`, and never run the real `claude` binary. Every location is injectable:
-- `t.Setenv("HOME", t.TempDir())` and `t.Setenv("XDG_STATE_HOME", t.TempDir())` where code resolves the home or state directory; `XDG_CONFIG_HOME` points at a temp config (`cmd/agent-cli`), or the config is parsed from inline YAML (`config.Parse`).
+- `t.Setenv("HOME", t.TempDir())` and `t.Setenv("XDG_STATE_HOME", t.TempDir())` where code resolves the home or state directory; `XDG_CONFIG_HOME` points at a temp config (`cmd/agent-cli`), or the config is inline YAML in a temp file (`config.Load`; the `config` tests also have a test-only `Parse`). Tests that select a profile unset `AGENT_CLI_PROFILE`.
 - `agent.Loader{ConfigPath, Home, Cwd}` and `session.Store{Dir}` take explicit paths.
 - Bridge tests also set `TMPDIR` to a temp directory (the MCP config file and spill files land there) and use `claudecodetest.Install` for `command`. The bridge forwards `HOME`, so the fake's session files stay in the temp home.
 - The guard is a stub: `/usr/bin/true`, `/usr/bin/false` or a throwaway script in a temp directory; never a real `agent-guard`.

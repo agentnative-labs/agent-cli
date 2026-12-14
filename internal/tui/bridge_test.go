@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/semiherdogan/agent-cli/internal/claudecodetest"
-	"github.com/semiherdogan/agent-cli/internal/config"
 	"github.com/semiherdogan/agent-cli/internal/session"
 )
 
@@ -42,11 +41,7 @@ func TestBridgedChat(t *testing.T) {
 	now := func() time.Time { return newFakeClock().Now() }
 	rec := &session.Recorder{Store: session.Store{Dir: filepath.Join(t.TempDir(), "sessions")}, Session: session.New("/p", testAgent, now()), Now: now}
 	h := newHarnessWith(t, Options{Recorder: rec}, nil)
-	cfg, err := config.Parse(fmt.Appendf(nil, "default_model: claude/cc\nproviders:\n  claude:\n    type: claude-code\n    command: %s\ncontext:\n  claude/cc: 10000\n", claudecodetest.Install(t)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	h.m.params.Config = cfg
+	h.m.params.Config = parseConfig(t, fmt.Sprintf("default_model: claude/cc\nproviders:\n  claude:\n    type: claude-code\n    command: %s\ncontext:\n  claude/cc: 10000\n", claudecodetest.Install(t)))
 	cwd := h.m.params.Cwd
 
 	h.submit(ccScript(claudecodetest.Turn{Calls: []claudecodetest.Call{{Name: "missing", Args: json.RawMessage(`{}`)}}}, claudecodetest.Turn{Text: "one"}))

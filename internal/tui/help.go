@@ -52,6 +52,7 @@ var helpBlock = []helpEntry{
 	{helpCmds, ""},
 	{commandHelp, helpShowHelp},
 	{commandClear, helpClear},
+	{commandProfile + helpProfileArg, helpProfile},
 	{commandQuit, helpQuit},
 }
 

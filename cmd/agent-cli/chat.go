@@ -38,8 +38,8 @@ const (
 )
 
 type chatFlags struct {
-	agent, model, cwd, resume, id, prompt string
-	cont, idGiven                         bool
+	agent, model, profile, cwd, resume, id, prompt string
+	cont, idGiven                                  bool
 }
 
 // validate checks the flag combination and normalises the session id. It returns a usage message.
@@ -65,6 +65,7 @@ func parseChat(args []string, stderr io.Writer) (f chatFlags, ok bool) {
 	fs.SetOutput(stderr)
 	fs.StringVar(&f.agent, flagAgent, "", flagAgentHelp)
 	fs.StringVar(&f.model, flagModel, "", flagModelHelp)
+	fs.StringVar(&f.profile, flagProfile, "", flagProfileHelp)
 	fs.StringVar(&f.cwd, flagCwd, "", flagCwdHelp)
 	fs.BoolVar(&f.cont, flagContinue, false, flagContinueHelp)
 	fs.BoolVar(&f.cont, flagContinueShort, false, flagContinueHelp)
@@ -115,7 +116,7 @@ func chatCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 // --agent is given and moves to the current directory. Without a session, skip warnings go to stderr.
 func newChat(f chatFlags, stderr io.Writer) (agent.RunParams, tui.Options, error) {
 	var opts tui.Options
-	e, err := load(f.cwd)
+	e, err := load(f.cwd, f.profile)
 	if err != nil {
 		return agent.RunParams{}, opts, err
 	}
@@ -164,7 +165,7 @@ func newChat(f chatFlags, stderr io.Writer) (agent.RunParams, tui.Options, error
 	opts.Prompt = f.prompt
 	opts.Recorder = &session.Recorder{Store: store, Session: sess, Now: time.Now}
 	opts.Clipboard, opts.ImageDir = clipboard.System(), tool.SpillDir()
-	opts.Meter = tui.Meter{Usage: sess.Usage, Model: ref, Window: cfg.ContextWindow(ref)}
+	opts.Meter = tui.Meter{Usage: sess.Usage, Model: ref, Window: cfg.ContextWindow(ref), Profile: cfg.Active}
 	params := e.params(def, f.model)
 	params.Conversation = &agent.Conversation{Messages: agent.RepairHistory(sess.Messages), ClaudeCode: sess.ClaudeCode}
 	return params, opts, nil

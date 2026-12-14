@@ -21,7 +21,8 @@ func (m *Model) submit() tea.Cmd {
 	if m.replaying || (m.running && text != commandHelp) {
 		return nil
 	}
-	command := slices.Contains(slashCommands, text)
+	_, profile := profileArg(text)
+	command := profile || slices.Contains(slashCommands, text)
 	if m.attach.busy > 0 && !command {
 		m.attach.submitWhenReady = true
 		return nil
@@ -67,6 +68,9 @@ func (m *Model) compose(text string) (userTurn, bool) {
 }
 
 func (m *Model) runCommand(text string) tea.Cmd {
+	if name, ok := profileArg(text); ok {
+		return m.printLines(m.profileLines(name))
+	}
 	switch text {
 	case commandHelp:
 		return m.printLines(helpLines())

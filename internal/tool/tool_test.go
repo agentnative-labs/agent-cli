@@ -314,7 +314,12 @@ func TestBashOutputCap(t *testing.T) {
 }
 
 func TestBashHidesProviderSecrets(t *testing.T) {
-	cfg, err := config.Parse([]byte("default_model: p/m\nproviders:\n  p:\n    base_url: http://127.0.0.1\n    api_key_env: AGENT_CLI_TEST_KEY\n    headers:\n      X-Token: \"t ${AGENT_CLI_TEST_HEADER}\"\n"))
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	src := "default_model: p/m\nproviders:\n  p:\n    base_url: http://127.0.0.1\n    api_key_env: AGENT_CLI_TEST_KEY\n    headers:\n      X-Token: \"t ${AGENT_CLI_TEST_HEADER}\"\n"
+	if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}

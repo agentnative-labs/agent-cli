@@ -3,6 +3,8 @@ package tui
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -24,6 +26,20 @@ const (
 	waitTimeout = 10 * time.Second
 	longPath    = "a/very/long/path/that/does/not/fit/into/a/narrow/terminal.go"
 )
+
+// parseConfig loads src as a config file in a fresh directory.
+func parseConfig(t *testing.T, src string) *config.Config {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
 
 // slowTool blocks until its context is cancelled, like a long shell command.
 type slowTool struct{ started chan struct{} }
@@ -75,10 +91,7 @@ func newHarness(t *testing.T, script ...llmtest.Handler) *harness {
 func newHarnessWith(t *testing.T, opts Options, conv *agent.Conversation, script ...llmtest.Handler) *harness {
 	t.Helper()
 	h := &harness{t: t, srv: llmtest.New(t, script...), clock: newFakeClock(), slow: slowTool{started: make(chan struct{}, 4)}, msgs: make(chan tea.Msg, 256)}
-	cfg, err := config.Parse(fmt.Appendf(nil, "default_model: fake/model-x\nproviders:\n  fake:\n    base_url: %s\ncontext:\n  fake/model-x: 1000\n", h.srv.URL))
-	if err != nil {
-		t.Fatal(err)
-	}
+	cfg := parseConfig(t, fmt.Sprintf("default_model: fake/model-x\nproviders:\n  fake:\n    base_url: %s\ncontext:\n  fake/model-x: 1000\n", h.srv.URL))
 	params := agent.RunParams{
 		Definition:   agent.Definition{Name: testAgent, Prompt: "test prompt", Tools: []string{slowName}},
 		Conversation: conv,

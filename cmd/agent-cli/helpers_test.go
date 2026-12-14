@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/semiherdogan/agent-cli/internal/agent"
+	"github.com/semiherdogan/agent-cli/internal/config"
 	"github.com/semiherdogan/agent-cli/internal/llmtest"
 	"github.com/semiherdogan/agent-cli/internal/tool"
 )
@@ -32,11 +33,12 @@ func setup(t *testing.T) (srv *llmtest.Server, cwd, configHome string) {
 }
 
 // setupWith also points HOME and XDG_STATE_HOME at empty directories so the real
-// ~/.agents and session directory are never touched.
+// ~/.agents, session directory and stored profile are never touched, and unsets a pinned profile.
 func setupWith(t *testing.T, script ...llmtest.Handler) (srv *llmtest.Server, cwd, configHome string) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv(config.EnvProfile, "")
 	srv = llmtest.New(t, script...)
 	configHome = t.TempDir()
 	cfg := fmt.Sprintf("default_model: fake/model\nproviders:\n  fake:\n    base_url: %s\nguard:\n  command: /usr/bin/false\n", srv.URL)

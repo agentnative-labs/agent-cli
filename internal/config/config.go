@@ -16,6 +16,10 @@ import (
 const (
 	appDir   = "agent-cli"
 	fileName = "config.yaml"
+
+	envXDGConfig = "XDG_CONFIG_HOME"
+	envXDGState  = "XDG_STATE_HOME"
+
 	// refSeparator splits a model reference into provider name and model id.
 	refSeparator = "/"
 
@@ -52,6 +56,18 @@ type Config struct {
 	Limits       Limits              `yaml:"limits"`
 	// Context maps an alias or a provider/model-id reference to a context window in tokens.
 	Context map[string]int `yaml:"context"`
+	// Profile names the default profile; Profiles maps a profile name to its aliases.
+	Profile  string                       `yaml:"profile"`
+	Profiles map[string]map[string]string `yaml:"profiles"`
+
+	// Active is the profile in effect (empty for none) and ActiveSource where it came from;
+	// both are set by SelectProfile.
+	Active       string `yaml:"-"`
+	ActiveSource string `yaml:"-"`
+	// LocalPath is the overlay file merged over the main file; empty when there was none.
+	LocalPath string `yaml:"-"`
+	// Warnings are problems that do not stop loading; each names its file.
+	Warnings []string `yaml:"-"`
 }
 
 type Provider struct {
@@ -89,16 +105,27 @@ type Model struct {
 	ID           string
 }
 
-// DefaultPath returns $XDG_CONFIG_HOME/agent-cli/config.yaml, falling back to ~/.config.
-func DefaultPath() (string, error) {
-	if dir := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(dir) {
-		return filepath.Join(dir, appDir, fileName), nil
+// Ref is the resolved provider/model-id reference.
+func (m Model) Ref() string {
+	return m.ProviderName + refSeparator + m.ID
+}
+
+// xdgDir returns the app directory under the absolute value of env, else under fallback in the home directory.
+func xdgDir(env, fallback string) (string, error) {
+	if dir := os.Getenv(env); filepath.IsAbs(dir) {
+		return filepath.Join(dir, appDir), nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", fmt.Errorf("locate config: %w", err)
+		return "", fmt.Errorf("locate home directory for %s: %w", env, err)
 	}
-	return filepath.Join(home, ".config", appDir, fileName), nil
+	return filepath.Join(home, fallback, appDir), nil
+}
+
+// DefaultPath returns $XDG_CONFIG_HOME/agent-cli/config.yaml, falling back to ~/.config.
+func DefaultPath() (string, error) {
+	dir, err := xdgDir(envXDGConfig, ".config")
+	return filepath.Join(dir, fileName), err
 }
 
 func Load(path string) (*Config, error) {
@@ -109,20 +136,32 @@ func Load(path string) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read config: %w", err)
 	}
-	cfg, err := Parse(data)
+	cfg, err := decode(data)
 	if err != nil {
 		return nil, fmt.Errorf("config %s: %w", path, err)
+	}
+	source, err := cfg.overlay(path)
+	if err != nil {
+		return nil, err
+	}
+	// Checks that need the whole picture run on the merged result.
+	if err := cfg.finish(); err != nil {
+		return nil, fmt.Errorf("config %s: %w", source, err)
+	}
+	for i, w := range cfg.Warnings {
+		cfg.Warnings[i] = fmt.Sprintf("config %s: %s", source, w)
 	}
 	return cfg, nil
 }
 
-func Parse(data []byte) (*Config, error) {
+// decode reads one file strictly and checks what a single file can show: names and provider entries.
+func decode(data []byte) (*Config, error) {
 	var cfg Config
 	if err := yaml.Load(data, &cfg, yaml.WithKnownFields()); err != nil {
 		return nil, err
 	}
-	if cfg.DefaultModel == "" {
-		return nil, errors.New("default_model is required")
+	if err := cfg.checkNames(); err != nil {
+		return nil, err
 	}
 	for name, p := range cfg.Providers {
 		if err := p.check(); err != nil {
@@ -134,13 +173,24 @@ func Parse(data []byte) (*Config, error) {
 		}
 		cfg.Providers[name] = p
 	}
-	setDefault(&cfg.Guard.Command, defaultGuardCommand)
-	setDefault(&cfg.Guard.Timeout, defaultGuardTimeout)
-	setDefault(&cfg.Limits.MaxSteps, defaultMaxSteps)
-	setDefault(&cfg.Limits.StreamIdleTimeout, defaultStreamIdleTimeout)
-	setDefault(&cfg.Limits.BashTimeout, defaultBashTimeout)
-	setDefault(&cfg.Limits.BashMaxTimeout, defaultBashMaxTimeout)
 	return &cfg, nil
+}
+
+// finish validates the complete configuration and fills in defaults.
+func (c *Config) finish() error {
+	if c.DefaultModel == "" {
+		return errors.New("default_model is required")
+	}
+	if err := c.checkProfiles(); err != nil {
+		return err
+	}
+	setDefault(&c.Guard.Command, defaultGuardCommand)
+	setDefault(&c.Guard.Timeout, defaultGuardTimeout)
+	setDefault(&c.Limits.MaxSteps, defaultMaxSteps)
+	setDefault(&c.Limits.StreamIdleTimeout, defaultStreamIdleTimeout)
+	setDefault(&c.Limits.BashTimeout, defaultBashTimeout)
+	setDefault(&c.Limits.BashMaxTimeout, defaultBashMaxTimeout)
+	return nil
 }
 
 // check validates the keys allowed for the provider's type; errors start with the key name.
@@ -170,11 +220,14 @@ func setDefault[T comparable](v *T, def T) {
 	}
 }
 
-// ResolveModel looks ref up as an alias first, then splits it at the first slash
-// into provider name and model id, since model ids themselves contain slashes.
+// ResolveModel looks ref up as an alias of the active profile, then of models, then
+// splits it at the first slash into provider name and model id, since model ids
+// themselves contain slashes.
 func (c *Config) ResolveModel(ref string) (Model, error) {
 	target := ref
-	if alias, ok := c.Models[ref]; ok {
+	if alias, ok := c.Profiles[c.Active][ref]; ok {
+		target = alias
+	} else if alias, ok := c.Models[ref]; ok {
 		target = alias
 	}
 	providerName, id, ok := strings.Cut(target, refSeparator)

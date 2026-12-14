@@ -43,9 +43,13 @@ limits:
 context:                         # optional; context window in tokens, for the chat's ctx meter
   sonnet: 200000                 # by alias
   openrouter/openai/gpt-5: 272000   # or by provider/model-id
+profile: claude                  # optional; the default profile (see Profiles)
+profiles:                        # optional; profile name to aliases
+  claude:
+    primary: claude/fable
 ```
 
-A model reference that is not an alias is split at the first slash: `openrouter/google/gemini-pro` is provider `openrouter`, model `google/gemini-pro`. The `context` window of an agent's model is looked up by the reference as written, then by its resolved `provider/model-id`.
+A model reference is looked up as an alias of the active profile, then of `models`; one that is neither is split at the first slash: `openrouter/google/gemini-pro` is provider `openrouter`, model `google/gemini-pro`. The `context` window of an agent's model is looked up by the reference as written, then by its resolved `provider/model-id`.
 
 A provider's `type` is `openai` (the default, any Chat Completions endpoint; `base_url` is required) or `claude-code` (below).
 
@@ -79,14 +83,63 @@ What runs where: Claude Code runs the model loop for one agent run, in `-p` stre
 
 Terms: the official binary runs unmodified with the user's own login. agent-cli does not read or forward credentials and does not intercept Claude Code's API traffic. Anthropic's documentation allows a user to sign in to the unmodified binary with their own subscription, and forbids third parties from routing requests through plan credentials on behalf of users. It does not explicitly address a personal tool driving `claude -p`, so using this provider is the user's own decision.
 
+### Profiles
+
+A profile maps role names to models, so one command moves every agent to another provider, for example when a provider's usage limit runs out. Name a role in agent files (`model: worker`) rather than a model, and let the profile decide what the role means:
+
+```yaml
+default_model: primary
+profile: claude                  # the default profile
+profiles:
+  claude:
+    primary: claude/fable
+    worker: claude/sonnet
+    strong: claude/opus
+  gateway:
+    primary: llm-gateway/claude-fable-5-1
+    worker: llm-gateway/deepseek-v4.1-flash
+    strong: llm-gateway/claude-opus-5-5
+models:                          # aliases that do not depend on the profile
+  commit-model: llm-gateway/glm-5.3-flash
+```
+
+- Values are full `provider/model-id` references; a value that names another alias is a load error. A profile name or an alias name (in `profiles` and in `models`) must not be empty or contain whitespace, a slash or a control character; the load error names the key and the file.
+- Resolution of a reference in an agent file, `default_model`, `--model` or the `agent` tool's per-call `model`: the active profile's aliases, then `models`, then `provider/model-id`. An alias in both uses the profile's value. With no profile active everything resolves as without profiles.
+- The active profile is the first of: `--profile NAME` (chat and `run`, this process only); the environment variable `AGENT_CLI_PROFILE`; the name stored for this machine in `$XDG_STATE_HOME/agent-cli/profile` (else `~/.local/state/agent-cli/profile`, never in the config file); the config's `profile`; none. An unknown name from the flag, the variable or `profile` is an error listing the profiles; an unknown stored name is a warning and the next source is used, so a stale state file cannot stop the tool.
+- A profile that lacks an alias another profile defines gives a load warning naming the missing aliases, since switching to it would leave agents unresolvable. An agent whose alias does not resolve under the active profile is reported like any unresolvable model reference.
+- The `agent` tool's per-call `model` offers the aliases of the active profile plus those of `models`.
+- A profile role's model changes with the profile, so key its `context` window by the full `provider/model-id`, not by the role.
+- `agent-cli profile` prints the active profile, where it came from (`flag`, `environment`, `state file`, `config default`, `none`), and every profile with its aliases, the active one marked `*`. `agent-cli profile NAME` checks the name and stores it for this machine (directory created, file mode 0600, atomic write); `agent-cli profile --clear` removes it. With `AGENT_CLI_PROFILE` set they say that it still overrides the stored name. In the chat, `/profile` prints the same summary and `/profile NAME` stores a name like the command.
+- Live: the stored name is read with the configuration at the start of every agent run, so a switch applies from the next chat turn and the next subagent call, in this and every other running agent-cli that is not pinned by `--profile` or `AGENT_CLI_PROFILE`. In a pinned chat `/profile NAME` says so and changes nothing. A running subagent keeps the model it started with. Sessions are not tied to a profile; a resumed one uses the active profile. When the switch moves the chat's primary between a `claude-code` provider and another type, the earlier turns reach the new provider as described under Claude Code provider.
+- Profiles are global, not per project.
+
+### Machine-local configuration
+
+If `config.local.yaml` exists next to `config.yaml`, it is loaded after it and merged over it; this is where providers and aliases that exist on one machine only belong (a company gateway, its key variable), so `config.yaml` can stay identical on every machine and under version control. Same schema and the same unknown-key rule.
+
+```yaml
+# config.local.yaml
+providers:
+  llm-gateway:
+    base_url: https://llm-gateway.example/v1
+    api_key_env: LLM_GATEWAY_API_KEY
+profile: gateway
+```
+
+- `providers`, `models`, `profiles` and `context` merge by key, the local file winning; `profiles` merge per profile and then per alias. A provider entry in the local file replaces the whole entry of that name; its fields are not merged.
+- `default_model`, `default_agent`, `profile` and each field of `guard` and `limits` are overridden where the local file sets them. A value left out or set to its zero value in the local file does not override; to stop using a shared default profile on one machine, select another profile there.
+- A local file with no YAML document (empty, whitespace or only comments) is no overlay: no error, no warning.
+- Checks that need the whole picture (`default_model`, profile values and completeness, the default profile) run on the merged result, so `config.yaml` may refer to a provider only the local file defines: on a machine without it, an agent using it reports `unknown provider` with its name.
+- The local file is read again with the main file at every agent run; an invalid one keeps the last good configuration with one warning, like an invalid main file. Errors and warnings name the file they come from. `agent-cli profile` prints a final `local config: <path>` line when it was loaded.
+
 ### Live reload
 
-The config file, agent files, AGENTS.md files and skills are read again at the start of every agent run: each chat turn, each `run`, and each subagent call. An edit applies from the next run, also within a turn; runs already going keep what they started with. If the config cannot be loaded (for example a half-saved file), the last good configuration stays in use and a warning is shown once; new load warnings for agent and skill files are shown once as well. `--agent` and `--model` stay in force across reloads. If the primary agent's file disappears or breaks, the next turn fails with an error and the chat recovers once the file is fixed.
+The config file (with its local overlay and the stored profile), agent files, AGENTS.md files and skills are read again at the start of every agent run: each chat turn, each `run`, and each subagent call. An edit applies from the next run, also within a turn; runs already going keep what they started with. If the config cannot be loaded (for example a half-saved file), the last good configuration stays in use and a warning is shown once; new load warnings for agent and skill files are shown once as well. `--agent` and `--model` stay in force across reloads. If the primary agent's file disappears or breaks, the next turn fails with an error and the chat recovers once the file is fixed.
 
 ## Usage
 
 ```sh
-agent-cli                     # interactive chat; also takes --agent, --model, --cwd
+agent-cli                     # interactive chat; also takes --agent, --model, --profile, --cwd
 agent-cli --continue          # resume the latest chat in this directory (also -c)
 agent-cli --resume 3f2a       # resume a chat by id or unique id prefix
 agent-cli --session-id 0a1b2c3d-4e5f-4a6b-8c7d-0123456789ab   # new chat with this UUID as its id
@@ -97,7 +150,9 @@ echo "summarise README.md" | agent-cli run
 agent-cli run --model openrouter/openai/gpt-5 --cwd ~/src/project "..."
 agent-cli run --json "..."    # NDJSON events on stdout
 agent-cli run --agent reviewer "review the last change"
-agent-cli agents              # loaded agents, skills and load warnings
+agent-cli run --profile gateway "..."   # this process only
+agent-cli agents              # active profile, loaded agents (model as written and resolved), skills and load warnings
+agent-cli profile [NAME | --clear]   # show the profiles, or store or clear this machine's choice
 agent-cli version
 ```
 
@@ -105,7 +160,7 @@ Interactive mode takes an optional prompt, accepted only after an explicit `--` 
 
 Without `--json`, the primary agent's text streams to stdout and each finished tool call prints one line to stderr (prefixed with the agent name for subagents). Load warnings go to stderr at start, and new ones found by a reload when they appear (`warning` events in NDJSON). Ctrl-C cancels the run, every running subagent, and running commands.
 
-With `--json`, every event is one JSON line on stdout: `kind`, `run_id`, `parent_run_id` (omitted for the primary agent), `agent` and `time`, plus fields that depend on the kind. `run_started` carries `model`, `context_window` and, for a subagent run, `label`, the task label (see Subagents below), and `call_id`, the parent's `agent` tool call that started it. The tool summary in `tool_started` and `tool_finished` for an `agent` call is `agent (model): label`.
+With `--json`, every event is one JSON line on stdout: `kind`, `run_id`, `parent_run_id` (omitted for the primary agent), `agent` and `time`, plus fields that depend on the kind. `run_started` carries `model`, `context_window`, `profile` (the active profile, omitted when none) and, for a subagent run, `label`, the task label (see Subagents below), and `call_id`, the parent's `agent` tool call that started it. The tool summary in `tool_started` and `tool_finished` for an `agent` call is `agent (model): label`.
 
 ## Chat TUI
 
@@ -139,7 +194,7 @@ Live area, redrawn below it, top to bottom:
 - a dim rule across the full width; once the session has a title (the first message), it sits near the right end, cut to 40 characters
 - the input: `› ` and the text, continuation rows indented to the same column, 1 to 8 rows, no border
 - a second dim rule
-- a dim info line: `agent · model · ctx ...`, the model as written (alias when used) and the context meter in its own colour
+- a dim info line: `agent · model · profile · ctx ...`, the model as written (alias when used), the active profile when there is one, and the context meter in its own colour
 - while a turn runs, or after moving into it, a blank line, a faint key hint (when there is a subagent to select) and the agent list, with the activity of one subagent below it when opened
 
 The agent list has one row per run, the primary (`●`) first and then the subagents (`○` running, `✓` finished, `✗` failed) in start order, behind a two-column gutter that holds `› ` on the selected row while focus is in the list:
@@ -182,7 +237,7 @@ You can attach images to your own message (macOS only for the clipboard; elsewhe
 
 If the clipboard holds a copied image file (copied in Finder), that file is attached; a copied file that is not an image attaches nothing (Finder also puts its icon on the clipboard, which is ignored). With several files copied, only the first is looked at.
 
-Each attachment inserts a placeholder `[Image #N]` at the cursor. N counts up and restarts at 1 after `/clear` and in a new session. On send, only attachments whose placeholder is still in the text are sent, in the order the placeholders appear; delete a placeholder to drop its image. The scrollback shows your message as typed, then one faint line per image (`[Image #1] <file name> <W>x<H>`). Attaching also works while a turn runs: the image goes with your next message. If you press enter while an attachment is still being read or decoded, the send waits for it; if the attachment fails, the send is cancelled and your text stays in the input. `/help`, `/clear` and `/quit` never wait: they run at once, and an attachment still being read when you run `/clear` is discarded. Esc cancels an attachment that is still being read, together with the send waiting for it (after closing an open agent detail, and before it cancels a running turn). An attachment that takes longer than 15 seconds is given up with a one-line warning.
+Each attachment inserts a placeholder `[Image #N]` at the cursor. N counts up and restarts at 1 after `/clear` and in a new session. On send, only attachments whose placeholder is still in the text are sent, in the order the placeholders appear; delete a placeholder to drop its image. The scrollback shows your message as typed, then one faint line per image (`[Image #1] <file name> <W>x<H>`). Attaching also works while a turn runs: the image goes with your next message. If you press enter while an attachment is still being read or decoded, the send waits for it; if the attachment fails, the send is cancelled and your text stays in the input. `/help`, `/clear`, `/profile` and `/quit` never wait: they run at once, and an attachment still being read when you run `/clear` is discarded. Esc cancels an attachment that is still being read, together with the send waiting for it (after closing an open agent detail, and before it cancels a running turn). An attachment that takes longer than 15 seconds is given up with a one-line warning.
 
 Files and file paths go through the same checks and scaling as images read by the `read` tool (see Images). An image that is only on the clipboard as TIFF data (a screenshot, for example) is decoded and converted to PNG by the clipboard library before those checks, so the size limits do not apply to that conversion; a failure in it prints a warning. A failure prints a one-line warning and attaches nothing. Like read images, attached images are shown to the model during that turn only. A clipboard image is saved as a PNG file (mode 0600) in the per-user temp directory (`agent-cli-<uid>` under the system temp directory, which also holds spilled bash output; files there are never deleted by agent-cli), and the text sent to the model ends with one line per image, `[Image #1]: <path> (shown during this turn only; read the file to see it again)`, so it can read the file later; an attached file gives its own path. Those lines are part of the stored message, the image data is not.
 
@@ -190,7 +245,7 @@ Files and file paths go through the same checks and scaling as images read by th
 
 A paste of more than 5 lines or more than 500 characters is not inserted as text. The input shows a placeholder at the cursor instead, `[Pasted text #N +L lines]` (L lines) or `[Pasted text #N C chars]` (one long line), and the text is kept in memory only. N counts up separately from image numbers and restarts at 1 after `/clear` and in a new session. On send, each placeholder still in the input is replaced in place by its full text, so the model, the scrollback and the stored session contain the text and never the placeholder; delete a placeholder to drop its text. A placeholder you typed by hand stays literal. If the same placeholder appears more than once (you copied it), only the first occurrence is expanded. The kept text has control characters removed (newlines and tabs stay) and line endings turned into `\n`. A message made only of a placeholder is a valid message; leading and trailing whitespace of the expanded message is removed, and a message that is then empty is not sent and leaves the input as it is. The initial prompt given on the command line does not use or clear the placeholders pending in the input. Pasted text that starts with `/` is sent as text, never run as a command (only what you type is a command). Pasting works while a turn runs. Images and pasted texts can be mixed in one message. A paste that is a path to an image is still attached as an image; any other paste that exceeds the limits is collapsed.
 
-Commands, typed as the whole input: `/help` prints the keys and commands to the scrollback (also while a turn runs), `/clear` starts a new conversation in a new session (for a session whose id was chosen with `--session-id` it keeps the id and empties that session's file instead, and the notice names no new id), `/quit` exits. Anything else starting with `/` is sent as a message.
+Commands, typed as the whole input: `/help` prints the keys and commands to the scrollback (also while a turn runs), `/clear` starts a new conversation in a new session (for a session whose id was chosen with `--session-id` it keeps the id and empties that session's file instead, and the notice names no new id), `/profile` prints the profiles and `/profile NAME` stores the active one (see Profiles), `/quit` exits. Anything else starting with `/` is sent as a message.
 
 ### Sessions
 

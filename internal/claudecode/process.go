@@ -5,6 +5,7 @@ package claudecode
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -59,6 +60,8 @@ const (
 	configPattern    = "agent-cli-mcp-*.json"
 	configServersKey = "mcpServers"
 	contentText      = "text"
+	contentImage     = "image"
+	sourceBase64     = "base64"
 	execBits         = 0o111
 
 	envPath    = "PATH"
@@ -110,12 +113,14 @@ type Params struct {
 	AppendSystemPrompt bool
 	SystemPrompt       string
 	Prompt             string
-	Model              string
-	Effort             string
-	MaxTurns           int
-	Cwd                string
-	Tools              []mcp.Tool
-	Call               mcp.Handler
+	// Images are sent with the prompt, after its text block.
+	Images   []mcp.Image
+	Model    string
+	Effort   string
+	MaxTurns int
+	Cwd      string
+	Tools    []mcp.Tool
+	Call     mcp.Handler
 	// SessionID starts a stored Claude Code session and Resume continues one; with
 	// neither, nothing is stored.
 	SessionID, Resume string
@@ -155,7 +160,7 @@ func execute(parent context.Context, bin string, args []string, p Params, sink S
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = p.Cwd
 	cmd.Env = environment(bin)
-	cmd.Stdin = strings.NewReader(userMessage(p.Prompt))
+	cmd.Stdin = strings.NewReader(userMessage(p.Prompt, p.Images))
 	stderr := &tailBuffer{max: stderrTail}
 	cmd.Stderr = stderr
 	// Setsid gives the process its own group and detaches it from a terminal the TUI owns.
@@ -317,15 +322,31 @@ type textBlock struct {
 	Text string `json:"text"`
 }
 
-func userMessage(prompt string) string {
+type imageSource struct {
+	Type      string `json:"type"`
+	MediaType string `json:"media_type"`
+	Data      string `json:"data"`
+}
+
+type imageBlock struct {
+	Type   string      `json:"type"`
+	Source imageSource `json:"source"`
+}
+
+// userMessage is the stream-json user line: a text block and one image block per image.
+func userMessage(prompt string, images []mcp.Image) string {
 	type message struct {
-		Role    string      `json:"role"`
-		Content []textBlock `json:"content"`
+		Role    string `json:"role"`
+		Content []any  `json:"content"`
+	}
+	content := []any{textBlock{Type: contentText, Text: prompt}}
+	for _, img := range images {
+		content = append(content, imageBlock{Type: contentImage, Source: imageSource{Type: sourceBase64, MediaType: img.MIME, Data: base64.StdEncoding.EncodeToString(img.Data)}})
 	}
 	data, _ := json.Marshal(struct {
 		Type    string  `json:"type"`
 		Message message `json:"message"`
-	}{lineUser, message{Role: lineUser, Content: []textBlock{{Type: contentText, Text: prompt}}}})
+	}{lineUser, message{Role: lineUser, Content: content}})
 	return string(data) + "\n"
 }
 

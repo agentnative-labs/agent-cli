@@ -152,8 +152,16 @@ func (h *harness) idle() bool { return !h.m.running }
 
 func (h *harness) submit(text string) {
 	h.t.Helper()
-	h.send(tea.PasteMsg{Content: text})
+	h.paste(text)
 	h.send(keyEnterMsg)
+}
+
+// paste sends a paste and waits for the text to reach the input: a paste that has the
+// shape of an absolute path, such as "/clear", is checked in a command first.
+func (h *harness) paste(text string) {
+	h.t.Helper()
+	h.send(tea.PasteMsg{Content: text})
+	h.settled()
 }
 
 func (h *harness) waitSlowTool() {

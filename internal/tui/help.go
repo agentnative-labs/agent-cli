@@ -16,6 +16,7 @@ const (
 
 	helpSend     = "send (ignored while a turn runs)"
 	helpNewline  = "newline"
+	helpAttach   = "attach an image from the clipboard"
 	helpCancel   = "cancel the running turn (from the input)"
 	helpCtrlC    = "cancel the running turn, or quit when idle"
 	helpCtrlD    = "quit when the input is empty"
@@ -39,6 +40,7 @@ var helpBlock = []helpEntry{
 	{helpKeys, ""},
 	{keyEnter, helpSend},
 	{keyShiftEnter + helpKeysSep + keyCtrlJ, helpNewline},
+	{keyCtrlV, helpAttach},
 	{keyEsc, helpCancel},
 	{keyCtrlC, helpCtrlC},
 	{keyCtrlD, helpCtrlD},

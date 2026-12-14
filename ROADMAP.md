@@ -18,7 +18,8 @@ The benchmark slice (cold start, overhead before first request byte, guard overh
 ## Backlog
 
 - Connect OpenAI directly and repeat the prompt token measurement. Through the owner's 9Router gateway a one-word user message, with no system prompt sent by the client, was billed far more prompt tokens than through OpenRouter (309 including agent-cli's own prompt and tools). Raw requests without any system prompt or tools were billed 2,491 prompt tokens non-streaming and 4,491 streaming on an OpenAI-backed model alias, and 2,032 streaming on a DeepSeek-backed alias. The source of the extra tokens is unknown.
-- Image input phase 2: attach images to the user's own message. Phase 1, image files read with the `read` tool and shown for the turn they were read in, is done (decisions D32 to D36). Open point: vision capability per model.
+- Image input is done: image files read with the `read` tool (D32 to D36) and images attached to the user's own message from the clipboard on macOS (D37 to D43). Open point: vision capability per model.
+- Clipboard images on Linux.
 - Session retention. Stored sessions are never deleted today.
 - `webfetch` tool. Until then agents use curl and lightpanda through bash.
 - Path checks for the file tools in agent-guard (today only shell commands are guarded; the per-agent tool list is the only control for write and edit).

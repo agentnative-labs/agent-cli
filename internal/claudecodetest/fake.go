@@ -80,11 +80,24 @@ type Result struct {
 	Text    string `json:"text"`
 }
 
+// Block is a content block of the user line the fake received.
+type Block struct {
+	Type   string `json:"type"`
+	Text   string `json:"text"`
+	Source struct {
+		Type      string `json:"type"`
+		MediaType string `json:"media_type"`
+		Data      string `json:"data"`
+	} `json:"source"`
+}
+
 // Record is what one fake process saw, written to <cwd>/fake-claude-<pid>.json.
 type Record struct {
 	PID    int      `json:"pid"`
 	Args   []string `json:"args"`
 	Prompt string   `json:"prompt"`
+	// Blocks are all content blocks of the user line, the text block first.
+	Blocks []Block  `json:"blocks"`
 	Env    []string `json:"env"`
 	Config string   `json:"config"`
 	// ConfigGone means the MCP config was removed after the init line, during the run.
@@ -171,7 +184,7 @@ func runFake(args []string) int {
 	f := &fake{out: bufio.NewWriter(os.Stdout), rec: Record{PID: os.Getpid(), Args: args, Env: os.Environ()}}
 	defer func() { _ = f.out.Flush() }()
 	var script Script
-	script, f.rec.Prompt = readScript()
+	script, f.rec.Prompt, f.rec.Blocks = readScript()
 	if id := f.rec.Flag("--resume"); id != "" {
 		if _, err := os.Stat(SessionPath(os.Getenv("HOME"), id)); err != nil {
 			return f.resumeNotFound(id)
@@ -243,17 +256,17 @@ func (f *fake) resumeNotFound(id string) int {
 }
 
 // readScript returns the script, taken from the prompt's last line so a transcript
-// block may precede it, and the whole prompt.
-func readScript() (Script, string) {
+// block may precede it, the whole prompt and the content blocks.
+func readScript() (Script, string, []Block) {
 	var msg struct {
 		Message struct {
-			Content []struct{ Text string } `json:"content"`
+			Content []Block `json:"content"`
 		} `json:"message"`
 	}
 	line, _ := bufio.NewReader(os.Stdin).ReadBytes('\n')
 	_ = json.Unmarshal(line, &msg)
 	if len(msg.Message.Content) == 0 {
-		return Script{}, ""
+		return Script{}, "", nil
 	}
 	prompt := msg.Message.Content[0].Text
 	last := prompt[strings.LastIndex(prompt, "\n")+1:]
@@ -261,7 +274,7 @@ func readScript() (Script, string) {
 	if json.Unmarshal([]byte(last), &s) != nil {
 		s = Script{Turns: []Turn{{Text: last}}}
 	}
-	return s, prompt
+	return s, prompt, msg.Message.Content
 }
 
 func (f *fake) turn(i int, t Turn) {

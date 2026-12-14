@@ -2,8 +2,6 @@ package tool
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"unicode/utf8"
 )
@@ -53,7 +51,7 @@ type outputLimits struct {
 }
 
 func defaultLimits() outputLimits {
-	return outputLimits{total: bashMaxOutput, line: bashMaxLineLen, spillMax: spillMaxBytes, spillDir: filepath.Join(os.TempDir(), fmt.Sprintf(spillDirFormat, os.Getuid()))}
+	return outputLimits{total: bashMaxOutput, line: bashMaxLineLen, spillMax: spillMaxBytes, spillDir: SpillDir()}
 }
 
 // cutLine shortens a line of size bytes to at most limit bytes at a rune boundary. s

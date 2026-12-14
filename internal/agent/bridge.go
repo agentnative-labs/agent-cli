@@ -61,6 +61,7 @@ func (r *run) bridge(ctx context.Context, m config.Model) (string, error) {
 		AppendSystemPrompt: m.Provider.AppendsSystemPrompt(),
 		SystemPrompt:       SystemPrompt(r.Definition, r.Cwd, time.Now(), r.Catalog),
 		Prompt:             r.Prompt,
+		Images:             r.promptImages(),
 		Model:              m.ID,
 		Effort:             r.Definition.Effort,
 		MaxTurns:           r.Config.Limits.MaxSteps,

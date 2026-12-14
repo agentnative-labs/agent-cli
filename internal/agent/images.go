@@ -5,11 +5,21 @@ import (
 	"path/filepath"
 
 	"github.com/semiherdogan/agent-cli/internal/llm"
+	"github.com/semiherdogan/agent-cli/internal/mcp"
 	"github.com/semiherdogan/agent-cli/internal/tool"
 )
 
 // imageLabel precedes each image in the message that carries a turn's tool images.
 const imageLabel = "Image from %s %s:"
+
+// promptImages are the user's attachments in the form the bridge sends.
+func (r *run) promptImages() []mcp.Image {
+	images := make([]mcp.Image, len(r.Images))
+	for i, img := range r.Images {
+		images[i] = mcp.Image{MIME: img.MIME, Data: img.Data}
+	}
+	return images
+}
 
 // imageMessage is the one user message that carries the images of an assistant turn's
 // tool results, in call order. Tool messages stay text only because some

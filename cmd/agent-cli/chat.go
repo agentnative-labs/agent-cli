@@ -13,7 +13,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/semiherdogan/agent-cli/internal/agent"
+	"github.com/semiherdogan/agent-cli/internal/clipboard"
 	"github.com/semiherdogan/agent-cli/internal/session"
+	"github.com/semiherdogan/agent-cli/internal/tool"
 	"github.com/semiherdogan/agent-cli/internal/tui"
 )
 
@@ -105,6 +107,7 @@ func newChat(f chatFlags, stderr io.Writer) (agent.RunParams, tui.Options, error
 	}
 	opts.Header = append(opts.Header, notices...)
 	opts.Recorder = &session.Recorder{Store: store, Session: sess, Now: time.Now}
+	opts.Clipboard, opts.ImageDir = clipboard.System(), tool.SpillDir()
 	opts.Meter = tui.Meter{Usage: sess.Usage, Model: ref, Window: cfg.ContextWindow(ref)}
 	params := e.params(def, f.model)
 	params.Conversation = &agent.Conversation{Messages: agent.RepairHistory(sess.Messages), ClaudeCode: sess.ClaudeCode}

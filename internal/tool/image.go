@@ -9,9 +9,7 @@ import (
 	_ "image/gif" // registers the GIF decoder for image.Decode
 	"image/jpeg"
 	"image/png"
-	"io"
 	"net/http"
-	"os"
 	"slices"
 
 	"golang.org/x/image/draw"
@@ -93,21 +91,17 @@ func SniffImage(data []byte) string {
 }
 
 // ProcessImage turns image data into an Image a model accepts: the original bytes when
-// they are small enough, else scaled and re-encoded. With nil data it reads the file at
-// path. A decoder panic becomes an error, so any caller is safe. EXIF orientation is not applied.
+// they are small enough, else scaled and re-encoded. path only labels the result; the
+// bytes come from the caller (ReadImageFile for a file). A decoder panic becomes an
+// error, so any caller is safe. EXIF orientation is not applied.
 func ProcessImage(ctx context.Context, path string, data []byte) (img Image, err error) {
 	defer func() {
 		if p := recover(); p != nil {
 			img, err = Image{}, fmt.Errorf("image decoder failed: %v", p)
 		}
 	}()
-	if data == nil {
-		if data, err = readImageFile(path); err != nil {
-			return Image{}, err
-		}
-	}
 	if len(data) > imageMaxFileSize {
-		return Image{}, fmt.Errorf("image is %.1f MiB; the limit is %d MiB", float64(len(data))/mebibyte, imageMaxFileSize/mebibyte)
+		return Image{}, errImageTooLarge(int64(len(data)))
 	}
 	mime := SniffImage(data)
 	if mime == "" {
@@ -135,6 +129,9 @@ func ProcessImage(ctx context.Context, path string, data []byte) (img Image, err
 	if slices.Contains(passThroughMIMEs, mime) && max(cfg.Width, cfg.Height) <= imageMaxEdge && len(data) <= imageMaxBytes {
 		return img, nil
 	}
+	if mime == MIMEGIF {
+		src = onScreen(src, cfg.Width, cfg.Height)
+	}
 	src = scaleDown(src)
 	if img.Data, img.MIME, err = encodeImage(src, mime); err != nil {
 		return Image{}, err
@@ -143,16 +140,20 @@ func ProcessImage(ctx context.Context, path string, data []byte) (img Image, err
 	return img, nil
 }
 
-func readImageFile(path string) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
+func errImageTooLarge(size int64) error {
+	return fmt.Errorf("image is %.1f MiB; the limit is %d MiB", float64(size)/mebibyte, imageMaxFileSize/mebibyte)
+}
+
+// onScreen draws a GIF's first frame, which may cover only part of the logical screen,
+// onto a transparent canvas of the screen's size, the size that is reported.
+func onScreen(frame image.Image, w, h int) image.Image {
+	screen := image.Rect(0, 0, w, h)
+	if frame.Bounds() == screen {
+		return frame
 	}
-	defer func() { _ = f.Close() }()
-	if fi, err := f.Stat(); err == nil && fi.Size() > imageMaxFileSize {
-		return nil, fmt.Errorf("image is %.1f MiB; the limit is %d MiB", float64(fi.Size())/mebibyte, imageMaxFileSize/mebibyte)
-	}
-	return io.ReadAll(io.LimitReader(f, imageMaxFileSize+1))
+	canvas := image.NewRGBA(screen)
+	draw.Draw(canvas, frame.Bounds(), frame, frame.Bounds().Min, draw.Src)
+	return canvas
 }
 
 func acquireDecode(ctx context.Context) error {

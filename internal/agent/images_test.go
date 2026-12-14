@@ -137,6 +137,32 @@ func TestImageCancelledAfterTools(t *testing.T) {
 	followUp(t, h, 2)
 }
 
+func TestImageDroppedWhenStepLimitIsHit(t *testing.T) {
+	h := newHarness(t, 1, llmtest.ToolReply(readCall("c1", "a.png")))
+	writePNG(t, h.dir, "a.png", color.RGBA{R: 255, A: 255})
+	if _, err := h.run(context.Background()); err == nil || err.Error() != errMaxSteps(1).Error() {
+		t.Fatalf("err %v", err)
+	}
+	assertNoImages(t, h.params.Conversation.Messages)
+	followUp(t, h, 1)
+}
+
+func TestImageDroppedWhenOutputIsCutOff(t *testing.T) {
+	h := newHarness(t, 10, llmtest.ToolReply(readCall("c1", "a.png")), llmtest.SSE(llmtest.Text("partial"), llmtest.Finish(llm.FinishLength)))
+	writePNG(t, h.dir, "a.png", color.RGBA{R: 255, A: 255})
+	if _, err := h.run(context.Background()); !errors.Is(err, ErrOutputCutOff) {
+		t.Fatalf("err %v", err)
+	}
+	if reqs := h.srv.Requests(); len(imageMessages(reqs[1])) != 1 {
+		t.Fatal("the cut-off request did not carry the image")
+	}
+	assertNoImages(t, h.params.Conversation.Messages)
+	followUp(t, h, 1)
+	if reqs := h.srv.Requests(); len(imageMessages(reqs[2])) != 0 {
+		t.Fatal("the image was sent after the cut-off")
+	}
+}
+
 func TestImageDroppedWhenRequestFails(t *testing.T) {
 	h := newHarness(t, 10, llmtest.ToolReply(readCall("c1", "a.png")), llmtest.Status(http.StatusBadRequest, nil, "image input is not supported"))
 	writePNG(t, h.dir, "a.png", color.RGBA{R: 255, A: 255})

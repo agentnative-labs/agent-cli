@@ -37,6 +37,9 @@ type RunParams struct {
 	Definition   Definition
 	Conversation *Conversation
 	Prompt       string
+	// Images are the user's attachments to Prompt; they are shown to the model during
+	// this run only and never stored in the conversation.
+	Images []llm.Image
 	// Label names a subagent run's task for display; the run_started event carries it.
 	Label string
 	// CallID is the parent's tool call that started a subagent run; run_started carries it.
@@ -109,7 +112,7 @@ func (r *run) loop(ctx context.Context) (string, error) {
 	} else {
 		conv.Messages = slices.Insert(conv.Messages, 0, sys)
 	}
-	conv.Messages = append(conv.Messages, llm.Message{Role: llm.RoleUser, Content: r.Prompt})
+	conv.Messages = append(conv.Messages, llm.Message{Role: llm.RoleUser, Content: r.Prompt, Images: r.Images})
 	// Images are shown during their turn only; this also covers a failed request, so a
 	// backend that rejects images cannot leave the conversation unusable.
 	defer func() { conv.Messages = llm.WithoutImages(conv.Messages) }()

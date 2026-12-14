@@ -63,7 +63,7 @@ func (t Read) Run(ctx context.Context, call Call) Result {
 	if err := checkRegular(path, a.Path, false); err != nil {
 		return errorf("%v", err)
 	}
-	f, err := os.Open(path)
+	f, err := openFile(path)
 	if err != nil {
 		return errorf("%v", err)
 	}
@@ -75,7 +75,7 @@ func (t Read) Run(ctx context.Context, call Call) Result {
 		return errorf("%v", err)
 	}
 	if SniffImage(head) != "" {
-		return readImage(ctx, path, a.Path)
+		return readImage(ctx, f, r, a.Path)
 	}
 	if bytes.IndexByte(head, 0) >= 0 {
 		return errorf("%s looks like a binary file; not reading it", a.Path)
@@ -126,9 +126,14 @@ func (t Read) Run(ctx context.Context, call Call) Result {
 	return Result{Text: out.String()}
 }
 
-// readImage ignores offset and limit: an image is returned whole.
-func readImage(ctx context.Context, path, name string) Result {
-	img, err := ProcessImage(ctx, path, nil)
+// readImage ignores offset and limit: an image is returned whole. It reads the file that
+// Run opened and checked, through r, so the file is never opened a second time.
+func readImage(ctx context.Context, f *os.File, r io.Reader, name string) Result {
+	data, err := readCapped(f, r)
+	if err != nil {
+		return errorf("%s: %v", name, err)
+	}
+	img, err := ProcessImage(ctx, f.Name(), data)
 	if err != nil {
 		return errorf("%s: %v", name, err)
 	}

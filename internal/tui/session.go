@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/semiherdogan/agent-cli/internal/clipboard"
 	"github.com/semiherdogan/agent-cli/internal/llm"
 	"github.com/semiherdogan/agent-cli/internal/session"
 )
@@ -77,6 +78,10 @@ type Options struct {
 	Recorder Recorder
 	// Meter restores the context meter of a resumed session.
 	Meter Meter
+	// Clipboard reads images for attaching; nil disables clipboard attachments.
+	Clipboard clipboard.Reader
+	// ImageDir is where clipboard images are saved so the model can read them again.
+	ImageDir string
 }
 
 // contextMeter renders the used tokens of the latest request, against the window

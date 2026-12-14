@@ -28,6 +28,22 @@ func TestReadImage(t *testing.T) {
 	}
 }
 
+func TestReadImageOpensTheFileOnce(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "pic.png"), encodePNG(t, solid(4, 4, red)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	opens := 0
+	openFile = func(name string) (*os.File, error) {
+		opens++
+		return os.Open(name)
+	}
+	t.Cleanup(func() { openFile = os.Open })
+	if res := run(t, Read{Cwd: dir}, args{ArgPath: "pic.png"}); res.IsError || res.Image == nil || opens != 1 {
+		t.Fatalf("%d opens: %+v", opens, res)
+	}
+}
+
 func TestReadNonImages(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "fake.png"), "hello\n")

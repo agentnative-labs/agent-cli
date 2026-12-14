@@ -157,13 +157,28 @@ The list is navigable. `down` on the last input line (or with an empty input) mo
 | --- | --- |
 | enter | send (ignored while a turn runs, or when the input is empty); in the agent list, open or close the selected agent's activity |
 | ctrl+j, shift+enter | newline (shift+enter needs a terminal that reports it, via the Kitty keyboard protocol; elsewhere it behaves like enter, so use ctrl+j) |
+| ctrl+v | attach an image from the clipboard (macOS); with no image on the clipboard the key pastes text as before |
 | down | on the last input line, enter the agent list; in the list, select the next agent |
 | up | in the list, select the previous agent, or go back to the input from the first |
-| esc | in the list or with an activity open, close the activity or go back to the input; otherwise cancel the running turn |
+| esc | in the list or with an activity open, close the activity or go back to the input; otherwise cancel a pending image attachment and the send waiting for it; otherwise cancel the running turn |
 | ctrl+c | cancel the running turn; quit when idle |
 | ctrl+d | quit when the input is empty |
 
 Quitting during a turn cancels it and waits for it to stop, so no command is left running.
+
+#### Attaching images
+
+You can attach images to your own message (macOS only for the clipboard; elsewhere only the pasted-path trigger below works). Which key a terminal sends for Cmd+V when the clipboard holds only an image differs, so three triggers are supported:
+
+- `ctrl+v`: reads the clipboard. With an image it is attached; with none the key is passed on, so the input's own text paste still works.
+- An empty paste (what some terminals send for Cmd+V on an image): reads the clipboard the same way; with no image nothing happens.
+- A paste whose whole text is the path of an existing image file (plain, with backslash-escaped characters, in single or double quotes, or a `file://` URL; surrounding whitespace is ignored; the path must be absolute): the file is attached and the path text is not inserted. The check runs in the background with a 2 second limit, so a pipe or a stalled network mount cannot freeze the chat. A path to anything else, a missing file, a directory, a check that fails or times out, or a multi-line paste is inserted as ordinary text (at the cursor when the check finishes).
+
+If the clipboard holds a copied image file (copied in Finder), that file is attached; a copied file that is not an image attaches nothing (Finder also puts its icon on the clipboard, which is ignored). With several files copied, only the first is looked at.
+
+Each attachment inserts a placeholder `[Image #N]` at the cursor. N counts up and restarts at 1 after `/clear` and in a new session. On send, only attachments whose placeholder is still in the text are sent, in the order the placeholders appear; delete a placeholder to drop its image. The scrollback shows your message as typed, then one faint line per image (`[Image #1] <file name> <W>x<H>`). Attaching also works while a turn runs: the image goes with your next message. If you press enter while an attachment is still being read or decoded, the send waits for it; if the attachment fails, the send is cancelled and your text stays in the input. `/help`, `/clear` and `/quit` never wait: they run at once, and an attachment still being read when you run `/clear` is discarded. Esc cancels an attachment that is still being read, together with the send waiting for it (after closing an open agent detail, and before it cancels a running turn). An attachment that takes longer than 15 seconds is given up with a one-line warning.
+
+Files and file paths go through the same checks and scaling as images read by the `read` tool (see Images). An image that is only on the clipboard as TIFF data (a screenshot, for example) is decoded and converted to PNG by the clipboard library before those checks, so the size limits do not apply to that conversion; a failure in it prints a warning. A failure prints a one-line warning and attaches nothing. Like read images, attached images are shown to the model during that turn only. A clipboard image is saved as a PNG file (mode 0600) in the per-user temp directory (`agent-cli-<uid>` under the system temp directory, which also holds spilled bash output; files there are never deleted by agent-cli), and the text sent to the model ends with one line per image, `[Image #1]: <path> (shown during this turn only; read the file to see it again)`, so it can read the file later; an attached file gives its own path. Those lines are part of the stored message, the image data is not.
 
 Commands, typed as the whole input: `/help` prints the keys and commands to the scrollback (also while a turn runs), `/clear` starts a new conversation in a new session, `/quit` exits. Anything else starting with `/` is sent as a message.
 
@@ -225,11 +240,13 @@ When the total cap or a line cap dropped content, the output after step 1 (nothi
 `read` also returns image files to the model: PNG, JPEG, GIF and WebP, recognised by their first bytes, not by the file extension (a `.png` file holding text is read as text). Any other binary file is still refused. The model gets the image and one line of text, `<path>: <type>, <W>x<H>`, plus `, scaled to <w>x<h>` when it was made smaller, and a sentence saying it sees the image during this turn only. `offset` and `limit` are ignored for images.
 
 - Files over 20 MiB, and images over 8,000 pixels on a side or 40 megapixels, are refused with a message.
-- A PNG, JPEG or WebP whose long edge is at most 1,568 pixels and whose file is at most 3.5 MiB is sent unchanged. Otherwise it is scaled down to a long edge of 1,568 pixels (never enlarged, aspect ratio kept) and re-encoded: JPEG as JPEG at quality 85, everything else as PNG; a result still over 3.5 MiB becomes JPEG at quality 85, and if that is still too large the read fails. A GIF is always sent as its first frame in PNG.
+- A PNG, JPEG or WebP whose long edge is at most 1,568 pixels and whose file is at most 3.5 MiB is sent unchanged. Otherwise it is scaled down to a long edge of 1,568 pixels (never enlarged, aspect ratio kept) and re-encoded: JPEG as JPEG at quality 85, everything else as PNG; a result still over 3.5 MiB becomes JPEG at quality 85, and if that is still too large the read fails. A GIF is always sent as its first frame in PNG, drawn on a transparent canvas of the GIF's full screen size when that frame is smaller than the screen.
 - Every image is decoded once to check it, so a corrupt file fails in the tool, not at the provider. At most two images are decoded at the same time.
 - EXIF orientation is not applied: a photo stored rotated is sent as stored.
 
 Images are shown only during the turn in which they were read. When the turn ends, successfully or not, their data is dropped from the conversation; the tool results' text stays, so the model reads the file again if it needs the image later. A failed model request also drops them, so a model or backend without image support cannot leave the chat stuck. Session files never contain image data, and a resumed session has none. Images cost many prompt tokens (measured for a 2400 by 1600 image: about 4,800 on Claude, about 36,900 on gpt-4o-mini), which is why they are not kept.
+
+Images you attach in the chat (see "Attaching images") follow the same rules. On an OpenAI-compatible provider they are sent as image parts of your message; on the `claude-code` provider the stream-json user message carries a text block and one base64 `image` block per attachment, also when the session is resumed. Earlier messages sent to Claude Code as a transcript carry no images. Headless `run` has no way to attach images.
 
 On an OpenAI-compatible provider the images of one model reply's tool calls are sent in one extra user message after the tool results, each preceded by `Image from <tool> <file name>:`. On the `claude-code` provider the image goes into the tool result itself, and Claude Code keeps it in its own transcript for later turns.
 

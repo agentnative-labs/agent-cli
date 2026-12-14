@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -20,7 +19,6 @@ import (
 	"github.com/charmbracelet/colorprofile"
 
 	"github.com/semiherdogan/agent-cli/internal/agent"
-	"github.com/semiherdogan/agent-cli/internal/llm"
 	"github.com/semiherdogan/agent-cli/internal/session"
 )
 
@@ -129,6 +127,7 @@ type Model struct {
 	// focusList says the agent list has the keys; selected and detail are run ids, detail being the open activity view.
 	focusList        bool
 	selected, detail string
+	attach           attachState
 }
 
 // Run starts the chat on the given terminal. params is the template for every turn;
@@ -183,6 +182,7 @@ func newModel(ctx context.Context, params agent.RunParams, opts Options, clock f
 		recorder: opts.Recorder,
 		width:    defaultWidth,
 		profile:  colorprofile.TrueColor,
+		attach:   attachState{clip: opts.Clipboard, dir: opts.ImageDir, timeout: attachTimeout},
 	}
 	if m.params.Conversation == nil {
 		m.params.Conversation = &agent.Conversation{}
@@ -234,10 +234,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.profile = msg.Profile
 		return m, nil
 	case tea.PasteMsg:
+		if cmd, ok := m.pasteAttach(msg.Content); ok {
+			return m, cmd
+		}
 		// The blurred textarea would drop it.
 		if m.focusList {
 			m.setFocus(false)
 		}
+	case attachedMsg:
+		return m, m.attached(msg)
 	case tickMsg:
 		if msg.turn != m.turn || !m.running {
 			return m, nil
@@ -247,6 +252,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case turnDoneMsg:
 		return m, m.finishTurn(msg.err)
 	case tea.KeyPressMsg:
+		if cmd, ok := m.ctrlV(msg); ok {
+			return m, cmd
+		}
 		if m.focusList && m.listKey(msg) {
 			return m, nil
 		}
@@ -258,11 +266,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 		case keyEsc:
-			if m.detail != "" {
-				m.detail = ""
-				return m, nil
-			}
-			m.cancelTurn()
+			m.escape()
 			return m, nil
 		case keyCtrlC:
 			if m.running {
@@ -279,53 +283,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(msg)
 	return m, cmd
-}
-
-func (m *Model) submit() tea.Cmd {
-	text := strings.TrimSpace(m.input.Value())
-	if text == "" || (m.running && text != commandHelp) {
-		return nil
-	}
-	m.input.Reset()
-	switch text {
-	case commandHelp:
-		return m.printLines(helpLines())
-	case commandQuit:
-		return m.quit()
-	case commandClear:
-		m.params.Conversation = &agent.Conversation{}
-		m.reducer.meter.Usage = nil
-		m.title = ""
-		m.reducer.Reset()
-		m.resetList()
-		notice := clearedNotice
-		if m.recorder != nil {
-			notice += newSessionLabel + session.ShortID(m.recorder.Reset())
-		}
-		return m.printLines([]string{notice})
-	}
-	lines := append([]string{""}, userLines(text)...)
-	if m.title == "" {
-		m.title = session.Title([]llm.Message{{Role: llm.RoleUser, Content: text}})
-	}
-	m.turn++
-	m.frame = 0
-	m.running = true
-	m.reducer.StartTurn()
-	m.resetList()
-	ctx, cancel := context.WithCancel(m.ctx)
-	m.cancel = cancel
-	params, turn, guard := m.params, m.turn, m.guard
-	params.Prompt = text
-	run := func() tea.Msg {
-		if !guard.begin() {
-			return turnDoneMsg{turn: turn, err: context.Canceled}
-		}
-		defer guard.end()
-		_, err := agent.Run(ctx, params)
-		return turnDoneMsg{turn: turn, err: err}
-	}
-	return tea.Batch(m.printLines(lines), run, m.tick())
 }
 
 // finishTurn drains once more, since the last events may have arrived after the last tick.

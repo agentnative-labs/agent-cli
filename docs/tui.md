@@ -12,12 +12,13 @@ Scrollback lines are styled strings written raw, so `downsample` (print.go) conv
 
 ## Files
 
-- `model.go`: `Model`, `Run`, `Update`, `submit`, `finishTurn`, `shutdown`, `eventBuffer`, `runGuard`, constants for keys, commands and the tick.
+- `model.go`: `Model`, `Run`, `Update`, `finishTurn`, `shutdown`, `eventBuffer`, `runGuard`, constants for keys, commands and the tick. `submit.go`: `submit`, `runCommand`, `startTurn`, `escape`.
 - `reducer.go`: `Reducer`, `Apply`, `StartTurn`, `EndTurn`, `finishRun`, `turnSummary`, duration formatting.
 - `assistant.go`: committing the primary's text (`commitText`, `commitLine`, `endMessage`), `wrapRows`, `TailView`, `userLines`, spacing state (`blockKind`, `message`).
 - `activity.go`: `lineBuffer`, `activityLog` (per-subagent log), `Subagents`, `Detail`.
 - `agentlist.go`: `Rows`, `runState.parts` (the content of a row), `PrimaryActivity`, `formatTotal`, truncation helpers. `rowfit.go`: `rowParts` (`fit`, `segments`) and the styled `segment`s a row is made of. `wording.go`: the phase and tool wording of activities (`toolActivity`).
 - `listfocus.go`: focus and selection (`enterList`, `listKey`, `reconcileList`). `listview.go`: the hint line, the selection gutter, the list and the detail rule.
+- `attach.go`: image attachments (`attachState`, `ctrlV`, `pasteAttach`, `attached`, `take`). `attachjobs.go`: the commands (`attachCmd`, `fromClipboard`, `readClipboard`, `pastedFileJob`, `processFile`, `processData`). `pastepath.go`: `pastedPath`, `unshell`.
 - `markdown.go`, `styles.go`, `help.go`, `session.go` (`Options`, `Recorder`, `Meter`, `contextMeter`, `compactCount`, `sanitize`, `recap`, `prefixLines`).
 
 ## Reducer and model
@@ -40,14 +41,28 @@ Two focus states: the input (`focusList` false) and the agent list (`focusList` 
 
 - enter: send; in the list, open or close the selected run's detail.
 - ctrl+j, shift+enter: newline (`InsertNewline` binding; shift+enter needs the Kitty keyboard protocol).
+- ctrl+v: attach an image from the clipboard (see Attachments); with no image the key reaches the textarea afterwards.
 - down: on the last visual input row with at least one subagent, move into the list (`enterList`); in the list, next row.
 - up: in the list, previous row, or back to the input from the first.
-- esc: close an open detail; else in the list back to the input; else cancel the running turn.
+- esc (`escape`, one step per press, in this order): with the list focused, close its open detail, else back to the input; with the detail open and focus in the input, close it; else cancel the pending attachments and the held-back submit (`attachState.abandon`); else cancel the running turn.
 - ctrl+c: cancel the running turn, quit when idle. ctrl+d: quit when the input is empty (also from the list).
 - A printable key in the list returns focus to the input and is inserted. A paste does too.
 - `/help` prints `helpLines` (also while running), `/clear` resets conversation, meter, title, runs and starts a new session, `/quit` quits.
 
 Quit during a turn: `quit` sets `quitting`, cancels the turn and waits for `turnDoneMsg`; `Run` also handles SIGHUP (`p.Quit`) and afterwards `shutdown` waits on `runGuard.closeAndWait` so no child process outlives the program, then drains and saves.
+
+## Attachments
+
+State is `Model.attach` (`attachState`): the injected `clipboard.Reader` (`Options.Clipboard`, nil disables the clipboard triggers), the directory for saved clipboard images (`Options.ImageDir`, `tool.SpillDir()` in `cmd/agent-cli`), the pending `items` (placeholder and `tool.Image`), `seq` (the last placeholder number), `busy` (commands in flight), `submitWhenReady`, `gen` (bumped by `/clear` through `reset`; a result carrying an older generation is dropped in `attached`), `timeout` (`attachTimeout`, a field so a test can shorten it) and the shared `ctx` and `cancel` that Esc uses to cancel every command in flight (`begin`, `finish`, `cancelPending`).
+
+Triggers (decision D38), all checked in `Update` before the textarea sees the message:
+- `ctrl+v` key press (`ctrlV`, before the list-focus handling, which would swallow it): returns a command that reads the clipboard. The key is carried in `attachedMsg.pass`; when nothing was attached, `attached` hands it to the textarea, whose own binding then pastes text.
+- `tea.PasteMsg` with empty content (`pasteAttach`): the same command, nothing passed on.
+- `tea.PasteMsg` whose text `pastedPath` shapes as one absolute path (a single line, after unescaping; `Update` does no filesystem access). The command `pastedFileJob` asks `tool.IsImageFile` (stat, regular-file check, 512 byte sniff) under `pasteCheckTimeout`; an image goes on to `processFile`, anything else, an error or a timeout hands the original text back in `attachedMsg.pass` as a `tea.PasteMsg`, which `attached` gives to the textarea at the cursor of that moment (and returns focus to the input first, as `Update` does for a paste).
+
+Flow: `attachCmd` (the only place that makes a command, so nothing that can block runs in `Update`) increments `busy` through `begin` and returns the command; the command runs the job in its own goroutine under `timeout` and the shared Esc context and returns `attachedMsg` as soon as the job finishes or that context ends (a job that ignores its context is abandoned), so the pending state is always released; `attached` decrements `busy`, drops a result of an older `gen`, then on success numbers the placeholder (`[Image #N]`, inserted with `InsertString`) and records the item, on failure prints a yellow warning (`ErrUnsupported` is silent; a timeout or Esc reads `timed out` or `cancelled`) and cancels a held-back submit, and finally runs a submit that was held back. The clipboard reader call is wrapped in a recover (`readClipboard`), because the macOS library decodes TIFF data itself. A clipboard image is processed with `tool.ProcessImage(ctx, "", data)` and then written with `tool.SaveImage` (0600 PNG in `ImageDir`); the saved path becomes `Image.Path`. A copied file or pasted path is read once with `tool.ReadImageFile` and processed from its own path.
+
+Submit (`submit.go`): the three slash commands run at once and clear `submitWhenReady`; any other submit while `busy > 0` and no turn is running returns at once with `submitWhenReady` set (the text stays in the input, so nothing is lost) and runs again from `attached` when the last command is done; while a turn runs only `/help` is handled. Otherwise `take` keeps the items whose placeholder is still in the text, orders them by position, appends one `[Image #N]: <path> (shown during this turn only; ...)` line each to the prompt, and returns the `llm.Image`s (`RunParams.Images`) and the faint scrollback lines. Pending items are then dropped. The title is taken from the typed text, without the path lines.
 
 ## Agent list and detail
 

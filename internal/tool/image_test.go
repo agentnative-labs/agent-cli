@@ -186,6 +186,27 @@ func TestImageGIFFirstFrame(t *testing.T) {
 	}
 }
 
+func TestImageGIFFirstFrameSmallerThanScreen(t *testing.T) {
+	frame := image.NewPaletted(image.Rect(2, 3, 6, 5), palette.WebSafe)
+	draw.Draw(frame, frame.Bounds(), &image.Uniform{C: red}, image.Point{}, draw.Src)
+	var b bytes.Buffer
+	screen := image.Config{Width: 10, Height: 8}
+	if err := gif.EncodeAll(&b, &gif.GIF{Image: []*image.Paletted{frame}, Delay: []int{0}, Config: screen}); err != nil {
+		t.Fatal(err)
+	}
+	img := mustProcess(t, b.Bytes())
+	if img.OriginalWidth != 10 || img.OriginalHeight != 8 || img.Width != 10 || img.Height != 8 {
+		t.Fatalf("gif: %dx%d, original %dx%d", img.Width, img.Height, img.OriginalWidth, img.OriginalHeight)
+	}
+	out := decoded(t, img)
+	if r, _, _, a := out.At(3, 4).RGBA(); r>>8 != 255 || a>>8 != 255 {
+		t.Fatalf("frame pixel: %d %d", r, a)
+	}
+	if _, _, _, a := out.At(0, 0).RGBA(); a != 0 {
+		t.Fatalf("background alpha %d, want transparent", a)
+	}
+}
+
 func TestImageRefused(t *testing.T) {
 	calls := 0
 	decodeStarted = func() { calls++ }

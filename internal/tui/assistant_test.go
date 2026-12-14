@@ -99,8 +99,7 @@ func TestSpacingSubagentFinishLines(t *testing.T) {
 	s.say("done")
 	wantLines(t, s.out(),
 		"● plan", "",
-		"explorer finished 1.0s · 0 tokens · 0 tools",
-		"[agent] explorer: scan 2.0s",
+		"✓ explorer · 1.0s · 0 tokens · 0 tools",
 		"", "● done")
 }
 
@@ -165,8 +164,8 @@ func TestToolAndFinishLineStyles(t *testing.T) {
 	want := []string{
 		dim.Render("[bash] ok 1.0s"),
 		dim.Render("[bash] bad 1.0s") + styleError.Render(errorMarker),
-		styleAccent.Render("explorer") + dim.Render(" finished 1.0s · 0 tokens · 0 tools") + styleError.Render(errorMarker),
-		styleAccent.Render("reviewer") + dim.Render(" finished 1.0s · 0 tokens · 0 tools"),
+		dim.Render("✗ ") + styleAccent.Render("explorer") + dim.Render(" · 1.0s · 0 tokens · 0 tools") + styleError.Render(errorMarker),
+		dim.Render("✓ ") + styleAccent.Render("reviewer") + dim.Render(" · 1.0s · 0 tokens · 0 tools"),
 	}
 	if !slices.Equal(s.lines, want) {
 		t.Fatalf("lines %q\nwant  %q", s.lines, want)
@@ -210,13 +209,13 @@ func TestAgentRowStyled(t *testing.T) {
 	s.emit(runA, agent.EventRunStarted)
 	for _, width := range []int{0, 100, 30} {
 		for _, row := range s.r.Rows(s.clock.Now(), width) {
-			if plain(row.styled()) != row.text {
-				t.Errorf("width %d: styling changed the text: %q vs %q", width, plain(row.styled()), row.text)
+			if plain(row.styled()) != row.plain() {
+				t.Errorf("width %d: styling changed the text: %q vs %q", width, plain(row.styled()), row.plain())
 			}
 		}
 	}
 	row := s.r.Rows(s.clock.Now(), 100)[1]
-	if !strings.Contains(row.styled(), styleAccent.Render("explorer")) || !strings.HasSuffix(row.styled(), dim.Render(row.right)) {
+	if !strings.Contains(row.styled(), styleAccent.Render("explorer")) || !strings.HasSuffix(row.styled(), dim.Render("0s · 0")) {
 		t.Fatalf("row %q", row.styled())
 	}
 }
@@ -225,16 +224,15 @@ func TestAgentRowStyled(t *testing.T) {
 func TestRenderedTurnExample(t *testing.T) {
 	s := newScript(t)
 	s.lines = append(s.lines, plainAll(userLines("how does it work?"))...)
-	s.emit(runP, agent.EventToolStarted, call("c1", "agent", "explorer: scan"))
-	s.emit(runA, agent.EventRunStarted)
+	s.emit(runP, agent.EventToolStarted, call("c1", "agent", "explorer: scan the module"))
+	s.emit(runA, agent.EventRunStarted, label("scan the module"))
 	s.emit(runA, agent.EventRunFinished, took(9500*time.Millisecond, false))
-	s.emit(runP, agent.EventToolFinished, call("c1", "agent", "explorer: scan"), took(10*time.Second, false))
+	s.emit(runP, agent.EventToolFinished, call("c1", "agent", "explorer: scan the module"), took(10*time.Second, false))
 	s.tool("go test ./...", false)
 	s.say("# Result\nIt is **fast** and uses `Run`.\n```go\nRun(ctx) // **raw**\n```\nDone.\n")
 	wantLines(t, s.out(),
 		"› how does it work?",
-		"explorer finished 9.5s · 0 tokens · 0 tools",
-		"[agent] explorer: scan 10.0s",
+		"✓ explorer · scan the module · 9.5s · 0 tokens · 0 tools",
 		"[bash] go test ./... 1.0s",
 		"",
 		"● Result",

@@ -134,19 +134,19 @@ func TestModelResizeTruncatesStatus(t *testing.T) {
 	status := func() string {
 		return rowTexts(h.m.reducer, h.clock.Now(), h.m.width)[0]
 	}
-	if want := markerPrimary + " " + testAgent + "  " + slowName + ": " + longPath; !strings.HasPrefix(rowTexts(h.m.reducer, h.clock.Now(), 0)[0], want) {
-		t.Fatalf("status %q", rowTexts(h.m.reducer, h.clock.Now(), 0)[0])
+	if full := rowTexts(h.m.reducer, h.clock.Now(), 0)[0]; !strings.HasPrefix(full, markerPrimary+" "+testAgent) || !strings.Contains(full, "  "+slowName+": "+longPath) {
+		t.Fatalf("status %q", full)
 	}
-	h.send(tea.WindowSizeMsg{Width: 30, Height: 20})
-	if w := lipgloss.Width(status()); w != 30 {
+	h.send(tea.WindowSizeMsg{Width: 40, Height: 20})
+	if w := lipgloss.Width(status()); w != 40 {
 		t.Fatalf("status width %d: %q", w, status())
 	}
-	if w := lipgloss.Width(strings.Split(h.m.View().Content, "\n")[0]); w != 30 {
+	if w := lipgloss.Width(strings.Split(h.m.View().Content, "\n")[0]); w != 40 {
 		t.Fatalf("rule width %d", w)
 	}
 	for _, line := range strings.Split(h.m.View().Content, "\n") {
-		if w := lipgloss.Width(line); w > 30 {
-			t.Fatalf("view line wider than 30 (%d): %q", w, line)
+		if w := lipgloss.Width(line); w > 40 {
+			t.Fatalf("view line wider than 40 (%d): %q", w, line)
 		}
 	}
 	h.send(keyCtrlCMsg)
@@ -168,7 +168,7 @@ func TestViewLayoutOrder(t *testing.T) {
 	h.wantPrinted("● done line")
 
 	v := h.m.View()
-	order := []string{"partial answer", ruleGlyph, "draft", ruleGlyph, testAgent, markerPrimary + " " + testAgent + "  " + phaseStreaming + "  0.0s"}
+	order := []string{"partial answer", ruleGlyph, "draft", ruleGlyph, testAgent, markerPrimary + " " + testAgent + "  " + phaseResponding + "  0.0s"}
 	pos := -1
 	for _, part := range order {
 		i := strings.Index(plain(v.Content)[max(pos, 0):], part) + max(pos, 0)

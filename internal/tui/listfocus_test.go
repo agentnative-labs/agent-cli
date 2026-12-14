@@ -145,7 +145,7 @@ func TestDetailOutlivesTurnUntilNextSubmit(t *testing.T) {
 	if h.m.running || !h.m.focusList || h.m.detail != subA {
 		t.Fatalf("after the turn: running %v focusList %v detail %q", h.m.running, h.m.focusList, h.m.detail)
 	}
-	if !h.m.listVisible() || len(h.m.detailLines(h.clock.Now())) == 0 {
+	if !h.m.listVisible() || len(h.m.detailLines()) == 0 {
 		t.Fatal("finished run not viewable after the turn")
 	}
 

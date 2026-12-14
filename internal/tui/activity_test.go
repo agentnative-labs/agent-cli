@@ -22,7 +22,7 @@ func TestSubagentToolLinesStayOutOfScrollback(t *testing.T) {
 	s := newScript(t)
 	s.emit(runP, agent.EventRunStarted)
 	s.emit(runP, agent.EventToolStarted, call("c1", "agent", "explorer: scan"))
-	s.emit(runA, agent.EventRunStarted)
+	s.emit(runA, agent.EventRunStarted, label("scan"))
 	for i := range 8 {
 		id := fmt.Sprint("a", i)
 		s.emit(runA, agent.EventToolStarted, call(id, "bash", "cd /x"))
@@ -31,20 +31,34 @@ func TestSubagentToolLinesStayOutOfScrollback(t *testing.T) {
 	s.emit(runA, agent.EventUsage, tokens(75_900))
 	s.committed()
 	s.emit(runA, agent.EventRunFinished, took(9500*time.Millisecond, false))
-	s.committed("explorer finished 9.5s · 75.9k tokens · 8 tools")
+	s.committed("✓ explorer · scan · 9.5s · 75.9k tokens · 8 tools")
+	// The finish line above replaces the primary's own line for the agent call.
 	s.emit(runP, agent.EventToolFinished, call("c1", "agent", "explorer: scan"), took(10*time.Second, false))
-	s.committed("[agent] explorer: scan 10.0s")
+	s.committed()
+	s.emit(runP, agent.EventToolStarted, call("c2", "bash", "ls"))
+	s.emit(runP, agent.EventToolFinished, call("c2", "bash", "ls"), took(time.Second, false))
+	s.committed("[bash] ls 1.0s")
+}
+
+func TestSubagentFinishLineWithoutLabelAndWithOne(t *testing.T) {
+	s := newScript(t)
+	s.emit(runP, agent.EventRunStarted)
+	s.emit(runA, agent.EventRunStarted)
+	s.emit(runA, agent.EventToolStarted, call("a1", "bash", "x"))
+	s.emit(runA, agent.EventToolFinished, call("a1", "bash", "x"), took(time.Second, false))
+	s.emit(runA, agent.EventRunFinished, took(time.Second, false))
+	s.committed("✓ explorer · 1.0s · 0 tokens · 1 tool")
 }
 
 func TestSubagentFinishLineErrorAndNesting(t *testing.T) {
 	s := newScript(t)
 	s.emit(runP, agent.EventRunStarted)
 	s.emit(runA, agent.EventRunStarted)
-	s.emit(runC, agent.EventRunStarted)
+	s.emit(runC, agent.EventRunStarted, label("fix it"))
 	s.emit(runC, agent.EventRunFinished, took(time.Second, true))
-	s.committed("  worker finished 1.0s · 0 tokens · 0 tools (error)")
+	s.committed("  ✗ worker · fix it · 1.0s · 0 tokens · 0 tools (error)")
 	s.emit(runA, agent.EventRunFinished, took(2*time.Second, false))
-	s.committed("explorer finished 2.0s · 0 tokens · 0 tools")
+	s.committed("✓ explorer · 2.0s · 0 tokens · 0 tools")
 }
 
 func TestActivityLogOrderPartialAndBound(t *testing.T) {
@@ -104,9 +118,9 @@ func TestActivityLogLifetime(t *testing.T) {
 func TestFinishedRunsStayInListUntilNextTurn(t *testing.T) {
 	s := newScript(t)
 	s.emit(runP, agent.EventRunStarted)
-	s.emit(runA, agent.EventRunStarted)
+	s.emit(runA, agent.EventRunStarted, label("scan"))
 	s.emit(runA, agent.EventUsage, tokens(1500))
-	s.emit(runB, agent.EventRunStarted)
+	s.emit(runB, agent.EventRunStarted, label("check"))
 	s.emit(runA, agent.EventRunFinished, took(2*time.Second, false))
 	s.emit(runB, agent.EventRunFinished, took(3*time.Second, true))
 	rows := s.r.Rows(s.clock.Now(), 0)
@@ -114,8 +128,8 @@ func TestFinishedRunsStayInListUntilNextTurn(t *testing.T) {
 		t.Fatalf("rows %+v", rows)
 	}
 	s.status(0,
-		"● main  waiting for provider  0.0s  0s · 0 tokens",
-		"✓ explorer  finished  2.0s  1.5k tokens",
-		"✗ reviewer  finished  3.0s  0 tokens",
+		"● main  waiting for model  0.0s  0s · 0",
+		"✓ explorer  scan  2s · 1.5k",
+		"✗ reviewer  check  3s · 0",
 	)
 }

@@ -17,13 +17,14 @@ const indent = "  "
 var literal = lipgloss.NewStyle().TabWidth(lipgloss.NoTabConversion)
 
 var (
-	dim           = lipgloss.NewStyle().Faint(true)
-	styleAccent   = literal.Foreground(colorAccent)
-	styleBold     = literal.Bold(true)
-	styleCode     = literal.Foreground(colorCode)
-	styleWarning  = lipgloss.NewStyle().Foreground(colorWarning)
-	styleError    = lipgloss.NewStyle().Foreground(colorError)
-	selectedStyle = lipgloss.NewStyle().Reverse(true)
+	dim          = lipgloss.NewStyle().Faint(true)
+	styleAccent  = literal.Foreground(colorAccent)
+	styleBold    = literal.Bold(true)
+	styleCode    = literal.Foreground(colorCode)
+	styleWarning = lipgloss.NewStyle().Foreground(colorWarning)
+	styleError   = lipgloss.NewStyle().Foreground(colorError)
+	// styleAccentFaint is the agent name on a finished row.
+	styleAccentFaint = literal.Foreground(colorAccent).Faint(true)
 )
 
 // faintLine renders text faint and appends the error marker in red, never nested in the faint style.

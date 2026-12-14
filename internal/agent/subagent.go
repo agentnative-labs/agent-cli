@@ -18,20 +18,23 @@ const (
 
 	agentToolDescription = "Delegate a task to a subagent. It starts with an empty conversation, so the prompt must contain everything it needs. Returns its final answer. Independent delegations can run in parallel.\n\nAgents:"
 	modelArgDescription  = "Model alias overriding the agent's model for this call only."
+	descriptionArgText   = "A three to five word label for this task, shown to the user."
 	emptyAnswer          = "(the subagent finished without a text answer)"
 )
 
 type subagentArgs struct {
-	Agent  string `json:"agent"`
-	Prompt string `json:"prompt"`
-	Model  string `json:"model"`
+	Agent       string `json:"agent"`
+	Prompt      string `json:"prompt"`
+	Model       string `json:"model"`
+	Description string `json:"description"`
 }
 
 func (r *run) agentSchema() tool.Schema {
 	s := tool.Schema{
 		Properties: map[string]tool.Property{
-			tool.ArgAgent:  {Type: tool.TypeString, Enum: r.Definition.Callable},
-			tool.ArgPrompt: {Type: tool.TypeString},
+			tool.ArgAgent:       {Type: tool.TypeString, Enum: r.Definition.Callable},
+			tool.ArgPrompt:      {Type: tool.TypeString},
+			tool.ArgDescription: {Type: tool.TypeString, Description: descriptionArgText},
 		},
 		Required: []string{tool.ArgAgent, tool.ArgPrompt},
 	}
@@ -82,6 +85,7 @@ func (r *run) runSubagent(ctx context.Context, args json.RawMessage) tool.Result
 		Definition:   r.Catalog.Agents[a.Agent],
 		Conversation: &Conversation{},
 		Prompt:       a.Prompt,
+		Label:        tool.Label(a.Description, a.Prompt),
 		Tools:        r.Tools,
 		Config:       r.Config,
 		Client:       r.Client,

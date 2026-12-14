@@ -73,6 +73,8 @@ func call(id, name, summary string) func(*agent.Event) {
 	return func(e *agent.Event) { e.CallID, e.Tool, e.Summary = id, name, summary }
 }
 
+func label(s string) func(*agent.Event) { return func(e *agent.Event) { e.Label = s } }
+
 func took(d time.Duration, failed bool) func(*agent.Event) {
 	return func(e *agent.Event) {
 		ms := d.Milliseconds()
@@ -102,7 +104,7 @@ func TestReducerPrimaryWithParallelSubagents(t *testing.T) {
 	s.emit(runP, agent.EventRunStarted)
 	s.emit(runP, agent.EventWaiting)
 	s.clock.advance(500 * time.Millisecond)
-	s.status(0, "● main  waiting for provider  0.5s  0s · 0 tokens")
+	s.status(0, "● main  waiting for model  0.5s  0s · 0")
 
 	s.emit(runP, agent.EventStreamingStarted)
 	s.emit(runP, agent.EventTextDelta, text("Plan:\nfirst"))
@@ -116,9 +118,9 @@ func TestReducerPrimaryWithParallelSubagents(t *testing.T) {
 	s.emit(runP, agent.EventToolStarted, call("c1", "agent", "explorer: scan"))
 	s.emit(runP, agent.EventToolStarted, call("c2", "agent", "reviewer: check"))
 	s.committed("  first step")
-	s.emit(runA, agent.EventRunStarted)
+	s.emit(runA, agent.EventRunStarted, label("scan"))
 	s.emit(runA, agent.EventWaiting)
-	s.emit(runB, agent.EventRunStarted)
+	s.emit(runB, agent.EventRunStarted, label("check"))
 	s.emit(runB, agent.EventWaiting)
 	s.clock.advance(500 * time.Millisecond)
 	s.emit(runA, agent.EventStreamingStarted)
@@ -130,33 +132,23 @@ func TestReducerPrimaryWithParallelSubagents(t *testing.T) {
 	s.committed()
 	s.clock.advance(800 * time.Millisecond)
 	s.status(0,
-		"● main  2 tools  1.3s  2s · 0 tokens",
-		"    agent: explorer: scan  1.3s",
-		"    agent: reviewer: check  1.3s",
-		"○ explorer  read: x.go  0.8s  1s · 0 tokens",
-		"○ reviewer  2 tools  0.8s  1s · 0 tokens",
-		"    bash: go test ./...  0.8s",
-		"    read: a.go  0.8s",
-	)
-	// Too narrow for the right-aligned part, which is dropped; tool activity is cut first.
-	s.status(30,
-		"● main  2 tools  1.3s",
-		"    agent: explorer: sca  1.3s",
-		"    agent: reviewer: che  1.3s",
-		"○ explorer  read: x.go  0.8s",
-		"○ reviewer  2 tools  0.8s",
-		"    bash: go test ./...  0.8s",
-		"    read: a.go  0.8s",
+		"● main  2 tools  1.3s  2s · 0",
+		"  Delegating to explorer: scan  1.3s",
+		"  Delegating to reviewer: check  1.3s",
+		"○ explorer  scan  Reading x.go  0.8s  1s · 0",
+		"○ reviewer  check  2 tools  0.8s  1s · 0",
+		"  Running go test ./...  0.8s",
+		"  Reading a.go  0.8s",
 	)
 
 	s.clock.advance(63 * time.Second)
 	s.emit(runB, agent.EventToolFinished, call("b1", "bash", "go test ./..."), took(63800*time.Millisecond, false))
 	s.status(0,
-		"● main  2 tools  1m04s  1m 5s · 0 tokens",
-		"    agent: explorer: scan  1m04s",
-		"    agent: reviewer: check  1m04s",
-		"○ explorer  read: x.go  1m03s  1m 4s · 0 tokens",
-		"○ reviewer  read: a.go  1m03s  1m 4s · 0 tokens",
+		"● main  2 tools  1m04s  1m 5s · 0",
+		"  Delegating to explorer: scan  1m04s",
+		"  Delegating to reviewer: check  1m04s",
+		"○ explorer  scan  Reading x.go  1m03s  1m 4s · 0",
+		"○ reviewer  check  Reading a.go  1m03s  1m 4s · 0",
 	)
 	s.emit(runB, agent.EventToolFinished, call("b2", "read", "a.go"), took(300*time.Millisecond, true))
 	s.emit(runB, agent.EventRunFinished, took(64*time.Second, false))
@@ -165,14 +157,13 @@ func TestReducerPrimaryWithParallelSubagents(t *testing.T) {
 	s.emit(runP, agent.EventToolFinished, call("c1", "agent", "explorer: scan"), took(65*time.Second, false))
 	s.committed(
 		"",
-		"reviewer finished 1m04s · 0 tokens · 2 tools",
-		"explorer finished 1.5s · 0 tokens · 1 tool (error)",
-		"[agent] explorer: scan 1m05s",
+		"✓ reviewer · check · 1m04s · 0 tokens · 2 tools",
+		"✗ explorer · scan · 1.5s · 0 tokens · 1 tool (error)",
 	)
 	s.status(0,
-		"● main  agent: reviewer: check  1m04s  1m 5s · 0 tokens",
-		"✗ explorer  finished  1.5s  0 tokens",
-		"✓ reviewer  finished  1m04s  0 tokens",
+		"● main  Delegating to reviewer: check  1m04s  1m 5s · 0",
+		"✗ explorer  scan  1s · 0",
+		"✓ reviewer  check  1m 4s · 0",
 	)
 
 	s.emit(runP, agent.EventToolFinished, call("c2", "agent", "reviewer: check"), took(65*time.Second, false))
@@ -181,11 +172,11 @@ func TestReducerPrimaryWithParallelSubagents(t *testing.T) {
 	s.emit(runP, agent.EventStreamingStarted)
 	s.emit(runP, agent.EventTextDelta, text("done\n"))
 	s.emit(runP, agent.EventTextDelta, text("bye"))
-	s.committed("[agent] reviewer: check 1m05s", "", "● done")
+	s.committed("", "● done")
 	s.emit(runP, agent.EventUsage, func(e *agent.Event) { e.Usage = &llm.Usage{PromptTokens: 10, CompletionTokens: 5} })
 	s.emit(runP, agent.EventRunFinished, took(66*time.Second, false))
 	s.committed("  bye")
-	s.status(0, "✗ explorer  finished  1.5s  0 tokens", "✓ reviewer  finished  1m04s  0 tokens")
+	s.status(0, "✗ explorer  scan  1s · 0", "✓ reviewer  check  1m 4s · 0")
 
 	lines, summary := s.r.EndTurn(nil)
 	if len(lines) != 0 || summary != "1m06s · 4 requests · 10 in · 5 out" {
@@ -197,7 +188,7 @@ func TestReducerPrimaryActivityNeverExceedsTotal(t *testing.T) {
 	s := newScript(t)
 	s.clock.advance(2 * time.Second)
 	s.emit(runP, agent.EventWaiting)
-	s.status(0, "● main  waiting for provider  2.0s  2s · 0 tokens")
+	s.status(0, "● main  waiting for model  2.0s  2s · 0")
 }
 
 func TestReducerToolsStatesAndReset(t *testing.T) {
@@ -205,26 +196,26 @@ func TestReducerToolsStatesAndReset(t *testing.T) {
 	s.emit(runP, agent.EventRunStarted)
 	s.emit(runP, agent.EventWaiting)
 	s.clock.advance(200 * time.Millisecond)
-	s.status(0, "● main  waiting for provider  0.2s  0s · 0 tokens")
+	s.status(0, "● main  waiting for model  0.2s  0s · 0")
 	s.emit(runP, agent.EventStreamingStarted)
 	s.emit(runP, agent.EventReasoningDelta, text("reasoning is never shown\n"))
 	s.clock.advance(300 * time.Millisecond)
 	s.emit(runP, agent.EventReasoningDelta, text("more"))
-	s.status(0, "● main  thinking  0.3s  0s · 0 tokens")
+	s.status(0, "● main  thinking  0.3s  0s · 0")
 	s.emit(runP, agent.EventTextDelta, text("ok"))
 	s.clock.advance(100 * time.Millisecond)
-	s.status(0, "● main  streaming  0.1s  0s · 0 tokens")
+	s.status(0, "● main  responding  0.1s  0s · 0")
 
 	s.emit(runP, agent.EventToolStarted, call("t1", "bash", "sleep 1"))
 	s.emit(runP, agent.EventToolStarted, call("t2", "bash", "false"))
 	s.emit(runP, agent.EventToolStarted, call("t3", "read", ""))
 	s.committed("● ok")
 	s.clock.advance(time.Second)
-	s.status(0, "● main  3 tools  1.0s  1s · 0 tokens", "    bash: sleep 1  1.0s", "    bash: false  1.0s", "    read  1.0s")
+	s.status(0, "● main  3 tools  1.0s  1s · 0", "  Running sleep 1  1.0s", "  Running false  1.0s", "  read  1.0s")
 	s.emit(runP, agent.EventToolFinished, call("t2", "bash", "false"), took(time.Second, true))
-	s.status(0, "● main  2 tools  1.0s  1s · 0 tokens", "    bash: sleep 1  1.0s", "    read  1.0s")
+	s.status(0, "● main  2 tools  1.0s  1s · 0", "  Running sleep 1  1.0s", "  read  1.0s")
 	s.emit(runP, agent.EventToolFinished, call("t1", "bash", "sleep 1"), took(time.Second, false))
-	s.status(0, "● main  read  1.0s  1s · 0 tokens")
+	s.status(0, "● main  read  1.0s  1s · 0")
 	s.committed("", "[bash] false 1.0s (error)", "[bash] sleep 1 1.0s")
 
 	// t3 and the run never report finishing, and a subagent starts without run_started.

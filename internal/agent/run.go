@@ -37,12 +37,14 @@ type RunParams struct {
 	Definition   Definition
 	Conversation *Conversation
 	Prompt       string
-	Tools        *tool.Registry
-	Config       *config.Config
-	Client       *llm.Client
-	Sink         Sink
-	ParentRunID  string
-	Cwd          string
+	// Label names a subagent run's task for display; the run_started event carries it.
+	Label       string
+	Tools       *tool.Registry
+	Config      *config.Config
+	Client      *llm.Client
+	Sink        Sink
+	ParentRunID string
+	Cwd         string
 	// Model overrides the definition's and the config's model when set.
 	Model string
 	// Catalog provides subagents, skills and the user AGENTS.md; nil disables them.
@@ -70,7 +72,7 @@ func Run(ctx context.Context, p RunParams) (string, error) {
 	r := &run{RunParams: p, id: rand.Text(), allowed: map[string]bool{}}
 	start := time.Now()
 	warnings, err := r.refresh()
-	started := Event{Kind: EventRunStarted}
+	started := Event{Kind: EventRunStarted, Label: p.Label}
 	if err == nil {
 		started.Model = r.modelRef()
 		started.ContextWindow = r.Config.ContextWindow(started.Model)

@@ -41,6 +41,8 @@ type Event struct {
 	// and its configured context window, 0 when unknown.
 	Model         string `json:"model,omitempty"`
 	ContextWindow int    `json:"context_window,omitempty"`
+	// Label is a subagent run's task label, set on its run_started.
+	Label string `json:"label,omitempty"`
 }
 
 // Sink receives events; it is called from many goroutines and must be safe for that.

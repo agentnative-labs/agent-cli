@@ -29,6 +29,8 @@ const (
 	ArgAgent      = "agent"
 	ArgPrompt     = "prompt"
 	ArgModel      = "model"
+	// ArgDescription is the agent tool's optional task label.
+	ArgDescription = "description"
 
 	TypeString  = "string"
 	TypeInteger = "integer"
@@ -159,7 +161,7 @@ func Summary(name string, args json.RawMessage, maxLen int) string {
 	return s
 }
 
-// agentSummary is "name (model): first prompt line" for a subagent call with parseable arguments.
+// agentSummary is "name (model): label" for a subagent call with parseable arguments.
 func agentSummary(name string, fields map[string]any) (string, bool) {
 	agentName, ok := fields[ArgAgent].(string)
 	if name != AgentName || !ok || agentName == "" {
@@ -168,7 +170,7 @@ func agentSummary(name string, fields map[string]any) (string, bool) {
 	if model, ok := fields[ArgModel].(string); ok && model != "" {
 		agentName += " (" + model + ")"
 	}
+	description, _ := fields[ArgDescription].(string)
 	prompt, _ := fields[ArgPrompt].(string)
-	first, _, _ := strings.Cut(prompt, "\n")
-	return agentName + ": " + first, true
+	return agentName + ": " + Label(description, prompt), true
 }

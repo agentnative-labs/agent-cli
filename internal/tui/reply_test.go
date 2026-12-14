@@ -72,7 +72,7 @@ func TestReplyLineShowsToolAfterCompletedLine(t *testing.T) {
 	sink(event("p", "", testAgent, agent.EventToolStarted, call("c1", "read", "x.go")))
 	h.send(tickMsg{turn: h.m.turn})
 	h.clock.advance(3 * time.Second)
-	if got, want := viewLines(h)[0], spinnerFrame(1)+" read: x.go  3.0s"; got != want {
+	if got, want := viewLines(h)[0], spinnerFrame(1)+" Reading x.go  3.0s"; got != want {
 		t.Fatalf("reply line %q, want %q", got, want)
 	}
 }
@@ -135,7 +135,7 @@ func TestReplyLineTruncatesToWidth(t *testing.T) {
 	h := replyHarness(t)
 	h.send(tea.WindowSizeMsg{Width: 12, Height: 20})
 	line := viewLines(h)[0]
-	if w := lipgloss.Width(line); w != 12 || !strings.HasPrefix(line, spinnerFrame(0)+" waiting") {
+	if w := lipgloss.Width(line); w != 12 || !strings.HasPrefix(line, spinnerFrame(0)+" waiting f") {
 		t.Fatalf("reply line %q is %d wide", line, w)
 	}
 }

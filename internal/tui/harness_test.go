@@ -181,7 +181,7 @@ func rowTexts(r *Reducer, now time.Time, width int) []string {
 	rows := r.Rows(now, width)
 	out := make([]string, len(rows))
 	for i, row := range rows {
-		out[i] = row.text
+		out[i] = row.plain()
 	}
 	return out
 }

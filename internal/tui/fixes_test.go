@@ -133,7 +133,7 @@ func TestCancelledSubagentGetsItsFinishLine(t *testing.T) {
 	s.emit(runA, agent.EventRunFinished, took(time.Second, true))
 	end, _ := s.r.EndTurn(context.Canceled)
 	got := plainAll(append(s.lines, end...))
-	want := []string{"explorer finished 1.0s · 0 tokens · 0 tools" + errorMarker, cancelledLine}
+	want := []string{"✗ explorer · 1.0s · 0 tokens · 0 tools" + errorMarker, cancelledLine}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("lines %q, want %q", got, want)
 	}

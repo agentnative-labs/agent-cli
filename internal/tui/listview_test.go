@@ -18,7 +18,7 @@ func openDetail(t *testing.T, width int) *harness {
 	t.Helper()
 	h := runningHarness(t)
 	h.send(tea.WindowSizeMsg{Width: width, Height: 40})
-	h.m.params.Sink(event(subA, "p", "explorer", agent.EventRunStarted, func(e *agent.Event) { e.Model = "fast" }))
+	h.m.params.Sink(event(subA, "p", "explorer", agent.EventRunStarted, func(e *agent.Event) { e.Model, e.Label = "fast", "scan files" }))
 	h.send(tickMsg{turn: h.m.turn})
 	h.send(keyDownMsg)
 	h.send(keyEnterMsg)
@@ -38,17 +38,12 @@ func TestViewSelectedRowAndDetail(t *testing.T) {
 	h.m.params.Sink(event(subA, "p", "explorer", agent.EventTextDelta, text("partial")))
 	h.send(tickMsg{turn: h.m.turn})
 
-	raw := h.m.View().Content
-	rows := rowTexts(h.m.reducer, h.clock.Now(), h.m.width)
-	if !strings.Contains(raw, selectedStyle.Render(rows[1])) || strings.Contains(raw, selectedStyle.Render(rows[0])) {
-		t.Fatalf("selected row not marked:\n%s", raw)
-	}
 	lines := viewLines(h)
 	header, tail := detailOf(t, lines)
-	if want := "explorer · fast · streaming · 6s · 0 tokens"; lines[header] != want {
-		t.Fatalf("header %q, want %q", lines[header], want)
+	if want := "── explorer · scan files "; !strings.HasPrefix(lines[header], want) || lipgloss.Width(lines[header]) != 100 {
+		t.Fatalf("detail rule %q, want prefix %q at width 100", lines[header], want)
 	}
-	if !strings.HasPrefix(lines[header-1], "○ reviewer") {
+	if !strings.HasPrefix(lines[header-1], "  ○ reviewer") {
 		t.Fatalf("detail not directly under the list:\n%s", strings.Join(lines, "\n"))
 	}
 	if want := []string{"  answer line 0", "  answer line 1", "  answer line 2", "  partial"}; !slices.Equal(tail, want) {
@@ -60,9 +55,9 @@ func TestViewSelectedRowAndDetail(t *testing.T) {
 // detailOf finds the detail header in the rendered lines and returns its index and the lines after it.
 func detailOf(t *testing.T, lines []string) (int, []string) {
 	t.Helper()
-	i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "explorer · fast") })
+	i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "── explorer") })
 	if i < 0 {
-		t.Fatalf("no detail header:\n%s", strings.Join(lines, "\n"))
+		t.Fatalf("no detail rule:\n%s", strings.Join(lines, "\n"))
 	}
 	return i, lines[i+1:]
 }
@@ -100,7 +95,7 @@ func TestViewListHiddenIdleUnlessFocused(t *testing.T) {
 		t.Fatal("agent list shown while idle without focus")
 	}
 	h.send(keyDownMsg)
-	if got := strings.Join(viewLines(h), "\n"); !strings.Contains(got, markerDone+" explorer  finished  2.0s") || strings.Contains(got, "reviewer") {
+	if got := strings.Join(viewLines(h), "\n"); !strings.Contains(got, markerDone+" explorer") || !strings.HasSuffix(strings.TrimSpace(got), "2s · 0") || strings.Contains(got, "reviewer") {
 		t.Fatalf("idle list with focus:\n%s", got)
 	}
 }

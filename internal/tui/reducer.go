@@ -10,22 +10,14 @@ import (
 	"time"
 
 	"github.com/semiherdogan/agent-cli/internal/agent"
+	"github.com/semiherdogan/agent-cli/internal/tool"
 )
 
 const (
-	phaseWaiting   = "waiting for provider"
-	phaseThinking  = "thinking"
-	phaseStreaming = "streaming"
-	phaseTools     = "running tools"
-
 	errorMarker     = " (error)"
-	finishedLabel   = "finished"
 	cancelledLine   = "cancelled"
 	errorLinePrefix = "error: "
-	toolLabelSep    = ": "
 	tenth           = 100 * time.Millisecond
-	toolsUnit       = " tools"
-	toolUnit        = " tool"
 
 	summarySep    = " · "
 	requestsUnit  = " requests"
@@ -38,12 +30,7 @@ type toolCall struct {
 	start             time.Time
 }
 
-func (t toolCall) label() string {
-	if t.summary == "" {
-		return t.name
-	}
-	return t.name + toolLabelSep + t.summary
-}
+func (t toolCall) activity() string { return toolActivity(t.name, t.summary) }
 
 type turnTotals struct {
 	requests, usages, prompt, completion int
@@ -56,8 +43,9 @@ type runState struct {
 	tools             []toolCall
 	// tokens sums the total tokens of this run's usage events.
 	tokens, toolCount int
-	// model is the model reference as written; done runs keep their final total and outcome.
-	model        string
+	// model is the model reference as written and label the task label of a subagent;
+	// done runs keep their final total and outcome.
+	model, label string
 	done, failed bool
 	total        time.Duration
 	log          activityLog
@@ -106,7 +94,7 @@ func (r *Reducer) Reset() { r.runs = nil }
 // Apply appends the lines the event completes to out. Start times come from the
 // clock rather than the event so the live timers use one time source.
 func (r *Reducer) Apply(ev agent.Event, out []string) []string {
-	ev.Text, ev.Summary, ev.Tool, ev.Agent, ev.Model = sanitize(ev.Text), sanitize(ev.Summary), sanitize(ev.Tool), sanitize(ev.Agent), sanitize(ev.Model)
+	ev.Text, ev.Summary, ev.Tool, ev.Agent, ev.Model, ev.Label = sanitize(ev.Text), sanitize(ev.Summary), sanitize(ev.Tool), sanitize(ev.Agent), sanitize(ev.Model), sanitize(ev.Label)
 	now := r.clock()
 	primary := ev.ParentRunID == ""
 	if ev.Kind == agent.EventWarning {
@@ -124,7 +112,7 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 	}
 	switch ev.Kind {
 	case agent.EventRunStarted:
-		run.model = ev.Model
+		run.model, run.label = ev.Model, ev.Label
 		if primary {
 			r.meter.Model, r.meter.Window = ev.Model, ev.ContextWindow
 		}
@@ -138,11 +126,11 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 		}
 		run.setPhase(phaseWaiting, now)
 	case agent.EventStreamingStarted:
-		run.setPhase(phaseStreaming, now)
+		run.setPhase(phaseResponding, now)
 	case agent.EventReasoningDelta:
 		run.setPhase(phaseThinking, now)
 	case agent.EventTextDelta:
-		run.setPhase(phaseStreaming, now)
+		run.setPhase(phaseResponding, now)
 		if primary {
 			out = r.commitText(r.tail.add(ev.Text, nil), out)
 		} else {
@@ -162,9 +150,12 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 			}
 		}
 		run.toolCount++
-		if primary {
+		switch {
+		case primary && ev.Tool == tool.AgentName:
+			// The delegated run prints its own finish line.
+		case primary:
 			out = r.blockLine(toolLine(ev), out)
-		} else {
+		default:
 			run.log.addLine(toolLine(ev))
 		}
 	case agent.EventUsage:
@@ -255,9 +246,17 @@ func (r *Reducer) finishLine(run *runState) string {
 	if run.toolCount == 1 {
 		unit = toolUnit
 	}
-	parts := []string{formatDuration(run.total), compactCount(run.tokens) + tokensLabel, strconv.Itoa(run.toolCount) + unit}
-	rest := faintLine(" "+finishedLabel+" "+strings.Join(parts, summarySep), run.failed)
-	return strings.Repeat(indent, r.depth(run)) + styleAccent.Render(run.agent) + rest
+	marker := markerDone
+	if run.failed {
+		marker = markerFailed
+	}
+	var rest strings.Builder
+	for _, part := range []string{run.label, formatDuration(run.total), compactCount(run.tokens) + tokensLabel, strconv.Itoa(run.toolCount) + unit} {
+		if part != "" {
+			rest.WriteString(summarySep + part)
+		}
+	}
+	return strings.Repeat(indent, r.depth(run)) + dim.Render(marker+" ") + styleAccent.Render(run.agent) + faintLine(rest.String(), run.failed)
 }
 
 // depth counts the subagent ancestors of a run; a child of the primary has none.
@@ -278,13 +277,6 @@ func eventTime(ev agent.Event) time.Duration {
 		return 0
 	}
 	return time.Duration(*ev.DurationMS) * time.Millisecond
-}
-
-func errorSuffix(failed bool) string {
-	if failed {
-		return errorMarker
-	}
-	return ""
 }
 
 // formatDuration truncates rather than rounds so 59.96s never shows as 60.0s.

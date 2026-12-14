@@ -3,7 +3,6 @@ package tui
 import (
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
 	"charm.land/lipgloss/v2"
@@ -17,65 +16,61 @@ const (
 	markerFailed  = "✗"
 	rightSep      = " · "
 	tokensLabel   = " tokens"
-	// minGap and minActivity decide when the right-aligned part is dropped instead of
-	// squeezing the activity further.
-	minGap      = 2
+	// minGap separates the left part of a row from the right-aligned totals.
+	minGap = 2
+	// minActivity and minLabel are the narrowest a truncated activity or label may get;
+	// below that the part is dropped instead.
 	minActivity = 8
+	minLabel    = 8
 )
 
 // listRow is a line of the agent list; run is the id of the subagent a selectable row stands for.
 type listRow struct {
-	text, run string
-	done      bool
-	// head ends in the agent name and right is the right-aligned totals; styled picks them out of text.
-	head, name, right string
-}
-
-// styled colours the agent name and fades the totals; a row cut inside either stays plain there.
-func (row listRow) styled() string {
-	text := row.text
-	if row.name != "" && strings.HasPrefix(text, row.head) {
-		text = row.head[:len(row.head)-len(row.name)] + styleAccent.Render(row.name) + text[len(row.head):]
-	}
-	if row.right != "" && strings.HasSuffix(text, row.right) {
-		text = text[:len(text)-len(row.right)] + dim.Render(row.right)
-	}
-	return text
+	run  string
+	done bool
+	segs []segment
 }
 
 // Rows is the agent list: one row per run, the primary first and the subagents in start
 // order, finished ones included, plus one row per tool when a run has several running.
-// A width of 0 or less disables fitting.
+// width is what the row may use, the selection gutter excluded; 0 or less disables fitting.
 func (r *Reducer) Rows(now time.Time, width int) []listRow {
 	var out []listRow
 	for _, run := range r.runs {
-		if run.done {
-			out = append(out, listRow{text: run.doneLine(width), run: run.id, done: true})
-			continue
-		}
-		marker, id := markerSub, run.id
+		id := run.id
 		if run.parent == "" {
-			marker, id = markerPrimary, ""
+			id = ""
 		}
-		right := formatTotal(now.Sub(run.start)) + rightSep + compactCount(run.tokens) + tokensLabel
-		activity, elapsed := run.activity(now)
-		head := marker + " " + run.agent
-		out = append(out, listRow{text: runLine(width, head, activity, elapsed, right), run: id, head: head, name: run.agent, right: right})
+		out = append(out, listRow{run: id, done: run.done, segs: run.parts(now).fit(width).segments(width, run.done)})
 		if len(run.tools) > 1 {
 			for _, t := range run.tools {
-				out = append(out, listRow{text: runLine(width, indent, t.label(), formatDuration(now.Sub(t.start)), "")})
+				out = append(out, listRow{segs: clip([]segment{{text: indent + t.activity() + columnGap + formatDuration(now.Sub(t.start))}}, width)})
 			}
 		}
 	}
 	return out
 }
 
-func (s *runState) doneLine(width int) string {
-	marker := markerDone
-	if s.failed {
-		marker = markerFailed
+// parts is the content of the run's row before it is fitted to a width.
+func (s *runState) parts(now time.Time) rowParts {
+	p := rowParts{marker: markerSub, name: s.agent, model: s.model, label: s.label}
+	switch {
+	case s.done && s.failed:
+		p.marker, p.right = markerFailed, rowTotals(s.total, s.tokens)
+	case s.done:
+		p.marker, p.right = markerDone, rowTotals(s.total, s.tokens)
+	default:
+		if s.parent == "" {
+			p.marker = markerPrimary
+		}
+		p.activity, p.elapsed = s.activity(now)
+		p.right = rowTotals(now.Sub(s.start), s.tokens)
 	}
-	return runLine(width, marker+" "+s.agent, finishedLabel, formatDuration(s.total), compactCount(s.tokens)+tokensLabel)
+	return p
+}
+
+func rowTotals(total time.Duration, tokens int) string {
+	return formatTotal(total) + rightSep + compactCount(tokens)
 }
 
 // activity is what the run is doing and for how long, as the agent list shows it.
@@ -84,7 +79,7 @@ func (s *runState) activity(now time.Time) (text, elapsed string) {
 	case 0:
 		return s.phase, formatDuration(now.Sub(s.since))
 	case 1:
-		return s.tools[0].label(), formatDuration(now.Sub(s.tools[0].start))
+		return s.tools[0].activity(), formatDuration(now.Sub(s.tools[0].start))
 	}
 	return strconv.Itoa(len(s.tools)) + toolsUnit, formatDuration(now.Sub(s.since))
 }
@@ -102,32 +97,6 @@ func (r *Reducer) PrimaryActivity(now time.Time) (text, elapsed string, ok bool)
 		return "", "", false
 	}
 	return phaseWaiting, formatDuration(now.Sub(r.turnStart)), true
-}
-
-// runLine lays out "head  activity  elapsed" with right aligned at the end. The
-// activity is truncated first; if the right part still does not fit it is dropped.
-func runLine(width int, head, activity, elapsed, right string) string {
-	pre, post := head+columnGap, columnGap+elapsed
-	rightW := lipgloss.Width(right)
-	if width > 0 {
-		fixed := lipgloss.Width(pre) + lipgloss.Width(post)
-		if right != "" && width-fixed-rightW-minGap < min(minActivity, lipgloss.Width(activity)) {
-			right, rightW = "", 0
-		}
-		reserved := fixed
-		if right != "" {
-			reserved += rightW + minGap
-		}
-		activity = truncate(activity, width-reserved)
-	}
-	line := pre + activity + post
-	switch {
-	case right == "":
-		return fitWidth(width, line)
-	case width <= 0:
-		return line + strings.Repeat(" ", minGap) + right
-	}
-	return line + strings.Repeat(" ", width-lipgloss.Width(line)-rightW) + right
 }
 
 func truncate(s string, width int) string {

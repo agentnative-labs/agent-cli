@@ -139,18 +139,18 @@ func TestViewRunningAgentList(t *testing.T) {
 	if info < 0 || lines[info+1] != "" {
 		t.Fatalf("no info line followed by a blank line:\n%s", strings.Join(lines, "\n"))
 	}
-	if strings.Contains(strings.Join(lines, "\n"), "running  ") {
-		t.Fatal("hint line shown while running")
+	if lines[info+2] != "↓ agents" {
+		t.Fatalf("hint line %q", lines[info+2])
 	}
-	list := lines[info+2:]
+	list := lines[info+3:]
 	want := []string{
-		"● tester  streaming  12m06s",
-		"○ explorer  2 tools  6.0s",
-		"    read: x.go  6.0s",
-		"    bash: make  6.0s",
-		"○ reviewer  thinking  6.0s",
+		"  ● tester  responding  12m06s",
+		"  ○ explorer  2 tools  6.0s",
+		"    Reading x.go  6.0s",
+		"    Running make  6.0s",
+		"  ○ reviewer  thinking  6.0s",
 	}
-	rights := []string{"12m 6s · 183.9k tokens", "6s · 0 tokens", "", "", "6s · 6.3k tokens"}
+	rights := []string{"12m 6s · 183.9k", "6s · 0", "", "", "6s · 6.3k"}
 	if len(list) != len(want) {
 		t.Fatalf("agent list:\n%s", strings.Join(list, "\n"))
 	}
@@ -166,17 +166,15 @@ func TestViewRunningAgentList(t *testing.T) {
 
 func TestViewRunningNarrowDropsRightPart(t *testing.T) {
 	h := runningHarness(t)
-	h.send(tea.WindowSizeMsg{Width: 30, Height: 20})
+	h.send(tea.WindowSizeMsg{Width: 24, Height: 20})
 	for _, line := range viewLines(h) {
-		if w := lipgloss.Width(line); w > 30 {
-			t.Errorf("line wider than 30 (%d): %q", w, line)
-		}
-		if strings.Contains(line, "tokens") {
-			t.Errorf("right part kept at width 30: %q", line)
+		if w := lipgloss.Width(line); w > 24 {
+			t.Errorf("line wider than 24 (%d): %q", w, line)
 		}
 	}
-	if got := viewLines(h); !strings.Contains(strings.Join(got, "\n"), "○ explorer  2 tools  6.0s\n") {
-		t.Fatalf("activity lost:\n%s", strings.Join(got, "\n"))
+	got := strings.Join(viewLines(h), "\n")
+	if !strings.Contains(got, "  ● tester\n") || !strings.Contains(got, "  Reading x.go  6.0s\n") || strings.Contains(got, "183.9k") {
+		t.Fatalf("narrow list:\n%s", got)
 	}
 }
 

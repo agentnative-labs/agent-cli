@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +24,8 @@ const (
 	errorLinePrefix = "error: "
 	toolLabelSep    = ": "
 	tenth           = 100 * time.Millisecond
+	toolsUnit       = " tools"
+	toolUnit        = " tool"
 
 	summarySep    = " · "
 	requestsUnit  = " requests"
@@ -52,7 +55,12 @@ type runState struct {
 	since, start      time.Time
 	tools             []toolCall
 	// tokens sums the total tokens of this run's usage events.
-	tokens int
+	tokens, toolCount int
+	// model is the model reference as written; done runs keep their final total and outcome.
+	model        string
+	done, failed bool
+	total        time.Duration
+	log          activityLog
 }
 
 func (s *runState) setPhase(phase string, now time.Time) {
@@ -61,13 +69,18 @@ func (s *runState) setPhase(phase string, now time.Time) {
 	}
 }
 
-// Reducer turns agent events into scrollback lines and live status lines. It holds
-// only the active runs and the unfinished line of the primary agent's text, so its
-// cost does not grow with the conversation.
+// Reducer turns agent events into scrollback lines and live status lines. It holds the
+// runs of the current turn (finished subagents stay until the next turn), the state of
+// the primary agent's current message and the terminal width, so its cost does not grow
+// with the conversation.
 type Reducer struct {
-	clock     func() time.Time
+	clock func() time.Time
+	// width wraps committed text; 0 until the terminal size is known, which leaves it unwrapped.
+	width     int
 	runs      []*runState
-	tail      strings.Builder
+	tail      lineBuffer
+	msg       message
+	last      blockKind
 	turnStart time.Time
 	// turn holds what the whole turn consumed, across the primary and all subagents.
 	turn turnTotals
@@ -81,9 +94,14 @@ func NewReducer(clock func() time.Time) *Reducer {
 	return &Reducer{clock: clock}
 }
 
+// StartTurn drops the runs and activity logs of the previous turn.
 func (r *Reducer) StartTurn() {
-	r.turnStart, r.primaryDone, r.turn = r.clock(), false, turnTotals{}
+	r.turnStart, r.primaryDone, r.turn, r.runs = r.clock(), false, turnTotals{}, nil
+	r.last, r.msg = blockNone, message{}
 }
+
+// Reset drops the runs of the last turn, for /clear.
+func (r *Reducer) Reset() { r.runs = nil }
 
 // Apply appends the lines the event completes to out. Start times come from the
 // clock rather than the event so the live timers use one time source.
@@ -92,10 +110,10 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 	now := r.clock()
 	primary := ev.ParentRunID == ""
 	if ev.Kind == agent.EventWarning {
-		return append(out, warningPrefix+ev.Text)
+		return append(out, styleWarning.Render(warningPrefix+ev.Text))
 	}
 	run := r.find(ev.RunID)
-	if run == nil && ev.Kind != agent.EventRunFinished {
+	if run == nil {
 		// Also covers a missing run_started event.
 		run = &runState{id: ev.RunID, parent: ev.ParentRunID, agent: ev.Agent, phase: phaseWaiting, since: now, start: now}
 		if primary {
@@ -106,6 +124,7 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 	}
 	switch ev.Kind {
 	case agent.EventRunStarted:
+		run.model = ev.Model
 		if primary {
 			r.meter.Model, r.meter.Window = ev.Model, ev.ContextWindow
 		}
@@ -113,7 +132,9 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 		// Emitted once per provider request, with or without a usage report.
 		r.turn.requests++
 		if primary {
-			out = r.flushTail(out)
+			out = r.endMessage(out)
+		} else {
+			run.log.flushPartial()
 		}
 		run.setPhase(phaseWaiting, now)
 	case agent.EventStreamingStarted:
@@ -123,11 +144,13 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 	case agent.EventTextDelta:
 		run.setPhase(phaseStreaming, now)
 		if primary {
-			out = r.appendText(ev.Text, out)
+			out = r.commitText(r.tail.add(ev.Text, nil), out)
+		} else {
+			run.log.addText(ev.Text)
 		}
 	case agent.EventToolStarted:
 		if primary {
-			out = r.flushTail(out)
+			out = r.endMessage(out)
 		}
 		run.tools = append(run.tools, toolCall{id: ev.CallID, name: ev.Tool, summary: ev.Summary, start: now})
 		run.setPhase(phaseTools, now)
@@ -138,7 +161,12 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 				break
 			}
 		}
-		out = append(out, toolLine(ev, primary))
+		run.toolCount++
+		if primary {
+			out = r.blockLine(toolLine(ev), out)
+		} else {
+			run.log.addLine(toolLine(ev))
+		}
 	case agent.EventUsage:
 		if primary {
 			r.meter.Usage = ev.Usage
@@ -150,29 +178,37 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 			r.turn.completion += ev.Usage.CompletionTokens
 		}
 	case agent.EventRunFinished:
-		r.remove(ev.RunID)
-		if primary {
-			r.primaryDone = true
-			out = r.flushTail(out)
-		} else {
-			out = append(out, r.finishLine(ev))
-		}
+		out = r.finishRun(run, ev, out)
 	}
 	return out
+}
+
+// finishRun removes the primary, whose text is committed, and keeps a subagent for the
+// list and its activity log, committing one line for it.
+func (r *Reducer) finishRun(run *runState, ev agent.Event, out []string) []string {
+	if run.parent == "" {
+		r.remove(run.id)
+		r.primaryDone = true
+		return r.endMessage(out)
+	}
+	run.log.flushPartial()
+	run.done, run.failed, run.tools, run.total = true, ev.IsError, nil, eventTime(ev)
+	return r.blockLine(r.finishLine(run), out)
 }
 
 // EndTurn commits what is left of the turn and clears the status area, also for
 // runs whose finish event never arrived. The summary is returned separately so the
 // caller can style it.
 func (r *Reducer) EndTurn(err error) (lines []string, summary string) {
-	lines = r.flushTail(nil)
+	lines = r.endMessage(nil)
 	switch {
 	case errors.Is(err, context.Canceled):
 		lines = append(lines, cancelledLine)
 	case err != nil:
-		lines = append(lines, errorLinePrefix+sanitize(err.Error()))
+		lines = append(lines, styleError.Render(errorLinePrefix+sanitize(err.Error())))
 	}
-	r.runs = nil
+	// Runs without a finish event are dropped; finished subagents stay for the list.
+	r.runs = slices.DeleteFunc(r.runs, func(run *runState) bool { return !run.done })
 	return lines, r.turnSummary()
 }
 
@@ -189,7 +225,7 @@ func (r *Reducer) turnSummary() string {
 
 // Tail is the unfinished last line of the primary agent's text.
 func (r *Reducer) Tail() string {
-	return r.tail.String()
+	return r.tail.partial.String()
 }
 
 func (r *Reducer) find(id string) *runState {
@@ -213,50 +249,39 @@ func (r *Reducer) remove(id string) {
 	}
 }
 
-// appendText commits every completed line and keeps the partial last line in the tail.
-func (r *Reducer) appendText(text string, out []string) []string {
-	for {
-		line, rest, found := strings.Cut(text, "\n")
-		r.tail.WriteString(line)
-		if !found {
-			return out
-		}
-		out = append(out, r.tail.String())
-		r.tail.Reset()
-		text = rest
+// finishLine is the one line a finished subagent leaves in the scrollback, indented per nesting level.
+func (r *Reducer) finishLine(run *runState) string {
+	unit := toolsUnit
+	if run.toolCount == 1 {
+		unit = toolUnit
 	}
+	parts := []string{formatDuration(run.total), compactCount(run.tokens) + tokensLabel, strconv.Itoa(run.toolCount) + unit}
+	rest := faintLine(" "+finishedLabel+" "+strings.Join(parts, summarySep), run.failed)
+	return strings.Repeat(indent, r.depth(run)) + styleAccent.Render(run.agent) + rest
 }
 
-func (r *Reducer) flushTail(out []string) []string {
-	if r.tail.Len() == 0 {
-		return out
+// depth counts the subagent ancestors of a run; a child of the primary has none.
+func (r *Reducer) depth(run *runState) int {
+	d := 0
+	for p := r.find(run.parent); p != nil && p.parent != ""; p = r.find(p.parent) {
+		d++
 	}
-	out = append(out, r.tail.String())
-	r.tail.Reset()
-	return out
+	return d
 }
 
-func (r *Reducer) finishLine(ev agent.Event) string {
-	return ev.Agent + " " + finishedLabel + " " + eventDuration(ev) + errorSuffix(ev)
+func toolLine(ev agent.Event) string {
+	return faintLine(fmt.Sprintf("[%s] %s %s", ev.Tool, ev.Summary, formatDuration(eventTime(ev))), ev.IsError)
 }
 
-func toolLine(ev agent.Event, primary bool) string {
-	who := ""
-	if !primary {
-		who = ev.Agent + " "
-	}
-	return fmt.Sprintf("%s[%s] %s %s%s", who, ev.Tool, ev.Summary, eventDuration(ev), errorSuffix(ev))
-}
-
-func eventDuration(ev agent.Event) string {
+func eventTime(ev agent.Event) time.Duration {
 	if ev.DurationMS == nil {
-		return formatDuration(0)
+		return 0
 	}
-	return formatDuration(time.Duration(*ev.DurationMS) * time.Millisecond)
+	return time.Duration(*ev.DurationMS) * time.Millisecond
 }
 
-func errorSuffix(ev agent.Event) string {
-	if ev.IsError {
+func errorSuffix(failed bool) string {
+	if failed {
 		return errorMarker
 	}
 	return ""

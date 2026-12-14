@@ -19,6 +19,11 @@ func TestHelpPrintsBlock(t *testing.T) {
 			t.Errorf("help lacks %q:\n%s", want, text)
 		}
 	}
+	for _, want := range []string{helpList, keyDown, keyUp + helpKeysSep + keyDown, helpEnterLst, helpSelect, helpOpen, helpBack} {
+		if !strings.Contains(text, want) {
+			t.Errorf("help lacks agent list entry %q", want)
+		}
+	}
 	if !strings.Contains(helpNote, keyShiftEnter) || !strings.Contains(helpNote, keyCtrlJ) {
 		t.Fatalf("note %q", helpNote)
 	}
@@ -37,7 +42,7 @@ func TestHelpDescriptionsAlign(t *testing.T) {
 			widest = max(widest, lipgloss.Width(e.name))
 		}
 	}
-	want := lipgloss.Width(helpIndent) + widest + lipgloss.Width(columnGap)
+	want := lipgloss.Width(indent) + widest + lipgloss.Width(columnGap)
 
 	lines := helpLines()
 	if len(lines) != len(helpBlock)+1 {

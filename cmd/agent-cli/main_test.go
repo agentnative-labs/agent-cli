@@ -95,6 +95,23 @@ func TestRunAgentFlag(t *testing.T) {
 	}
 }
 
+func TestRunTextSummarisesAgentCall(t *testing.T) {
+	_, cwd, home := setupWith(t,
+		llmtest.ToolReply(llmtest.Call("c1", tool.AgentName, `{"agent":"helper","prompt":"look at a.txt\nthen report"}`)),
+		llmtest.TextReply("helped"),
+		llmtest.TextReply("done"),
+	)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	writeAgents(t, cwd, map[string]string{"helper.md": helperAgent})
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{cmdRun, "--cwd", cwd, "delegate"}, nil, &stdout, &stderr); code != exitOK {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	if want := "[agent] helper: look at a.txt "; !strings.Contains(stderr.String(), want) {
+		t.Fatalf("stderr %q lacks %q", stderr.String(), want)
+	}
+}
+
 func TestAgentsCommand(t *testing.T) {
 	_, cwd, home := setupWith(t)
 	t.Setenv("XDG_CONFIG_HOME", home)

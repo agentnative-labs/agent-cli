@@ -27,6 +27,7 @@ const (
 	runP = "run-primary"
 	runA = "run-a"
 	runB = "run-b"
+	runC = "run-c"
 )
 
 // script applies events and collects the committed lines.
@@ -51,6 +52,8 @@ func agentOf(run string) (name, parent string) {
 		return "explorer", runP
 	case runB:
 		return "reviewer", runP
+	case runC:
+		return "worker", runA
 	}
 	return "main", ""
 }
@@ -79,7 +82,7 @@ func took(d time.Duration, failed bool) func(*agent.Event) {
 
 func (s *script) status(width int, want ...string) {
 	s.t.Helper()
-	got := s.r.Status(s.clock.Now(), width)
+	got := rowTexts(s.r, s.clock.Now(), width)
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		s.t.Fatalf("status at width %d:\n%s\nwant:\n%s", width, strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
@@ -88,8 +91,8 @@ func (s *script) status(width int, want ...string) {
 // committed checks the lines committed since the last check.
 func (s *script) committed(want ...string) {
 	s.t.Helper()
-	if fmt.Sprintf("%q", s.lines) != fmt.Sprintf("%q", want) {
-		s.t.Fatalf("committed %q\nwant %q", s.lines, want)
+	if got := plainAll(s.lines); fmt.Sprintf("%q", got) != fmt.Sprintf("%q", want) {
+		s.t.Fatalf("committed %q\nwant %q", got, want)
 	}
 	s.lines = nil
 }
@@ -104,7 +107,7 @@ func TestReducerPrimaryWithParallelSubagents(t *testing.T) {
 	s.emit(runP, agent.EventStreamingStarted)
 	s.emit(runP, agent.EventTextDelta, text("Plan:\nfirst"))
 	s.emit(runP, agent.EventTextDelta, text(" step"))
-	s.committed("Plan:")
+	s.committed("● Plan:")
 	if s.r.Tail() != "first step" {
 		t.Fatalf("tail %q", s.r.Tail())
 	}
@@ -112,7 +115,7 @@ func TestReducerPrimaryWithParallelSubagents(t *testing.T) {
 	s.clock.advance(500 * time.Millisecond)
 	s.emit(runP, agent.EventToolStarted, call("c1", "agent", "explorer: scan"))
 	s.emit(runP, agent.EventToolStarted, call("c2", "agent", "reviewer: check"))
-	s.committed("first step")
+	s.committed("  first step")
 	s.emit(runA, agent.EventRunStarted)
 	s.emit(runA, agent.EventWaiting)
 	s.emit(runB, agent.EventRunStarted)
@@ -161,14 +164,16 @@ func TestReducerPrimaryWithParallelSubagents(t *testing.T) {
 	s.emit(runA, agent.EventRunFinished, took(1500*time.Millisecond, true))
 	s.emit(runP, agent.EventToolFinished, call("c1", "agent", "explorer: scan"), took(65*time.Second, false))
 	s.committed(
-		"reviewer [bash] go test ./... 1m03s",
-		"reviewer [read] a.go 0.3s (error)",
-		"reviewer finished 1m04s",
-		"explorer [read] x.go 0.8s",
-		"explorer finished 1.5s (error)",
+		"",
+		"reviewer finished 1m04s · 0 tokens · 2 tools",
+		"explorer finished 1.5s · 0 tokens · 1 tool (error)",
 		"[agent] explorer: scan 1m05s",
 	)
-	s.status(0, "● main  agent: reviewer: check  1m04s  1m 5s · 0 tokens")
+	s.status(0,
+		"● main  agent: reviewer: check  1m04s  1m 5s · 0 tokens",
+		"✗ explorer  finished  1.5s  0 tokens",
+		"✓ reviewer  finished  1m04s  0 tokens",
+	)
 
 	s.emit(runP, agent.EventToolFinished, call("c2", "agent", "reviewer: check"), took(65*time.Second, false))
 	s.emit(runP, agent.EventWaiting)
@@ -176,11 +181,11 @@ func TestReducerPrimaryWithParallelSubagents(t *testing.T) {
 	s.emit(runP, agent.EventStreamingStarted)
 	s.emit(runP, agent.EventTextDelta, text("done\n"))
 	s.emit(runP, agent.EventTextDelta, text("bye"))
-	s.committed("[agent] reviewer: check 1m05s", "done")
+	s.committed("[agent] reviewer: check 1m05s", "", "● done")
 	s.emit(runP, agent.EventUsage, func(e *agent.Event) { e.Usage = &llm.Usage{PromptTokens: 10, CompletionTokens: 5} })
 	s.emit(runP, agent.EventRunFinished, took(66*time.Second, false))
-	s.committed("bye")
-	s.status(0)
+	s.committed("  bye")
+	s.status(0, "✗ explorer  finished  1.5s  0 tokens", "✓ reviewer  finished  1m04s  0 tokens")
 
 	lines, summary := s.r.EndTurn(nil)
 	if len(lines) != 0 || summary != "1m06s · 4 requests · 10 in · 5 out" {
@@ -213,23 +218,23 @@ func TestReducerToolsStatesAndReset(t *testing.T) {
 	s.emit(runP, agent.EventToolStarted, call("t1", "bash", "sleep 1"))
 	s.emit(runP, agent.EventToolStarted, call("t2", "bash", "false"))
 	s.emit(runP, agent.EventToolStarted, call("t3", "read", ""))
-	s.committed("ok")
+	s.committed("● ok")
 	s.clock.advance(time.Second)
 	s.status(0, "● main  3 tools  1.0s  1s · 0 tokens", "    bash: sleep 1  1.0s", "    bash: false  1.0s", "    read  1.0s")
 	s.emit(runP, agent.EventToolFinished, call("t2", "bash", "false"), took(time.Second, true))
 	s.status(0, "● main  2 tools  1.0s  1s · 0 tokens", "    bash: sleep 1  1.0s", "    read  1.0s")
 	s.emit(runP, agent.EventToolFinished, call("t1", "bash", "sleep 1"), took(time.Second, false))
 	s.status(0, "● main  read  1.0s  1s · 0 tokens")
-	s.committed("[bash] false 1.0s (error)", "[bash] sleep 1 1.0s")
+	s.committed("", "[bash] false 1.0s (error)", "[bash] sleep 1 1.0s")
 
 	// t3 and the run never report finishing, and a subagent starts without run_started.
 	s.emit(runA, agent.EventToolStarted, call("a1", "bash", "make"))
-	if got := s.r.Status(s.clock.Now(), 0); len(got) != 2 {
+	if got := rowTexts(s.r, s.clock.Now(), 0); len(got) != 2 {
 		t.Fatalf("status %q", got)
 	}
 	s.emit(runP, agent.EventTextDelta, text("partial"))
 	lines, summary := s.r.EndTurn(errors.New("boom"))
-	if fmt.Sprintf("%q", lines) != `["partial" "error: boom"]` || summary != "1.6s" {
+	if fmt.Sprintf("%q", plainAll(lines)) != `["" "● partial" "error: boom"]` || summary != "1.6s" {
 		t.Fatalf("end lines %q summary %q", lines, summary)
 	}
 	s.status(0)

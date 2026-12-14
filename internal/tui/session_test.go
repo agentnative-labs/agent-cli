@@ -148,7 +148,8 @@ func TestSanitizedOutput(t *testing.T) {
 	s.emit(runP, agent.EventToolFinished, call("c1", "bash", evil), took(0, false))
 	s.emit(runP, agent.EventWarning, text(evil))
 	end, _ := s.r.EndTurn(errors.New(evil))
-	if got := strings.Join(append(s.lines, end...), "\n"); strings.ContainsAny(got, "\x1b\x07\x7f") || strings.Count(got, clean) != 4 {
+	// Only the styles' own sequences may remain; an escape from the text would break the count.
+	if got := plain(strings.Join(append(s.lines, end...), "\n")); strings.ContainsAny(got, "\x1b\x07\x7f") || strings.Count(got, clean) != 4 {
 		t.Fatalf("lines %q", got)
 	}
 }
@@ -160,13 +161,13 @@ func TestSaveFailureIsAWarning(t *testing.T) {
 	h.wantPrinted(warningPrefix + saveFailed + "disk full")
 	h.submit("b")
 	h.until("second turn", h.idle)
-	h.wantPrinted("ok again")
+	h.wantPrinted("● ok again")
 }
 
 func TestWarningEventLine(t *testing.T) {
 	s := newScript(t)
 	s.emit(runP, agent.EventWarning, text("config broke"))
-	if fmt.Sprint(s.lines) != "[warning: config broke]" || len(s.r.Status(s.clock.Now(), 0)) != 0 {
+	if fmt.Sprint(plainAll(s.lines)) != "[warning: config broke]" || len(rowTexts(s.r, s.clock.Now(), 0)) != 0 {
 		t.Fatalf("lines %q", s.lines)
 	}
 }

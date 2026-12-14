@@ -57,7 +57,7 @@ func TestReplyLineHiddenWhileTailStreams(t *testing.T) {
 	h.m.params.Sink(event("p", "", testAgent, agent.EventTextDelta, text("partial")))
 	h.send(tickMsg{turn: h.m.turn})
 	lines := viewLines(h)
-	if lines[0] != "partial" || !allRule(lines[1], replyWidth) {
+	if lines[0] != "● partial" || !allRule(lines[1], replyWidth) {
 		t.Fatalf("tail not shown alone:\n%s", strings.Join(lines, "\n"))
 	}
 	if strings.Contains(strings.Join(lines[:2], ""), spinnerFrame(1)) {

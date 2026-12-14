@@ -46,6 +46,9 @@ var (
 	keyCtrlCMsg = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 	keyCtrlDMsg = tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}
 	keyCtrlJMsg = tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl}
+	keyUpMsg    = tea.KeyPressMsg{Code: tea.KeyUp}
+	keyDownMsg  = tea.KeyPressMsg{Code: tea.KeyDown}
+	keyXMsg     = tea.KeyPressMsg{Code: 'x', Text: "x"}
 
 	keyShiftEnterMsg = tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift}
 )
@@ -159,17 +162,28 @@ func (h *harness) waitSlowTool() {
 	<-h.slow.started
 	// One more tick so the tool_started event is applied.
 	h.until("tool status", func() bool {
-		return strings.Contains(strings.Join(h.m.reducer.Status(h.clock.Now(), 0), "\n"), slowName+": ")
+		return strings.Contains(strings.Join(rowTexts(h.m.reducer, h.clock.Now(), 0), "\n"), slowName+": ")
 	})
 }
 
 func (h *harness) wantPrinted(want ...string) {
 	h.t.Helper()
+	shown := plainAll(h.printed)
 	for _, w := range want {
-		if !slices.Contains(h.printed, w) {
+		if !slices.Contains(shown, plain(w)) {
 			h.t.Fatalf("printed %q, missing %q", h.printed, w)
 		}
 	}
+}
+
+// rowTexts is the plain text of the agent list rows.
+func rowTexts(r *Reducer, now time.Time, width int) []string {
+	rows := r.Rows(now, width)
+	out := make([]string, len(rows))
+	for i, row := range rows {
+		out[i] = row.text
+	}
+	return out
 }
 
 func slowCall(id string) llmtest.Handler {

@@ -135,15 +135,19 @@ func Validate(s Schema, args json.RawMessage) error {
 	return nil
 }
 
-// Summary is a short one-line description of a call for display.
-func Summary(args json.RawMessage, maxLen int) string {
+// Summary is a short one-line description of a call to the named tool for display.
+func Summary(name string, args json.RawMessage, maxLen int) string {
 	var fields map[string]any
 	_ = json.Unmarshal(args, &fields)
 	s := string(args)
-	for _, key := range []string{ArgCommand, ArgPath} {
-		if v, ok := fields[key].(string); ok {
-			s = v
-			break
+	if v, ok := agentSummary(name, fields); ok {
+		s = v
+	} else {
+		for _, key := range []string{ArgCommand, ArgPath} {
+			if v, ok := fields[key].(string); ok {
+				s = v
+				break
+			}
 		}
 	}
 	if i := strings.IndexByte(s, '\n'); i >= 0 {
@@ -153,4 +157,18 @@ func Summary(args json.RawMessage, maxLen int) string {
 		s = string(r[:maxLen]) + "..."
 	}
 	return s
+}
+
+// agentSummary is "name (model): first prompt line" for a subagent call with parseable arguments.
+func agentSummary(name string, fields map[string]any) (string, bool) {
+	agentName, ok := fields[ArgAgent].(string)
+	if name != AgentName || !ok || agentName == "" {
+		return "", false
+	}
+	if model, ok := fields[ArgModel].(string); ok && model != "" {
+		agentName += " (" + model + ")"
+	}
+	prompt, _ := fields[ArgPrompt].(string)
+	first, _, _ := strings.Cut(prompt, "\n")
+	return agentName + ": " + first, true
 }

@@ -51,17 +51,17 @@ func rule(width int, title string) string {
 
 func (m *Model) View() tea.View {
 	var lines []string
-	if tail := m.reducer.Tail(); tail != "" {
-		lines = append(lines, lipgloss.Wrap(tail, m.width, ""))
+	if tail := m.reducer.TailView(m.reducer.width); tail != "" {
+		lines = append(lines, tail)
 	} else if m.running {
 		if line := m.replyLine(); line != "" {
 			lines = append(lines, line)
 		}
 	}
 	lines = append(lines, rule(m.width, m.title), m.input.View(), rule(m.width, ""), m.infoLine())
-	if m.running {
+	if m.listVisible() {
 		lines = append(lines, "")
-		lines = append(lines, m.reducer.Status(m.clock(), m.width)...)
+		lines = append(lines, m.listLines()...)
 	}
 	return tea.NewView(strings.Join(lines, "\n"))
 }

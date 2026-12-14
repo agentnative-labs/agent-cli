@@ -21,6 +21,9 @@ const (
 	// C0 control characters are those below the space; DEL is the one above.
 	asciiSpace = 0x20
 	asciiDEL   = 0x7f
+	// C1 controls, which some terminals act on when they arrive UTF-8 encoded.
+	c1First = 0x80
+	c1Last  = 0x9f
 
 	recapMaxLines = 3
 	recapMore     = "..."
@@ -40,8 +43,8 @@ const (
 
 var meterStyles = map[meterLevel]lipgloss.Style{
 	meterNormal:   dim,
-	meterWarn:     lipgloss.NewStyle().Foreground(lipgloss.Yellow),
-	meterCritical: lipgloss.NewStyle().Foreground(lipgloss.Red),
+	meterWarn:     styleWarning,
+	meterCritical: styleError,
 }
 
 // Recorder persists the conversation after every turn.
@@ -102,14 +105,30 @@ func compactCount(n int) string {
 	return fmt.Sprint(n)
 }
 
-// sanitize drops C0 controls but newline and tab, and DEL, so foreign text cannot drive the terminal.
+// sanitize drops C0 controls but newline and tab, DEL and the C1 controls, so foreign text cannot drive the terminal.
 func sanitize(s string) string {
 	return strings.Map(func(r rune) rune {
-		if (r < asciiSpace && r != '\n' && r != '\t') || r == asciiDEL {
+		if (r < asciiSpace && r != '\n' && r != '\t') || r == asciiDEL || (r >= c1First && r <= c1Last) {
 			return -1
 		}
 		return r
 	}, s)
+}
+
+// prefixLines puts prefix before the first line and indents the others to the same column;
+// empty lines stay empty.
+func prefixLines(prefix string, lines []string) []string {
+	indent := strings.Repeat(" ", lipgloss.Width(prefix))
+	out := make([]string, len(lines))
+	for i, line := range lines {
+		switch {
+		case i == 0:
+			out[i] = prefix + line
+		case line != "":
+			out[i] = indent + line
+		}
+	}
+	return out
 }
 
 // recap shows where a resumed conversation stopped: the last user message and the
@@ -133,8 +152,11 @@ func recap(msgs []llm.Message) []string {
 		if len(lines) > recapMaxLines {
 			lines = append(lines[:recapMaxLines], recapMore)
 		}
-		for _, line := range lines {
-			out = append(out, dim.Render(part.prefix+line))
+		for _, line := range prefixLines(part.prefix, lines) {
+			if line != "" {
+				line = dim.Render(line)
+			}
+			out = append(out, line)
 		}
 	}
 	return out

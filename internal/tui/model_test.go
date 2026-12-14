@@ -30,7 +30,7 @@ func TestModelSubmitCommitsText(t *testing.T) {
 	}
 	h.clock.advance(1500 * time.Millisecond)
 	h.until("turn end", h.idle)
-	h.wantPrinted("header"+dim.Render(helpHint), "› hello", "› world", "line one", "line two", dim.Render("1.5s · 12 in · 3 out"))
+	h.wantPrinted("header"+dim.Render(helpHint), "› hello", "  world", "● line one", "  line two", dim.Render("1.5s · 12 in · 3 out"))
 	if got := h.srv.Requests()[0].Messages; got[len(got)-1].Content != "hello\nworld" {
 		t.Fatalf("prompt %q", got[len(got)-1].Content)
 	}
@@ -48,12 +48,12 @@ func TestModelCancelAndFollowUp(t *testing.T) {
 	h.send(keyEscMsg)
 	h.until("cancelled turn", h.idle)
 	h.wantPrinted("cancelled")
-	if !slices.ContainsFunc(h.printed, func(s string) bool {
+	if !slices.ContainsFunc(plainAll(h.printed), func(s string) bool {
 		return strings.HasPrefix(s, "[slow] "+longPath) && strings.HasSuffix(s, errorMarker)
 	}) {
 		t.Fatalf("no failed tool line in %q", h.printed)
 	}
-	if got := h.m.reducer.Status(h.clock.Now(), 0); len(got) != 0 {
+	if got := rowTexts(h.m.reducer, h.clock.Now(), 0); len(got) != 0 {
 		t.Fatalf("status after cancel %q", got)
 	}
 	h.send(keyEscMsg) // no effect when idle
@@ -61,7 +61,7 @@ func TestModelCancelAndFollowUp(t *testing.T) {
 	h.m.input.Reset()
 	h.submit("second")
 	h.until("follow-up turn", h.idle)
-	h.wantPrinted("after")
+	h.wantPrinted("● after")
 	msgs := h.srv.Requests()[1].Messages
 	roles := make([]string, len(msgs))
 	for i, m := range msgs {
@@ -132,10 +132,10 @@ func TestModelResizeTruncatesStatus(t *testing.T) {
 	h.submit("go")
 	h.waitSlowTool()
 	status := func() string {
-		return h.m.reducer.Status(h.clock.Now(), h.m.width)[0]
+		return rowTexts(h.m.reducer, h.clock.Now(), h.m.width)[0]
 	}
-	if want := markerPrimary + " " + testAgent + "  " + slowName + ": " + longPath; !strings.HasPrefix(h.m.reducer.Status(h.clock.Now(), 0)[0], want) {
-		t.Fatalf("status %q", h.m.reducer.Status(h.clock.Now(), 0)[0])
+	if want := markerPrimary + " " + testAgent + "  " + slowName + ": " + longPath; !strings.HasPrefix(rowTexts(h.m.reducer, h.clock.Now(), 0)[0], want) {
+		t.Fatalf("status %q", rowTexts(h.m.reducer, h.clock.Now(), 0)[0])
 	}
 	h.send(tea.WindowSizeMsg{Width: 30, Height: 20})
 	if w := lipgloss.Width(status()); w != 30 {
@@ -165,13 +165,13 @@ func TestViewLayoutOrder(t *testing.T) {
 		h.m.params.Sink(ev)
 	}
 	h.send(tickMsg{turn: h.m.turn})
-	h.wantPrinted("done line")
+	h.wantPrinted("● done line")
 
 	v := h.m.View()
 	order := []string{"partial answer", ruleGlyph, "draft", ruleGlyph, testAgent, markerPrimary + " " + testAgent + "  " + phaseStreaming + "  0.0s"}
 	pos := -1
 	for _, part := range order {
-		i := strings.Index(v.Content[max(pos, 0):], part) + max(pos, 0)
+		i := strings.Index(plain(v.Content)[max(pos, 0):], part) + max(pos, 0)
 		if i <= pos {
 			t.Fatalf("%q missing or out of order in:\n%s", part, v.Content)
 		}

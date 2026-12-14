@@ -17,6 +17,7 @@ import (
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 
 	"github.com/semiherdogan/agent-cli/internal/agent"
 	"github.com/semiherdogan/agent-cli/internal/llm"
@@ -41,14 +42,9 @@ const (
 	// inputMaxContentRows lifts the textarea's default of refusing input past its visible height.
 	inputMaxContentRows = 10000
 
-	userPrefix    = inputGlyph + " "
 	recapPrefix   = "> "
 	clearedNotice = "conversation cleared"
-	// blankLine stands in for an empty line, which the renderer would not print on its own.
-	blankLine = " "
 )
-
-var dim = lipgloss.NewStyle().Faint(true)
 
 type tickMsg struct{ turn int }
 
@@ -122,6 +118,7 @@ type Model struct {
 	header   []string
 	recorder Recorder
 	width    int
+	profile  colorprofile.Profile // scrollback lines are written raw, so they are adapted to this
 	turn     int
 	frame    int // spinner frame, advanced per tick
 	running  bool
@@ -129,6 +126,9 @@ type Model struct {
 	cancel   context.CancelFunc
 	// title is the session title: the first user message, shown in the top rule.
 	title string
+	// focusList says the agent list has the keys; selected and detail are run ids, detail being the open activity view.
+	focusList        bool
+	selected, detail string
 }
 
 // Run starts the chat on the given terminal. params is the template for every turn;
@@ -182,6 +182,7 @@ func newModel(ctx context.Context, params agent.RunParams, opts Options, clock f
 		print:    func(s string) tea.Cmd { return tea.Println(s) },
 		recorder: opts.Recorder,
 		width:    defaultWidth,
+		profile:  colorprofile.TrueColor,
 	}
 	if m.params.Conversation == nil {
 		m.params.Conversation = &agent.Conversation{}
@@ -226,9 +227,17 @@ func (m *Model) Init() tea.Cmd {
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.width = msg.Width
+		m.width, m.reducer.width = msg.Width, msg.Width
 		m.input.SetWidth(msg.Width)
 		return m, nil
+	case tea.ColorProfileMsg:
+		m.profile = msg.Profile
+		return m, nil
+	case tea.PasteMsg:
+		// The blurred textarea would drop it.
+		if m.focusList {
+			m.setFocus(false)
+		}
 	case tickMsg:
 		if msg.turn != m.turn || !m.running {
 			return m, nil
@@ -238,10 +247,21 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case turnDoneMsg:
 		return m, m.finishTurn(msg.err)
 	case tea.KeyPressMsg:
+		if m.focusList && m.listKey(msg) {
+			return m, nil
+		}
 		switch msg.String() {
 		case keyEnter:
 			return m, m.submit()
+		case keyDown:
+			if m.enterList() {
+				return m, nil
+			}
 		case keyEsc:
+			if m.detail != "" {
+				m.detail = ""
+				return m, nil
+			}
 			m.cancelTurn()
 			return m, nil
 		case keyCtrlC:
@@ -276,17 +296,15 @@ func (m *Model) submit() tea.Cmd {
 		m.params.Conversation = &agent.Conversation{}
 		m.reducer.meter.Usage = nil
 		m.title = ""
+		m.reducer.Reset()
+		m.resetList()
 		notice := clearedNotice
 		if m.recorder != nil {
 			notice += newSessionLabel + session.ShortID(m.recorder.Reset())
 		}
 		return m.printLines([]string{notice})
 	}
-	lines := strings.Split(text, "\n")
-	for i, line := range lines {
-		lines[i] = userPrefix + line
-	}
-	lines = append([]string{""}, lines...)
+	lines := append([]string{""}, userLines(text)...)
 	if m.title == "" {
 		m.title = session.Title([]llm.Message{{Role: llm.RoleUser, Content: text}})
 	}
@@ -294,6 +312,7 @@ func (m *Model) submit() tea.Cmd {
 	m.frame = 0
 	m.running = true
 	m.reducer.StartTurn()
+	m.resetList()
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.cancel = cancel
 	params, turn, guard := m.params, m.turn, m.guard
@@ -313,11 +332,12 @@ func (m *Model) submit() tea.Cmd {
 func (m *Model) finishTurn(err error) tea.Cmd {
 	lines := m.drain(nil)
 	end, summary := m.reducer.EndTurn(err)
+	m.reconcileList()
 	lines = append(append(lines, end...), dim.Render(summary))
 	// The run has returned, so the conversation is no longer written to.
 	if m.recorder != nil {
 		if err := m.save(); err != nil {
-			lines = append(lines, warningPrefix+saveFailed+err.Error())
+			lines = append(lines, styleWarning.Render(warningPrefix+saveFailed+err.Error()))
 		}
 	}
 	m.running = false
@@ -358,16 +378,4 @@ func (m *Model) quit() tea.Cmd {
 	m.quitting = true
 	m.cancel()
 	return nil
-}
-
-// printLines sends lines to the terminal scrollback in one write to keep their order.
-func (m *Model) printLines(lines []string) tea.Cmd {
-	if len(lines) == 0 {
-		return nil
-	}
-	s := strings.Join(lines, "\n")
-	if s == "" {
-		s = blankLine
-	}
-	return m.print(s)
 }

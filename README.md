@@ -109,10 +109,21 @@ Scrollback, printed once:
 
 - a header with the agent, resolved model, cwd and the first 8 characters of the session id, ending in a dim ` · /help`, then any load warnings
 - on resume, the last user message and the last assistant text, dimmed and cut to a few lines each
-- a blank line, then each message you send, prefixed with `› `
-- the primary agent's text, committed line by line as lines complete
-- one line per finished tool call (`[tool] summary duration`, with `(error)` on failure and the agent name in front for subagents), and one line when a subagent finishes
-- a dim summary after each turn: turn duration, the request count when above one, and the prompt and completion tokens summed over every request of the turn including subagents, such as `42.0s · 4 requests · 38.4k in · 1.2k out` (token parts are left out when no usage was reported); errors and `cancelled` before it
+- a blank line, then each message you send, with an accent-coloured `›` and a space before its first line, the text in bold, and later lines indented to the same column (the resume recap does the same, dimmed)
+- the primary agent's text, committed line by line as lines complete, in the default foreground. Each message starts with an accent-coloured `● ` on its first line and later lines are indented by two columns. Text is wrapped to the terminal width with the same marker and indent, in the live tail (cut to its last 6 rows) and when the line is committed, so it does not move when committed; lines inside a fenced block are never wrapped by the program (they stay verbatim and the terminal wraps them), and before the first window size is known nothing is wrapped
+- one faint line per finished tool call of the primary agent (`[tool] summary duration`, with a red `(error)` on failure); the summary of an `agent` call is `name (model): first prompt line`
+- one faint line per subagent run when it finishes, such as `explorer finished 9.5s · 75.9k tokens · 8 tools` with the agent name in the accent colour (a red `(error)` on failure, indented per nesting level for a subagent's own subagents); subagent tool calls and text are not printed, see the agent list below
+- a faint summary after each turn: turn duration, the request count when above one, and the prompt and completion tokens summed over every request of the turn including subagents, such as `42.0s · 4 requests · 38.4k in · 1.2k out` (token parts are left out when no usage was reported); errors (red) and `cancelled` before it. Warnings are yellow
+
+Spacing: exactly one blank line between a block of tool or finish lines and the agent text that follows, and between agent text and the tool lines that follow; none inside a run of tool lines, and the blank line before your own message stays. A run of blank lines the model puts inside its text is printed as one blank line, except inside a fenced block where blank lines are kept exactly; blank lines at the start or end of a message are dropped.
+
+Colours are the terminal's own 16-colour palette (accent is bright blue, code is cyan, warnings yellow, errors red) plus bold and faint, so they follow your theme; with `NO_COLOR` set or on a terminal without colour the text is the same, without styling, and that holds for the scrollback lines too (they contain no escape sequences; on a reduced palette their colours are downsampled). There is no configuration.
+
+Markdown in the primary agent's text (committed lines and the live tail) and in a subagent's text in the activity view, line by line and without a parser:
+
+- rendered: `**bold**` (markers removed; double underscores are always printed as written, so `__init__.py` stays intact); `` `code` `` in cyan (backticks removed, nothing inside is interpreted); a line starting with one to six `#` and a space as a bold heading (hashes removed); fenced blocks, where a line starting with three or more backticks (optionally indented by spaces, followed by an optional info string without backticks) opens a block, and only a line of at least as many backticks and nothing else but spaces closes it, so a three-backtick line inside a four-backtick block is printed as is; the fence lines are not printed and the lines in between are shown verbatim in cyan with their leading whitespace and no inline processing. An unclosed block ends with the message
+- left as written: bullets and numbered lists (no re-indentation), single `*` or `_`, unbalanced `**` or backticks on a line, markers escaped with a backslash, `**` padded with spaces, empty pairs such as `****`, tables, links, block quotes, and syntax highlighting is not done
+- headless `agent-cli run` output is not changed and stays raw text
 
 Live area, redrawn below it, top to bottom:
 
@@ -121,19 +132,23 @@ Live area, redrawn below it, top to bottom:
 - the input: `› ` and the text, continuation rows indented to the same column, 1 to 8 rows, no border
 - a second dim rule
 - a dim info line: `agent · model · ctx ...`, the model as written (alias when used) and the context meter in its own colour
-- while a turn runs, a blank line and the agent list
+- while a turn runs, or after moving into it, a blank line and the agent list, with the activity of one subagent below it when opened
 
 The agent list has one line per active run, the primary (`●`) first and then the subagents (`○`) in start order: `● name  activity  elapsed`, where the activity is `waiting for provider`, `thinking`, `streaming`, or `tool: summary`, and the elapsed time is that of the activity. Right-aligned are the run's total time and the tokens it has used so far, such as `12m 6s · 183.9k tokens`. A run with several tools running shows `N tools` and one indented line per tool. On a narrow terminal the activity is truncated first, then the right-aligned part is dropped. Rules and lines follow the terminal width.
 
 The context meter is the primary agent's prompt plus completion tokens of its latest request: `ctx 25% 68.0k/272.0k` with a configured window, `ctx 68.0k` without one, nothing before the first response. It turns yellow from 70% and red from 90%; nothing else happens at any level. `/clear` resets it and a resumed session restores it.
 
-Subagent text and reasoning are never printed.
+Subagents that finished in the turn stay in the list, dimmed, with `✓` (or `✗` on error) instead of `○` and their final time and tokens. Every subagent run keeps its last 200 activity lines in memory: its finished tool lines and its text, line by line (control characters removed). They are kept until the next turn starts or `/clear`, so the list and the activity of a finished run stay available after the turn ends; the list is hidden when idle unless focus is in it. Subagent reasoning is never shown.
+
+The list is navigable. `down` on the last input line (or with an empty input) moves focus to the first subagent row; `up` and `down` select a row (shown in reverse video), `up` on the first row goes back to the input. `enter` opens the selected run's activity directly under the list, or closes it when it is already open: a dim header (agent, model as written, state, total time, tokens) and the last 12 lines of its log, cut to the terminal width and updated live. `esc` closes an open activity, otherwise returns to the input. Typing a printable key in the list returns to the input and inserts it. The selection follows the run, not the row.
 
 | Key | Action |
 | --- | --- |
-| enter | send (ignored while a turn runs, or when the input is empty) |
+| enter | send (ignored while a turn runs, or when the input is empty); in the agent list, open or close the selected agent's activity |
 | ctrl+j, shift+enter | newline (shift+enter needs a terminal that reports it, via the Kitty keyboard protocol; elsewhere it behaves like enter, so use ctrl+j) |
-| esc | cancel the running turn |
+| down | on the last input line, enter the agent list; in the list, select the next agent |
+| up | in the list, select the previous agent, or go back to the input from the first |
+| esc | in the list or with an activity open, close the activity or go back to the input; otherwise cancel the running turn |
 | ctrl+c | cancel the running turn; quit when idle |
 | ctrl+d | quit when the input is empty |
 

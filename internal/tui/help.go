@@ -9,7 +9,6 @@ import (
 const (
 	commandHelp = "/help"
 
-	helpIndent  = "  "
 	helpKeysSep = " or "
 	helpKeys    = "keys"
 	helpCmds    = "commands"
@@ -17,9 +16,14 @@ const (
 
 	helpSend     = "send (ignored while a turn runs)"
 	helpNewline  = "newline"
-	helpCancel   = "cancel the running turn"
+	helpCancel   = "cancel the running turn (from the input)"
 	helpCtrlC    = "cancel the running turn, or quit when idle"
 	helpCtrlD    = "quit when the input is empty"
+	helpList     = "agent list"
+	helpEnterLst = "enter the agent list (from the last input line)"
+	helpSelect   = "select an agent"
+	helpOpen     = "open or close the selected agent's activity"
+	helpBack     = "close the activity, then go back to the input"
 	helpShowHelp = "show this help"
 	helpClear    = "start a new conversation"
 	helpQuit     = "quit"
@@ -38,6 +42,11 @@ var helpBlock = []helpEntry{
 	{keyEsc, helpCancel},
 	{keyCtrlC, helpCtrlC},
 	{keyCtrlD, helpCtrlD},
+	{helpList, ""},
+	{keyDown, helpEnterLst},
+	{keyUp + helpKeysSep + keyDown, helpSelect},
+	{keyEnter, helpOpen},
+	{keyEsc, helpBack},
 	{helpCmds, ""},
 	{commandHelp, helpShowHelp},
 	{commandClear, helpClear},
@@ -62,7 +71,7 @@ func helpLines() []string {
 	for _, e := range helpBlock {
 		line := e.name
 		if e.text != "" {
-			line = helpIndent + e.name + strings.Repeat(" ", nameW-lipgloss.Width(e.name)) + columnGap + e.text
+			line = indent + e.name + strings.Repeat(" ", nameW-lipgloss.Width(e.name)) + columnGap + e.text
 		}
 		lines = append(lines, dim.Render(line))
 	}

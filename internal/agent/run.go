@@ -290,11 +290,11 @@ func (r *run) execute(ctx context.Context, calls []llm.ToolCall) []tool.Result {
 }
 
 func (r *run) emitToolStarted(c llm.ToolCall) {
-	r.emit(Event{Kind: EventToolStarted, CallID: c.ID, Tool: c.Function.Name, Summary: tool.Summary(json.RawMessage(c.Function.Arguments), summaryMaxLen)})
+	r.emit(Event{Kind: EventToolStarted, CallID: c.ID, Tool: c.Function.Name, Summary: tool.Summary(c.Function.Name, json.RawMessage(c.Function.Arguments), summaryMaxLen)})
 }
 
 func (r *run) emitToolFinished(c llm.ToolCall, start time.Time, res tool.Result) {
-	r.emit(Event{Kind: EventToolFinished, CallID: c.ID, Tool: c.Function.Name, Summary: tool.Summary(json.RawMessage(c.Function.Arguments), summaryMaxLen), DurationMS: durationMS(start), IsError: res.IsError})
+	r.emit(Event{Kind: EventToolFinished, CallID: c.ID, Tool: c.Function.Name, Summary: tool.Summary(c.Function.Name, json.RawMessage(c.Function.Arguments), summaryMaxLen), DurationMS: durationMS(start), IsError: res.IsError})
 }
 
 // callTool executes one call as it arrives, outside a model batch: it assigns a call

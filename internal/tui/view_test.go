@@ -108,9 +108,9 @@ func tokens(n int) func(*agent.Event) {
 	return func(e *agent.Event) { e.Usage = &llm.Usage{TotalTokens: n} }
 }
 
-func runningHarness(t *testing.T) *harness {
+func runningHarness(t *testing.T, script ...llmtest.Handler) *harness {
 	t.Helper()
-	h := newHarness(t)
+	h := newHarness(t, script...)
 	h.m.running, h.m.cancel = true, func() {}
 	h.m.reducer.StartTurn()
 	sink := h.m.params.Sink
@@ -182,11 +182,27 @@ func TestViewRunningNarrowDropsRightPart(t *testing.T) {
 
 func TestMessagesInScrollback(t *testing.T) {
 	h := newHarness(t, llmtest.TextReply("ok"))
-	h.submit("hello\nworld")
+	h.submit("hello\n\nworld")
 	h.until("turn end", h.idle)
-	i := slices.Index(h.printed, userPrefix+"hello")
-	if i < 1 || h.printed[i-1] != "" || h.printed[i+1] != userPrefix+"world" || userPrefix != "› " {
-		t.Fatalf("printed %q", h.printed)
+	printed := plainAll(h.printed)
+	i := slices.Index(printed, inputGlyph+" hello")
+	if i < 1 || printed[i-1] != "" {
+		t.Fatalf("printed %q", printed)
+	}
+	if got := printed[i : i+3]; !slices.Equal(got, []string{"› hello", "", "  world"}) {
+		t.Fatalf("message lines %q", got)
+	}
+}
+
+func TestRecapContinuationLines(t *testing.T) {
+	conv := &agent.Conversation{Messages: []llm.Message{
+		{Role: llm.RoleUser, Content: "first\n\nthird"},
+		{Role: llm.RoleAssistant, Content: "answer"},
+	}}
+	h := newHarnessWith(t, Options{}, conv)
+	want := []string{dim.Render("> first"), "", dim.Render("  third"), dim.Render("answer")}
+	if !slices.Equal(h.printed, want) {
+		t.Fatalf("recap %q, want %q", h.printed, want)
 	}
 }
 

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -12,7 +13,8 @@ const (
 	columnGap     = "  "
 	markerPrimary = "●"
 	markerSub     = "○"
-	toolIndent    = "  "
+	markerDone    = "✓"
+	markerFailed  = "✗"
 	rightSep      = " · "
 	tokensLabel   = " tokens"
 	// minGap and minActivity decide when the right-aligned part is dropped instead of
@@ -21,27 +23,59 @@ const (
 	minActivity = 8
 )
 
-// Status renders the agent list: one line per active run, the primary first and the
-// subagents in start order, plus one line per tool when a run has several running.
+// listRow is a line of the agent list; run is the id of the subagent a selectable row stands for.
+type listRow struct {
+	text, run string
+	done      bool
+	// head ends in the agent name and right is the right-aligned totals; styled picks them out of text.
+	head, name, right string
+}
+
+// styled colours the agent name and fades the totals; a row cut inside either stays plain there.
+func (row listRow) styled() string {
+	text := row.text
+	if row.name != "" && strings.HasPrefix(text, row.head) {
+		text = row.head[:len(row.head)-len(row.name)] + styleAccent.Render(row.name) + text[len(row.head):]
+	}
+	if row.right != "" && strings.HasSuffix(text, row.right) {
+		text = text[:len(text)-len(row.right)] + dim.Render(row.right)
+	}
+	return text
+}
+
+// Rows is the agent list: one row per run, the primary first and the subagents in start
+// order, finished ones included, plus one row per tool when a run has several running.
 // A width of 0 or less disables fitting.
-func (r *Reducer) Status(now time.Time, width int) []string {
-	var out []string
+func (r *Reducer) Rows(now time.Time, width int) []listRow {
+	var out []listRow
 	for _, run := range r.runs {
-		marker := markerSub
-		if run.parent == "" {
-			marker = markerPrimary
+		if run.done {
+			out = append(out, listRow{text: run.doneLine(width), run: run.id, done: true})
+			continue
 		}
-		head := marker + " " + run.agent
+		marker, id := markerSub, run.id
+		if run.parent == "" {
+			marker, id = markerPrimary, ""
+		}
 		right := formatTotal(now.Sub(run.start)) + rightSep + compactCount(run.tokens) + tokensLabel
 		activity, elapsed := run.activity(now)
-		out = append(out, runLine(width, head, activity, elapsed, right))
+		head := marker + " " + run.agent
+		out = append(out, listRow{text: runLine(width, head, activity, elapsed, right), run: id, head: head, name: run.agent, right: right})
 		if len(run.tools) > 1 {
 			for _, t := range run.tools {
-				out = append(out, runLine(width, toolIndent, t.label(), formatDuration(now.Sub(t.start)), ""))
+				out = append(out, listRow{text: runLine(width, indent, t.label(), formatDuration(now.Sub(t.start)), "")})
 			}
 		}
 	}
 	return out
+}
+
+func (s *runState) doneLine(width int) string {
+	marker := markerDone
+	if s.failed {
+		marker = markerFailed
+	}
+	return runLine(width, marker+" "+s.agent, finishedLabel, formatDuration(s.total), compactCount(s.tokens)+tokensLabel)
 }
 
 // activity is what the run is doing and for how long, as the agent list shows it.
@@ -52,7 +86,7 @@ func (s *runState) activity(now time.Time) (text, elapsed string) {
 	case 1:
 		return s.tools[0].label(), formatDuration(now.Sub(s.tools[0].start))
 	}
-	return fmt.Sprintf("%d tools", len(s.tools)), formatDuration(now.Sub(s.since))
+	return strconv.Itoa(len(s.tools)) + toolsUnit, formatDuration(now.Sub(s.since))
 }
 
 // PrimaryActivity is the primary agent's activity; before its first event it is waiting since the

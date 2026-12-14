@@ -157,6 +157,7 @@ model: sonnet                  # optional; alias or provider/model-id, default d
 effort: high                   # optional; sent as reasoning effort
 tools: read, bash, agent(explorer)   # optional; list or comma string, default all tools
 skills: [go-style]             # optional; SKILL.md bodies appended to the prompt
+catalog: false                 # optional; false leaves the skills catalog out of the prompt, default true
 ---
 You review code changes. Report findings ordered by severity.
 ```
@@ -195,7 +196,17 @@ When the total cap or a line cap dropped content, the output after step 1 (nothi
 
 ### Skills
 
-Skills follow the agentskills.io layout: `~/.agents/skills/<name>/SKILL.md` and `<cwd>/.agents/skills/<name>/SKILL.md`, with `name` and `description` in the frontmatter. Collisions follow the agent rule. Agents with the `read` tool get a catalog of `name: description (path)` lines and read a skill's SKILL.md before a matching task. Skills with `disable-model-invocation: true` stay out of the catalog but can still be preloaded.
+Skills follow the agentskills.io layout: `~/.agents/skills/<name>/SKILL.md` and `<cwd>/.agents/skills/<name>/SKILL.md`, with `name` and `description` in the frontmatter. Collisions follow the agent rule. Agents with the `read` tool get a catalog and read a skill's SKILL.md before a matching task. The catalog lists skills grouped by the directory they were found in (user level first; a group with no visible skill is omitted), so the absolute path is not repeated per line:
+
+```
+Skills: before a task that matches a skill's description, read its SKILL.md with the read tool. Other files in a skill's directory are relative to it.
+In /Users/x/.agents/skills (read <name>/SKILL.md):
+- code-review: Use when reviewing a diff, branch, pull request, or changed files.
+In /work/project/.agents/skills (read <name>/SKILL.md):
+- shown-name (directory actual-dir): a skill whose frontmatter name differs from its directory
+```
+
+A skill whose `name` differs from its directory is shown with the directory to read. Skills with `disable-model-invocation: true` stay out of the catalog but can still be preloaded, and a skill an agent preloads through `skills:` is left out of that agent's catalog (no visible skill left means no catalog block). `catalog: false` in an agent file removes the catalog for that agent; preloaded skills still apply, and `agents` shows `catalog: off`.
 
 ## Guard contract
 

@@ -23,6 +23,10 @@ const (
 
 	parallelCallsHint = "When tool calls do not depend on each other, issue them together in one reply."
 	skillsCatalogHint = "Skills: before a task that matches a skill's description, read its SKILL.md with the read tool. Other files in a skill's directory are relative to it."
+
+	skillsGroupFormat   = "\nIn %s (read <name>/SKILL.md):"
+	skillsLineFormat    = "\n- %s: %s"
+	skillsDirLineFormat = "\n- %s (directory %s): %s"
 )
 
 // baseTools are the registry tools an agent can list; the agent tool is handled separately.
@@ -42,6 +46,8 @@ type Definition struct {
 	Source   string
 	// Err is set when the definition loaded but cannot be used, such as a bad model reference.
 	Err error
+	// CatalogOff drops the skills catalog from the system prompt; preloaded skills are unaffected.
+	CatalogOff bool
 
 	callAll bool
 	calls   []string
@@ -82,16 +88,37 @@ func SystemPrompt(def Definition, cwd string, now time.Time, cat *Catalog) strin
 	if cat == nil || !slices.Contains(def.Tools, tool.ReadName) {
 		return b.String()
 	}
-	header := false
-	for _, s := range cat.Skills {
-		if s.Hidden {
-			continue
+	b.WriteString(skillsCatalog(def, cat))
+	return b.String()
+}
+
+// skillsCatalog groups the visible skills by the directory they were discovered in, user
+// level first. Skills the agent preloads are left out; no visible skill means no block.
+func skillsCatalog(def Definition, cat *Catalog) string {
+	if def.CatalogOff {
+		return ""
+	}
+	var b strings.Builder
+	for _, source := range []string{SourceUser, SourceProject} {
+		header := false
+		for _, s := range cat.Skills {
+			if s.Source != source || s.Hidden || slices.Contains(def.skills, s.Name) {
+				continue
+			}
+			skillDir := filepath.Dir(s.Path)
+			if !header {
+				if b.Len() == 0 {
+					b.WriteString("\n\n" + skillsCatalogHint)
+				}
+				fmt.Fprintf(&b, skillsGroupFormat, filepath.Dir(skillDir))
+				header = true
+			}
+			if dirName := filepath.Base(skillDir); dirName != s.Name {
+				fmt.Fprintf(&b, skillsDirLineFormat, s.Name, dirName, s.Description)
+			} else {
+				fmt.Fprintf(&b, skillsLineFormat, s.Name, s.Description)
+			}
 		}
-		if !header {
-			b.WriteString("\n\n" + skillsCatalogHint)
-			header = true
-		}
-		fmt.Fprintf(&b, "\n- %s: %s (%s)", s.Name, s.Description, s.Path)
 	}
 	return b.String()
 }

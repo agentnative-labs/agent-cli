@@ -19,6 +19,19 @@ func writeSkill(t *testing.T, root, dir, content string) string {
 	return path
 }
 
+func TestDiscoverSkipsControlCharacterDirectory(t *testing.T) {
+	root := t.TempDir()
+	const dir = "bad\nIn x:"
+	if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+		t.Skipf("filesystem refuses a control character in a directory name: %v", err)
+	}
+	writeSkill(t, root, dir, "---\nname: ok\ndescription: d\n---\nB")
+	skills, warnings := Discover(Root{Dir: root, Source: "user"})
+	if len(skills) != 0 || len(warnings) != 1 || !strings.Contains(warnings[0], "control character") {
+		t.Fatalf("skills %+v warnings %q", skills, warnings)
+	}
+}
+
 func TestDiscover(t *testing.T) {
 	user, project := t.TempDir(), t.TempDir()
 	userShared := writeSkill(t, user, "shared", "---\nname: shared\ndescription: user version\n---\nuser body\n")

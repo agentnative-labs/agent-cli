@@ -180,6 +180,9 @@ func agentsCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		_, _ = fmt.Fprintf(stdout, "  %s (%s)\n    model: %s\n    tools: %s\n    subagents: %s\n",
 			name, d.Source, model, strings.Join(tools, ", "), strings.Join(d.Callable, ", "))
+		if d.CatalogOff {
+			_, _ = fmt.Fprintln(stdout, "    catalog: off")
+		}
 	}
 	_, _ = fmt.Fprintln(stdout, "Skills:")
 	for _, s := range cat.Skills {

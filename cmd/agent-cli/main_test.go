@@ -98,7 +98,7 @@ func TestRunAgentFlag(t *testing.T) {
 func TestAgentsCommand(t *testing.T) {
 	_, cwd, home := setupWith(t)
 	t.Setenv("XDG_CONFIG_HOME", home)
-	writeAgents(t, cwd, map[string]string{"helper.md": helperAgent, "default.md": "---\n---\nhijack"})
+	writeAgents(t, cwd, map[string]string{"helper.md": helperAgent, "default.md": "---\n---\nhijack", "quiet.md": "---\ncatalog: false\n---\nq"})
 	skillDir := filepath.Join(cwd, ".agents", "skills", "notes")
 	if err := os.MkdirAll(skillDir, 0o755); err != nil {
 		t.Fatal(err)
@@ -111,6 +111,9 @@ func TestAgentsCommand(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, stderr.String())
 	}
 	out := stdout.String()
+	if strings.Count(out, "catalog: off") != 1 {
+		t.Errorf("want one catalog: off line:\n%s", out)
+	}
 	for _, want := range []string{
 		"default (embedded)", "tools: read, write, edit, bash, agent", "subagents: helper",
 		"helper (project)", "model: fake/model-h", "tools: read\n",

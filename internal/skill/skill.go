@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
 
 	"go.yaml.in/yaml/v4"
 
@@ -83,7 +84,14 @@ func Discover(roots ...Root) ([]Skill, []string) {
 	return skills, warnings
 }
 
+func hasControl(s string) bool {
+	return strings.IndexFunc(s, unicode.IsControl) >= 0
+}
+
 func parse(data []byte, path, dirName string) (Skill, string, bool) {
+	if hasControl(dirName) {
+		return Skill{}, fmt.Sprintf("skill %q: directory name contains a control character, skipped", path), false
+	}
 	front, body, ok := frontmatter.Split(data)
 	if !ok {
 		return Skill{}, fmt.Sprintf("skill %s: no frontmatter, skipped", path), false
@@ -96,6 +104,11 @@ func parse(data []byte, path, dirName string) (Skill, string, bool) {
 	}
 	if h.Description == "" {
 		return Skill{}, fmt.Sprintf("skill %s: missing description or unparseable frontmatter, skipped", path), false
+	}
+	// The name is printed in the system prompt catalog, so it must stay on one line.
+	h.Name = frontmatter.OneLine(h.Name)
+	if hasControl(h.Name) {
+		return Skill{}, fmt.Sprintf("skill %q: name contains a control character, skipped", path), false
 	}
 	warn := ""
 	if h.Name == "" {

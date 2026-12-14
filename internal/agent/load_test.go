@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/semiherdogan/agent-cli/internal/config"
-	"github.com/semiherdogan/agent-cli/internal/skill"
 	"github.com/semiherdogan/agent-cli/internal/tool"
 )
 
@@ -156,8 +155,9 @@ func TestSystemPrompt(t *testing.T) {
 	cat := Load(testConfig(t, "http://127.0.0.1"), home, cwd)
 
 	got := SystemPrompt(cat.Agents["reader"], cwd, testNow, cat)
-	catLine := "- cat: in catalog (" + filepath.Join(home, ".agents/skills/cat", skill.FileName) + ")"
-	order := []string{"BODY", "PRELOADED", "<env>", cwd, parallelCallsHint, "USER-RULES", "PROJECT-RULES", skillsCatalogHint, catLine}
+	group := fmt.Sprintf(skillsGroupFormat, filepath.Join(home, ".agents/skills"))
+	catLine := fmt.Sprintf(skillsLineFormat, "cat", "in catalog")
+	order := []string{"BODY", "PRELOADED", "<env>", cwd, parallelCallsHint, "USER-RULES", "PROJECT-RULES", skillsCatalogHint, group, catLine}
 	pos := -1
 	for _, part := range order {
 		i := strings.Index(got, part)
@@ -166,7 +166,7 @@ func TestSystemPrompt(t *testing.T) {
 		}
 		pos = i
 	}
-	if strings.Contains(got, "manual") || strings.Contains(got, "not inlined") {
+	if strings.Contains(got, "manual") || strings.Contains(got, "not inlined") || strings.Contains(got, "- pre:") {
 		t.Fatalf("hidden skill or skill body in catalog:\n%s", got)
 	}
 	if shell := SystemPrompt(cat.Agents["shell"], cwd, testNow, cat); strings.Contains(shell, skillsCatalogHint) {

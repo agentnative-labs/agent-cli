@@ -27,6 +27,8 @@ const (
 	agentsSubdir  = "agents"
 	skillsSubdir  = "skills"
 	agentFileExt  = ".md"
+
+	keyCatalog = "catalog"
 )
 
 // Catalog is everything loaded from the user and project .agents directories.
@@ -45,6 +47,7 @@ type fileHeader struct {
 	Effort      string `yaml:"effort"`
 	Tools       any    `yaml:"tools"`
 	Skills      any    `yaml:"skills"`
+	Catalog     any    `yaml:"catalog"`
 }
 
 type root struct {
@@ -155,6 +158,13 @@ func (h fileHeader) definition(path, body string) (Definition, error) {
 		if err := d.parseTools(items); err != nil {
 			return Definition{}, err
 		}
+	}
+	switch v := h.Catalog.(type) {
+	case nil:
+	case bool:
+		d.CatalogOff = !v
+	default:
+		return Definition{}, fmt.Errorf("%s: must be true or false", keyCatalog)
 	}
 	var err error
 	if d.skills, err = stringList(h.Skills); err != nil {

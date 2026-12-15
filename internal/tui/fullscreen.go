@@ -81,6 +81,10 @@ func (m *Model) resized(msg tea.WindowSizeMsg) tea.Cmd {
 		m.width, m.reducer.width = msg.Width, msg.Width
 		m.input.SetWidth(msg.Width)
 		m.full.resize(msg.Width, msg.Height)
+		m.full.seen = noVersion
+		if m.full.on() {
+			m.pushFull()
+		}
 	}
 	m.sized = true
 	var leave tea.Cmd
@@ -97,9 +101,10 @@ func (m *Model) showRun(id string) {
 	m.full.vp.GotoBottom()
 }
 
-// pushFull hands the viewed run's log to the viewport when it changed, and follows the tail only
-// when the viewport was already showing it. Otherwise the offset moves up by the rows of the lines
-// that left the front of the log, so the text in view stays put at the log cap.
+// pushFull hands the viewed run's task text and log to the viewport when the log changed, and follows the tail only
+// when the viewport was already showing it. Otherwise, when the top row is in the log, the offset moves up
+// by the rows of the lines that left the front of the log, so the text in view stays put at the log cap,
+// but not above the first log row. A top row in the task block never moves.
 func (m *Model) pushFull() {
 	f := &m.full
 	run := m.reducer.find(f.run)
@@ -109,20 +114,36 @@ func (m *Model) pushFull() {
 	follow := f.vp.AtBottom()
 	lines, first := run.log.tail(activityLogMax)
 	gone := f.rows(first - f.first)
-	f.vp.SetContentLines(lines)
+	content := m.withTask(run, lines)
+	f.vp.SetContentLines(content)
+	logTop := wrappedRows(content[:len(content)-len(lines)], f.vp.Width())
 	if follow {
 		f.vp.GotoBottom()
-	} else if gone > 0 {
-		f.vp.SetYOffset(f.vp.YOffset() - gone)
+	} else if top := f.vp.YOffset(); gone > 0 && top >= logTop {
+		f.vp.SetYOffset(max(top-gone, logTop))
 	}
 	f.seen, f.first, f.lines = run.log.version, first, lines
 }
 
+// withTask puts the run's task text, as a user block and a blank line, before the log lines. The block
+// is wrapped to the current width, which is why a resize pushes again.
+func (m *Model) withTask(run *runState, lines []string) []string {
+	if run.prompt == "" {
+		return lines
+	}
+	return slices.Concat(m.reducer.userLines(run.prompt), []string{""}, lines)
+}
+
 // rows is the wrapped height of the first n lines last pushed, computed as the viewport's soft wrap does.
 func (f *fullView) rows(n int) int {
-	width := max(f.vp.Width(), 1)
+	return wrappedRows(f.lines[:min(max(n, 0), len(f.lines))], f.vp.Width())
+}
+
+// wrappedRows is the height of lines at the given width.
+func wrappedRows(lines []string, width int) int {
+	width = max(width, 1)
 	total := 0
-	for _, line := range f.lines[:min(max(n, 0), len(f.lines))] {
+	for _, line := range lines {
 		total += max(1, (ansi.StringWidth(line)+width-1)/width)
 	}
 	return total

@@ -50,6 +50,8 @@ type Event struct {
 	Profile string `json:"profile,omitempty"`
 	// Label is a subagent run's task label, set on its run_started.
 	Label string `json:"label,omitempty"`
+	// Prompt is the full task text of a subagent run, set on its run_started.
+	Prompt string `json:"prompt,omitempty"`
 	// Source is where a user_message came from, such as InboxFromUser.
 	Source string `json:"source,omitempty"`
 }

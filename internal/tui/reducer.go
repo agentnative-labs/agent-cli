@@ -49,6 +49,8 @@ type runState struct {
 	// model is the model reference as written and label the task label of a subagent;
 	// done runs keep their final total and outcome.
 	model, label string
+	// prompt is the subagent's full task text, kept apart from the capped log.
+	prompt       string
 	done, failed bool
 	total        time.Duration
 	log          activityLog
@@ -106,6 +108,7 @@ func (r *Reducer) Reset() { r.runs = nil }
 // clock rather than the event so the live timers use one time source.
 func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 	ev.Text, ev.Summary, ev.Tool, ev.Agent, ev.Model, ev.Label, ev.Profile = sanitize(ev.Text), sanitize(ev.Summary), sanitize(ev.Tool), sanitize(ev.Agent), sanitize(ev.Model), sanitize(ev.Label), sanitize(ev.Profile)
+	ev.Prompt = sanitize(ev.Prompt)
 	now := r.clock()
 	primary := ev.ParentRunID == ""
 	if ev.Kind == agent.EventWarning {
@@ -123,7 +126,7 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 	}
 	switch ev.Kind {
 	case agent.EventRunStarted:
-		run.model, run.label = ev.Model, ev.Label
+		run.model, run.label, run.prompt = ev.Model, ev.Label, ev.Prompt
 		if !primary && ev.CallID != "" {
 			r.started[ev.CallID] = true
 		}

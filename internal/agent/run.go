@@ -87,6 +87,9 @@ func Run(ctx context.Context, p RunParams) (string, error) {
 		started.ContextWindow = r.Config.ContextWindow(started.Model)
 		started.Profile = r.Config.Active
 	}
+	if p.ParentRunID != "" {
+		started.Prompt = p.Prompt
+	}
 	r.emit(started)
 	for _, w := range warnings {
 		r.emit(Event{Kind: EventWarning, Text: w})

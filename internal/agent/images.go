@@ -12,13 +12,13 @@ import (
 // imageLabel precedes each image in the message that carries a turn's tool images.
 const imageLabel = "Image from %s %s:"
 
-// promptImages are the user's attachments in the form the bridge sends.
-func (r *run) promptImages() []mcp.Image {
-	images := make([]mcp.Image, len(r.Images))
-	for i, img := range r.Images {
-		images[i] = mcp.Image{MIME: img.MIME, Data: img.Data}
+// mcpImages are the user's attachments in the form the bridge sends.
+func mcpImages(images []llm.Image) []mcp.Image {
+	out := make([]mcp.Image, len(images))
+	for i, img := range images {
+		out[i] = mcp.Image{MIME: img.MIME, Data: img.Data}
 	}
-	return images
+	return out
 }
 
 // imageMessage is the one user message that carries the images of an assistant turn's

@@ -5,7 +5,6 @@ package claudecode
 import (
 	"bufio"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,15 +52,15 @@ const (
 	flagEffort         = "--effort"
 	flagAppendSystem   = "--append-system-prompt"
 	flagSystemPrompt   = "--system-prompt"
+	// flagReplayUser makes Claude Code echo each user line when it hands it to the model
+	// and report its command_lifecycle; interactive runs only.
+	flagReplayUser = "--replay-user-messages"
 	// allowedToolsPattern must name the server: a bare mcp__* matches nothing.
 	allowedToolsPattern = "mcp__" + ServerName + "__*"
 
 	mcpTransportHTTP = "http"
 	configPattern    = "agent-cli-mcp-*.json"
 	configServersKey = "mcpServers"
-	contentText      = "text"
-	contentImage     = "image"
-	sourceBase64     = "base64"
 	execBits         = 0o111
 
 	envPath    = "PATH"
@@ -124,12 +123,16 @@ type Params struct {
 	// SessionID starts a stored Claude Code session and Resume continues one; with
 	// neither, nothing is stored.
 	SessionID, Resume string
+	// Queue, when set, makes the run interactive: stdin stays open for the queue's messages
+	// and the run ends only when nothing is left waiting (see interactive.go).
+	Queue Queue
 }
 
 // Run serves the tools, runs Claude Code once and returns its final text. It returns
 // only after the process group is gone and every tool call has returned. kept reports
 // whether Claude Code holds the session afterwards: it sent a result that is not a
-// login or resume failure, or the run was cancelled after its init line.
+// login or resume failure, the run was cancelled after its init line, or an interactive
+// process failed after Claude Code took one of its messages or finished one of its turns.
 func Run(ctx context.Context, p Params, sink Sink) (text string, kept bool, err error) {
 	if err := ctx.Err(); err != nil {
 		return "", false, err
@@ -151,22 +154,26 @@ func Run(ctx context.Context, p Params, sink Sink) (text string, kept bool, err 
 	// connected, and the agent's own tools must not find it after that.
 	removeConfig := func() { _ = os.Remove(cfgPath) }
 	defer removeConfig()
-	return execute(ctx, bin, arguments(p, cfgPath), p, sink, removeConfig)
+	return execute(ctx, bin, arguments(p, cfgPath), p, sink, removeConfig, srv.CancelCalls)
 }
 
-func execute(parent context.Context, bin string, args []string, p Params, sink Sink, onConnected func()) (string, bool, error) {
+func execute(parent context.Context, bin string, args []string, p Params, sink Sink, onConnected, cancelCalls func()) (string, bool, error) {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = p.Cwd
 	cmd.Env = environment(bin)
-	cmd.Stdin = strings.NewReader(userMessage(p.Prompt, p.Images))
 	stderr := &tailBuffer{max: stderrTail}
 	cmd.Stderr = stderr
 	// Setsid gives the process its own group and detaches it from a terminal the TUI owns.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return "", false, err
+	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		_ = stdin.Close()
 		return "", false, err
 	}
 	if err := cmd.Start(); err != nil {
@@ -175,6 +182,9 @@ func execute(parent context.Context, bin string, args []string, p Params, sink S
 		}
 		return "", false, fmt.Errorf("start %s: %w", bin, err)
 	}
+	in := newStdinWriter(stdin)
+	// Closed on every path, so neither the child nor the writer waits on stdin forever.
+	defer in.close()
 	exited := make(chan struct{})
 	stopped := make(chan struct{})
 	go func() {
@@ -182,24 +192,43 @@ func execute(parent context.Context, bin string, args []string, p Params, sink S
 		stopOnCancel(ctx, cmd.Process.Pid, exited)
 	}()
 	pr := newParser(ctx, sink, onConnected)
-	fatal := pr.read(bufio.NewReader(stdout))
-	if fatal != nil {
-		cancel()
-		_, _ = io.Copy(io.Discard, stdout)
+	var d *driver
+	var fatal error
+	if p.Queue == nil {
+		in.send(userMessage("", p.Prompt, p.Images))
+		in.close()
+		if fatal = pr.read(bufio.NewReader(stdout)); fatal != nil {
+			cancel()
+			_, _ = io.Copy(io.Discard, stdout)
+		}
+	} else {
+		d = newDriver(pr, in, p, sink, cancelCalls)
+		lines := readLines(bufio.NewReader(stdout))
+		if fatal = d.run(lines); fatal != nil {
+			cancel()
+			for range lines {
+			}
+		}
 	}
+	in.close()
 	waitErr := cmd.Wait()
 	close(exited)
 	<-stopped
+	in.wait()
+	result, taken := pr.result, false
+	if d != nil {
+		result, taken = d.end(), d.taken
+	}
 	switch {
 	case parent.Err() != nil:
 		return "", pr.connected, parent.Err()
 	case fatal != nil:
-		return "", false, fatal
-	case pr.result != nil:
-		text, err := pr.result.outcome()
+		return "", taken, fatal
+	case result != nil:
+		text, err := result.outcome()
 		return text, !errors.As(err, new(NotLoggedInError)) && !errors.Is(err, ErrSessionNotFound), err
 	}
-	return "", false, fmt.Errorf("claude code exited without a result (%v); stderr: %s", waitErr, strings.TrimSpace(string(stderr.buf)))
+	return "", taken, fmt.Errorf("claude code exited without a result (%v); stderr: %s", waitErr, strings.TrimSpace(string(stderr.buf)))
 }
 
 // stopOnCancel sends SIGTERM to the process group on cancellation and SIGKILL after a grace period.
@@ -231,6 +260,9 @@ func arguments(p Params, cfgPath string) []string {
 		args = append(args, flagSessionID, p.SessionID, flagPromptSnapshot, snapshotOff)
 	default:
 		args = append(args, flagNoSessionPersist)
+	}
+	if p.Queue != nil {
+		args = append(args, flagReplayUser)
 	}
 	if p.Effort != "" {
 		args = append(args, flagEffort, p.Effort)
@@ -315,39 +347,6 @@ func writeMCPConfig(srv *mcp.Server) (string, error) {
 		return "", fmt.Errorf("mcp config: %w", err)
 	}
 	return f.Name(), nil
-}
-
-type textBlock struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
-}
-
-type imageSource struct {
-	Type      string `json:"type"`
-	MediaType string `json:"media_type"`
-	Data      string `json:"data"`
-}
-
-type imageBlock struct {
-	Type   string      `json:"type"`
-	Source imageSource `json:"source"`
-}
-
-// userMessage is the stream-json user line: a text block and one image block per image.
-func userMessage(prompt string, images []mcp.Image) string {
-	type message struct {
-		Role    string `json:"role"`
-		Content []any  `json:"content"`
-	}
-	content := []any{textBlock{Type: contentText, Text: prompt}}
-	for _, img := range images {
-		content = append(content, imageBlock{Type: contentImage, Source: imageSource{Type: sourceBase64, MediaType: img.MIME, Data: base64.StdEncoding.EncodeToString(img.Data)}})
-	}
-	data, _ := json.Marshal(struct {
-		Type    string  `json:"type"`
-		Message message `json:"message"`
-	}{lineUser, message{Role: lineUser, Content: content}})
-	return string(data) + "\n"
 }
 
 // tailBuffer keeps the last max bytes written to it.

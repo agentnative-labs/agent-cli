@@ -132,6 +132,15 @@ func (s *Server) Shutdown() {
 	s.calls.Wait()
 }
 
+// CancelCalls cancels every call in flight; later calls run as usual.
+func (s *Server) CancelCalls() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, cancel := range s.running {
+		cancel()
+	}
+}
+
 // AuthHeader returns the header a client must send with every request.
 func (s *Server) AuthHeader() map[string]string {
 	return map[string]string{headerAuthorization: bearerPrefix + s.Token}

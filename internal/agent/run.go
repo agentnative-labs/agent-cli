@@ -59,6 +59,8 @@ type RunParams struct {
 	// Interactive marks the TUI's multi-turn primary conversation, which the
 	// claude-code provider keeps in a stored Claude Code session.
 	Interactive bool
+	// Inbox, when set, delivers messages to the running primary; subagents never get one.
+	Inbox *Inbox
 
 	// depth is the number of ancestor runs; the primary agent has none.
 	depth int
@@ -68,6 +70,9 @@ type run struct {
 	RunParams
 	id      string
 	allowed map[string]bool
+	// bridged holds the delivered messages and replies of an interactive Claude Code
+	// process in the order they happened.
+	bridged []llm.Message
 }
 
 // Run appends the prompt to the conversation and loops model and tools until the
@@ -117,10 +122,9 @@ func (r *run) loop(ctx context.Context) (string, error) {
 	// backend that rejects images cannot leave the conversation unusable.
 	defer func() { conv.Messages = llm.WithoutImages(conv.Messages) }()
 
-	for range r.Config.Limits.MaxSteps {
-		r.emit(Event{Kind: EventWaiting})
-		req.Messages = conv.Messages
-		resp, err := r.Client.Stream(ctx, req, r.onDelta)
+	steps := r.Config.Limits.MaxSteps
+	for step := 1; step <= steps; step++ {
+		resp, err := r.stream(ctx, &req)
 		if err != nil {
 			return "", err
 		}
@@ -137,9 +141,14 @@ func (r *run) loop(ctx context.Context) (string, error) {
 		}
 		conv.Messages = append(conv.Messages, msg)
 		if len(msg.ToolCalls) == 0 {
-			return msg.Content, nil
+			// Waiting messages continue the turn, unless no request is left to answer them.
+			if r.Inbox.CloseIfEmpty() || step == steps {
+				return msg.Content, nil
+			}
+			r.deliver()
+			continue
 		}
-		results := r.execute(ctx, msg.ToolCalls)
+		results := r.runCalls(ctx, msg.ToolCalls)
 		for i, c := range msg.ToolCalls {
 			content := results[i].Text
 			if results[i].IsError {
@@ -153,6 +162,10 @@ func (r *run) loop(ctx context.Context) (string, error) {
 		}
 		if err := ctx.Err(); err != nil {
 			return "", err
+		}
+		// After every tool message and the image message, the first point a user message is allowed.
+		if step < steps {
+			r.deliver()
 		}
 	}
 	return "", errMaxSteps(r.Config.Limits.MaxSteps)
@@ -252,7 +265,7 @@ func (r *run) onDelta(d llm.Delta) {
 
 // execute returns exactly one result per call, in call order. Calls run in order
 // when the batch writes files, since the model may depend on that order;
-// otherwise they run concurrently. Calls that never ran get a cancelled result.
+// otherwise they run concurrently. Calls that never ran get a cancelled or interrupted result.
 func (r *run) execute(ctx context.Context, calls []llm.ToolCall) []tool.Result {
 	results := make([]tool.Result, len(calls))
 	ran := make([]bool, len(calls))
@@ -294,7 +307,7 @@ func (r *run) execute(ctx context.Context, calls []llm.ToolCall) []tool.Result {
 	}
 	for i := range results {
 		if !ran[i] {
-			results[i] = tool.Result{Text: cancelledResult, IsError: true}
+			results[i] = notRun(ctx)
 			if !sequential {
 				r.emitToolFinished(calls[i], time.Now(), results[i])
 			}
@@ -333,6 +346,7 @@ func (r *run) runTool(ctx context.Context, c llm.ToolCall) tool.Result {
 	default:
 		res = r.Tools.Run(ctx, name, tool.Call{Agent: r.Definition.Name, Args: args})
 	}
+	res = noteInterrupt(ctx, res)
 	r.emitToolFinished(c, start, res)
 	return res
 }

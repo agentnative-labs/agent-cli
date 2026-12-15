@@ -14,7 +14,7 @@ import (
 )
 
 // TestedVersion is the Claude Code version this bridge was verified against.
-const TestedVersion = "2.1.341"
+const TestedVersion = "2.1.347"
 
 const (
 	lineSystem      = "system"
@@ -22,8 +22,15 @@ const (
 	lineUser        = "user"
 	lineRateLimit   = "rate_limit_event"
 	lineResult      = "result"
-	subtypeInit     = "init"
-	subtypeMaxTurns = "error_max_turns"
+	lineAssistant   = "assistant"
+	// lineLifecycle and lineControlResponse appear only in interactive runs.
+	lineLifecycle       = "command_lifecycle"
+	lineControlResponse = "control_response"
+	subtypeInit         = "init"
+	subtypeSuccess      = "success"
+	subtypeMaxTurns     = "error_max_turns"
+	// subtypeDuringExecution is also the result of a turn an interrupt ended.
+	subtypeDuringExecution = "error_during_execution"
 	// resumeNotFound is the startup_failure_reason of a --resume whose session does not
 	// exist for the working directory; the result then has no init line before it.
 	resumeNotFound = "resume_target_not_found"
@@ -56,6 +63,10 @@ const (
 	EventReasoningDelta
 	EventUsage
 	EventWarning
+	// EventReply carries the final text of one turn of an interactive run.
+	EventReply
+	// EventInterrupted marks a turn ended by a requested interrupt.
+	EventInterrupted
 )
 
 type Event struct {
@@ -128,6 +139,17 @@ type streamLine struct {
 	IsError        bool     `json:"is_error"`
 	Errors         []string `json:"errors"`
 	StartupFailure string   `json:"startup_failure_reason"`
+	// UUID and IsReplay mark a user line Claude Code hands to the model; CommandUUID and
+	// State are a command_lifecycle line's.
+	UUID        string `json:"uuid"`
+	IsReplay    bool   `json:"isReplay"`
+	CommandUUID string `json:"command_uuid"`
+	State       string `json:"state"`
+	// Response names the request a control_response answers and whether it succeeded.
+	Response *struct {
+		Subtype   string `json:"subtype"`
+		RequestID string `json:"request_id"`
+	} `json:"response"`
 }
 
 // parser turns stream-json lines into events. Usage comes from the raw API events:
@@ -148,6 +170,10 @@ type parser struct {
 	pending  map[string]bool
 	hasTools bool
 	ended    bool
+	// interrupting holds back waiting events: the cancelled calls' synthetic results start no request.
+	interrupting bool
+	// observe, set for interactive runs, sees every line after the parser has handled it.
+	observe func(*streamLine)
 }
 
 // newParser makes pending ready, since a tool_use block may arrive before any message_start.
@@ -179,14 +205,19 @@ func (p *parser) handle(data []byte) error {
 	switch l.Type {
 	case lineSystem:
 		if l.Subtype == subtypeInit {
-			return p.init(l)
+			if err := p.init(l); err != nil {
+				return err
+			}
 		}
 	case lineStreamEvent:
 		if l.Event != nil {
 			p.apiEvent(*l.Event)
 		}
 	case lineUser:
-		p.toolResults(l)
+		// A replayed user message is the user's text, not a tool result.
+		if !l.IsReplay {
+			p.toolResults(l)
+		}
 	case lineRateLimit:
 		if l.RateLimit != nil && l.RateLimit.Status != rateLimitAllowed {
 			p.sink(Event{Kind: EventWarning, Text: fmt.Sprintf("Claude Code rate limit status %s, resets at %s", l.RateLimit.Status, resetTime(l.RateLimit.ResetsAt))})
@@ -194,10 +225,14 @@ func (p *parser) handle(data []byte) error {
 	case lineResult:
 		p.result = &l
 	}
+	if p.observe != nil {
+		p.observe(&l)
+	}
 	return nil
 }
 
-// init fails the run unless the tool server connected: Claude Code would carry on without tools.
+// init fails the run unless the tool server connected: Claude Code would carry on without
+// tools. An interactive run sees one init per turn; the version is checked once.
 func (p *parser) init(l streamLine) error {
 	status := statusMissing
 	for _, s := range l.MCPServers {
@@ -208,17 +243,17 @@ func (p *parser) init(l streamLine) error {
 	if status != statusConnected {
 		return fmt.Errorf("claude code could not connect to agent-cli's tool server (status %s)", status)
 	}
-	p.onConnected()
-	p.connected = true
-	if l.Version != "" && olderVersion(l.Version, TestedVersion) {
+	if !p.connected && l.Version != "" && olderVersion(l.Version, TestedVersion) {
 		p.sink(Event{Kind: EventWarning, Text: fmt.Sprintf("Claude Code %s is older than the tested version %s", l.Version, TestedVersion)})
 	}
+	p.onConnected()
+	p.connected = true
 	p.waiting()
 	return nil
 }
 
 func (p *parser) waiting() {
-	if p.ctx.Err() == nil {
+	if p.ctx.Err() == nil && !p.interrupting {
 		p.sink(Event{Kind: EventWaiting})
 	}
 }

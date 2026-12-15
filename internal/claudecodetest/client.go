@@ -9,14 +9,22 @@ import (
 	"strings"
 )
 
+// notification is the id rpc takes for a message without one.
+const notification = 0
+
+func (f *fake) newID() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.nextID++
+	return f.nextID
+}
+
 // rpc posts one JSON-RPC message; a notification has no id and expects no body.
-func (f *fake) rpc(method string, params any, notify bool) (json.RawMessage, error) {
+func (f *fake) rpc(method string, params any, id int) (json.RawMessage, error) {
 	msg := map[string]any{"jsonrpc": "2.0", "method": method, "params": params}
+	notify := id == notification
 	if !notify {
-		f.mu.Lock()
-		f.nextID++
-		msg["id"] = f.nextID
-		f.mu.Unlock()
+		msg["id"] = id
 	}
 	body, _ := json.Marshal(msg)
 	req, _ := http.NewRequest(http.MethodPost, f.url, bytes.NewReader(body))
@@ -63,13 +71,13 @@ func (f *fake) connect() error {
 	}
 	srv := cfg.MCPServers[serverName]
 	f.url, f.rec.Token = srv.URL, strings.TrimPrefix(srv.Headers["Authorization"], "Bearer ")
-	if _, err := f.rpc("initialize", map[string]any{"protocolVersion": "2025-11-25"}, false); err != nil {
+	if _, err := f.rpc("initialize", map[string]any{"protocolVersion": "2025-11-25"}, f.newID()); err != nil {
 		return err
 	}
-	if _, err := f.rpc("notifications/initialized", nil, true); err != nil {
+	if _, err := f.rpc("notifications/initialized", nil, notification); err != nil {
 		return err
 	}
-	res, err := f.rpc("tools/list", nil, false)
+	res, err := f.rpc("tools/list", nil, f.newID())
 	if err != nil {
 		return err
 	}
@@ -79,8 +87,8 @@ func (f *fake) connect() error {
 	return err
 }
 
-func (f *fake) callTool(c Call) string {
-	res, err := f.rpc("tools/call", map[string]any{"name": c.Name, "arguments": c.Args}, false)
+func (f *fake) callTool(id int, c Call) string {
+	res, err := f.rpc("tools/call", map[string]any{"name": c.Name, "arguments": c.Args}, id)
 	text := ""
 	if err != nil {
 		text = "rpc error: " + err.Error()

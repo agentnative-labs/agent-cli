@@ -22,11 +22,13 @@ const (
 	binaryName    = "claude"
 	recordPrefix  = "fake-claude-"
 	recordExt     = ".json"
+	tempExt       = ".tmp"
 	toolPrefix    = "mcp__agentcli__"
 	serverName    = "agentcli"
 	connected     = "connected"
 	failed        = "failed"
 	flagMCPConfig = "--mcp-config"
+	flagReplay    = "--replay-user-messages"
 	// sessionDir under HOME holds one empty file per session the fake stored.
 	sessionDir = "fake-claude-sessions"
 	// configWait bounds how long the fake waits for the bridge to remove its MCP config.
@@ -57,6 +59,15 @@ type Script struct {
 	NoResult bool    `json:"no_result,omitempty"`
 	Stderr   string  `json:"stderr,omitempty"`
 	ExitCode int     `json:"exit_code,omitempty"`
+	// The settings below apply to the whole process and are read from the first line only.
+	// LateCompletion prints the completed lifecycle lines after the result instead of before.
+	LateCompletion bool `json:"late_completion,omitempty"`
+	// IgnoreLines acknowledges later user lines as queued and never takes them up.
+	IgnoreLines bool `json:"ignore_lines,omitempty"`
+	// LateInterrupt acts on an interrupt request only in the next turn, which waits for it; AwaitLines counts the request.
+	LateInterrupt bool `json:"late_interrupt,omitempty"`
+	// LateTakeUp takes later user lines up only once stdin is closed.
+	LateTakeUp bool `json:"late_take_up,omitempty"`
 }
 
 // Turn is one API message: text, then tool calls run concurrently or one by one.
@@ -67,11 +78,16 @@ type Turn struct {
 	Parallel bool   `json:"parallel,omitempty"`
 	// ResultsFirst prints the tool results before message_stop.
 	ResultsFirst bool `json:"results_first,omitempty"`
+	// AwaitLines holds the message, after its text or after its calls returned, until that
+	// many user lines after the first have arrived (or 5 s passed), as a long stream or tool would.
+	AwaitLines int `json:"await_lines,omitempty"`
 }
 
 type Call struct {
 	Name string          `json:"name"`
 	Args json.RawMessage `json:"args"`
+	// NoCancel sends no notifications/cancelled for the call when an interrupt abandons it.
+	NoCancel bool `json:"no_cancel,omitempty"`
 }
 
 type Result struct {
@@ -107,7 +123,14 @@ type Record struct {
 	Results    []string          `json:"results"`
 	// RawResults are the tools/call results as received, in the order of Results.
 	RawResults []json.RawMessage `json:"raw_results"`
-	Done       bool              `json:"done"`
+	// Input is the type of every stdin line in arrival order. Lines are the texts of the
+	// user lines after the first; Interrupts counts interrupt control requests; StdinClosed
+	// means stdin reached EOF.
+	Input       []string `json:"input"`
+	Lines       []string `json:"lines"`
+	Interrupts  int      `json:"interrupts"`
+	StdinClosed bool     `json:"stdin_closed"`
+	Done        bool     `json:"done"`
 }
 
 // Flag returns the value after name in Args.
@@ -173,6 +196,15 @@ type fake struct {
 	rec    Record
 	url    string
 	nextID int
+	// opts is the first line's script; replay is set by the replay flag.
+	opts   Script
+	replay bool
+	status string
+	inits  int
+	msgs   int
+	in     input
+	// calls tracks tool calls, including those an interrupt abandoned.
+	calls sync.WaitGroup
 }
 
 // SessionPath is where the fake stores the session id; delete it to make a resume fail.
@@ -181,10 +213,13 @@ func SessionPath(home, id string) string {
 }
 
 func runFake(args []string) int {
-	f := &fake{out: bufio.NewWriter(os.Stdout), rec: Record{PID: os.Getpid(), Args: args, Env: os.Environ()}}
+	f := &fake{out: bufio.NewWriter(os.Stdout), rec: Record{PID: os.Getpid(), Args: args, Env: os.Environ()}, replay: slices.Contains(args, flagReplay)}
 	defer func() { _ = f.out.Flush() }()
-	var script Script
-	script, f.rec.Prompt, f.rec.Blocks = readScript()
+	first := f.listen(os.Stdin)
+	f.opts = parseScript(first.Text)
+	f.mu.Lock()
+	f.rec.Prompt, f.rec.Blocks = first.Text, first.Blocks
+	f.mu.Unlock()
 	if id := f.rec.Flag("--resume"); id != "" {
 		if _, err := os.Stat(SessionPath(os.Getenv("HOME"), id)); err != nil {
 			return f.resumeNotFound(id)
@@ -194,43 +229,52 @@ func runFake(args []string) int {
 		_ = os.MkdirAll(filepath.Join(os.Getenv("HOME"), sessionDir), 0o700)
 		_ = os.WriteFile(SessionPath(os.Getenv("HOME"), id), nil, 0o600)
 	}
-	status := connected
+	f.status = connected
 	if err := f.connect(); err != nil {
-		status = failed
+		f.status = failed
 		fmt.Fprintln(os.Stderr, err)
 	}
 	f.save()
-	if script.MCPStatus != "" {
-		status = script.MCPStatus
+	if f.opts.MCPStatus != "" {
+		f.status = f.opts.MCPStatus
 	}
-	f.print(map[string]any{"type": "system", "subtype": "init", "claude_code_version": script.Version,
-		"mcp_servers": []map[string]string{{"name": serverName, "status": status}}})
-	if status == connected {
-		f.waitConfigGone()
-	}
-	if script.RateLimit != "" {
-		f.print(map[string]any{"type": "rate_limit_event", "rate_limit_info": map[string]any{"status": script.RateLimit, "resetsAt": 1797244800}})
-	}
-	if script.LongLine > 0 {
-		f.delta("text_delta", "text", strings.Repeat("x", script.LongLine))
-	}
-	last := ""
-	for i, turn := range script.Turns {
-		f.turn(i, turn)
-		last = turn.Text
-	}
-	if !script.NoResult {
-		res := Result{Subtype: "success", Text: last}
-		if script.Result != nil {
-			res = *script.Result
-		}
-		f.print(map[string]any{"type": "result", "subtype": res.Subtype, "is_error": res.IsError, "result": res.Text})
-	}
+	f.converse(f.opts, first)
+	f.settle()
+	f.mu.Lock()
 	f.rec.Done = true
+	f.mu.Unlock()
 	f.save()
 	_ = f.out.Flush()
-	fmt.Fprint(os.Stderr, script.Stderr)
-	return script.ExitCode
+	fmt.Fprint(os.Stderr, f.opts.Stderr)
+	return f.opts.ExitCode
+}
+
+// init prints a turn's init line; the first one also does the start-up work.
+func (f *fake) init() {
+	f.print(map[string]any{"type": "system", "subtype": "init", "claude_code_version": f.opts.Version,
+		"mcp_servers": []map[string]string{{"name": serverName, "status": f.status}}})
+	if f.inits++; f.inits > 1 {
+		return
+	}
+	if f.status == connected {
+		f.waitConfigGone()
+	}
+	if f.opts.RateLimit != "" {
+		f.print(map[string]any{"type": "rate_limit_event", "rate_limit_info": map[string]any{"status": f.opts.RateLimit, "resetsAt": 1797244800}})
+	}
+	if f.opts.LongLine > 0 {
+		f.delta("text_delta", "text", strings.Repeat("x", f.opts.LongLine))
+	}
+}
+
+// settle waits, bounded, for tool calls an interrupt abandoned, so their results are recorded.
+func (f *fake) settle() {
+	done := make(chan struct{})
+	go func() { f.calls.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(configWait):
+	}
 }
 
 // waitConfigGone records whether the bridge removes the MCP config once it has read the init line.
@@ -255,31 +299,22 @@ func (f *fake) resumeNotFound(id string) int {
 	return 1
 }
 
-// readScript returns the script, taken from the prompt's last line so a transcript
-// block may precede it, the whole prompt and the content blocks.
-func readScript() (Script, string, []Block) {
-	var msg struct {
-		Message struct {
-			Content []Block `json:"content"`
-		} `json:"message"`
-	}
-	line, _ := bufio.NewReader(os.Stdin).ReadBytes('\n')
-	_ = json.Unmarshal(line, &msg)
-	if len(msg.Message.Content) == 0 {
-		return Script{}, "", nil
-	}
-	prompt := msg.Message.Content[0].Text
+// parseScript takes the script from the prompt's last line, so a transcript block may
+// precede it; a plain-text last line becomes a one-turn reply.
+func parseScript(prompt string) Script {
 	last := prompt[strings.LastIndex(prompt, "\n")+1:]
 	var s Script
 	if json.Unmarshal([]byte(last), &s) != nil {
 		s = Script{Turns: []Turn{{Text: last}}}
 	}
-	return s, prompt, msg.Message.Content
+	return s
 }
 
-func (f *fake) turn(i int, t Turn) {
+// turn prints one API message; it reports whether an interrupt ended it.
+func (f *fake) turn(t Turn) bool {
+	f.msgs++
 	usage := map[string]int{"input_tokens": Input, "cache_creation_input_tokens": CacheCreation, "cache_read_input_tokens": CacheRead, "output_tokens": AssistantOutput}
-	f.event(map[string]any{"type": "message_start", "message": map[string]any{"id": fmt.Sprint("msg_", i), "usage": usage}})
+	f.event(map[string]any{"type": "message_start", "message": map[string]any{"id": fmt.Sprint("msg_", f.msgs), "usage": usage}})
 	misleading := map[string]int{"input_tokens": AssistantInput, "output_tokens": AssistantOutput}
 	if t.Thinking != "" {
 		f.delta("thinking_delta", "thinking", t.Thinking)
@@ -288,31 +323,38 @@ func (f *fake) turn(i int, t Turn) {
 		f.delta("text_delta", "text", t.Text)
 		f.print(map[string]any{"type": "assistant", "message": map[string]any{"content": []map[string]string{{"type": "text", "text": t.Text}}, "usage": misleading}})
 	}
+	if len(t.Calls) == 0 {
+		if id, stopped := f.await(t.AwaitLines); stopped {
+			f.interrupted(id, nil)
+			return true
+		}
+		f.stop()
+		return false
+	}
 	ids := make([]string, len(t.Calls))
 	for j, c := range t.Calls {
-		ids[j] = fmt.Sprintf("toolu_%d_%d", i, j)
+		ids[j] = fmt.Sprintf("toolu_%d_%d", f.msgs, j)
 		f.event(map[string]any{"type": "content_block_start", "content_block": map[string]any{"type": "tool_use", "id": ids[j], "name": toolPrefix + c.Name}})
 		f.print(map[string]any{"type": "assistant", "message": map[string]any{"content": []map[string]any{{"type": "tool_use", "id": ids[j]}}, "usage": misleading}})
 	}
 	if !t.ResultsFirst {
 		f.stop()
 	}
-	var wg sync.WaitGroup
-	for j, c := range t.Calls {
-		run := func() {
-			text := f.callTool(c)
-			f.print(map[string]any{"type": "user", "message": map[string]any{"content": []map[string]any{{"type": "tool_result", "tool_use_id": ids[j], "content": text}}}})
-		}
-		if t.Parallel {
-			wg.Go(run)
-		} else {
-			run()
-		}
+	texts, id, stopped := f.runCalls(t)
+	if !stopped {
+		id, stopped = f.await(t.AwaitLines)
 	}
-	wg.Wait()
+	if stopped {
+		f.interrupted(id, ids)
+		return true
+	}
+	for j, text := range texts {
+		f.print(map[string]any{"type": "user", "message": map[string]any{"content": []map[string]any{{"type": "tool_result", "tool_use_id": ids[j], "content": text}}}})
+	}
 	if t.ResultsFirst {
 		f.stop()
 	}
+	return false
 }
 
 func (f *fake) stop() {
@@ -336,9 +378,14 @@ func (f *fake) print(v any) {
 	_ = f.out.Flush()
 }
 
+// save replaces the record whole, since a test may read it while the fake runs; the lock
+// orders concurrent saves, so the last state wins.
 func (f *fake) save() {
 	f.mu.Lock()
+	defer f.mu.Unlock()
 	data, _ := json.Marshal(f.rec)
-	f.mu.Unlock()
-	_ = os.WriteFile(fmt.Sprint(recordPrefix, f.rec.PID, recordExt), data, 0o600)
+	path := fmt.Sprint(recordPrefix, f.rec.PID, recordExt)
+	if os.WriteFile(path+tempExt, data, 0o600) == nil {
+		_ = os.Rename(path+tempExt, path)
+	}
 }

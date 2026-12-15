@@ -14,10 +14,12 @@ const (
 	helpCmds    = "commands"
 	helpNote    = keyShiftEnter + " needs a terminal that reports it (Kitty keyboard protocol); elsewhere it behaves like enter, so use " + keyCtrlJ + "."
 
-	helpSend     = "send (ignored while a turn runs)"
+	helpSend     = "send; while a turn runs, queue the message for the agent"
+	helpSendNow  = "send the queued messages now, interrupting running tools"
+	helpEmpty    = " on empty input"
 	helpNewline  = "newline"
 	helpAttach   = "attach an image from the clipboard"
-	helpCancel   = "cancel the running turn (from the input)"
+	helpCancel   = "cancel the running turn (from the input); queued messages return to it"
 	helpCtrlC    = "cancel the running turn, or quit when idle"
 	helpCtrlD    = "quit when the input is empty"
 	helpList     = "agent list"
@@ -41,6 +43,7 @@ type helpEntry struct{ name, text string }
 var helpBlock = []helpEntry{
 	{helpKeys, ""},
 	{keyEnter, helpSend},
+	{keyEnter + helpEmpty, helpSendNow},
 	{keyShiftEnter + helpKeysSep + keyCtrlJ, helpNewline},
 	{keyCtrlV, helpAttach},
 	{keyEsc, helpCancel},

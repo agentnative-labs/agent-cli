@@ -41,13 +41,16 @@ func TestModelCancelAndFollowUp(t *testing.T) {
 	h.submit("first")
 	h.waitSlowTool()
 
-	h.submit("ignored")
-	if h.m.input.Value() != "ignored" || len(h.srv.Requests()) != 1 {
+	h.submit("queued")
+	if h.m.input.Value() != "" || len(h.srv.Requests()) != 1 {
 		t.Fatalf("enter while running: input %q, %d requests", h.m.input.Value(), len(h.srv.Requests()))
 	}
 	h.send(keyEscMsg)
 	h.until("cancelled turn", h.idle)
-	h.wantPrinted("cancelled")
+	h.wantPrinted("cancelled", queueRestored)
+	if h.m.input.Value() != "queued" {
+		t.Fatalf("queued message not returned to the input: %q", h.m.input.Value())
+	}
 	if !slices.ContainsFunc(plainAll(h.printed), func(s string) bool {
 		return strings.HasPrefix(s, "[slow] "+longPath) && strings.HasSuffix(s, errorMarker)
 	}) {

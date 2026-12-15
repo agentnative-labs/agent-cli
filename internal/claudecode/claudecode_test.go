@@ -218,7 +218,7 @@ func TestWarningsAndLongLine(t *testing.T) {
 	if len(deltas) != 2 || len(deltas[0]) != long {
 		t.Fatalf("long line lost: %d deltas", len(deltas))
 	}
-	if !olderVersion("2.1.9", TestedVersion) || olderVersion("2.1.341", TestedVersion) || olderVersion("2.2.0", TestedVersion) || olderVersion("3", TestedVersion) {
+	if !olderVersion("2.1.9", TestedVersion) || olderVersion("2.1.347", TestedVersion) || olderVersion("2.2.0", TestedVersion) || olderVersion("3", TestedVersion) {
 		t.Fatal("version comparison")
 	}
 }

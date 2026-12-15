@@ -51,29 +51,6 @@ type turnDoneMsg struct {
 	err  error
 }
 
-// eventBuffer is the agent sink. The run appends from many goroutines and the
-// model drains it on ticks, so intake does not depend on Program.Send under load.
-type eventBuffer struct {
-	mu     sync.Mutex
-	events []agent.Event
-}
-
-func (b *eventBuffer) push(ev agent.Event) {
-	b.mu.Lock()
-	b.events = append(b.events, ev)
-	b.mu.Unlock()
-}
-
-// drain returns the buffered events and keeps spare as the next buffer, so two
-// slices are reused instead of allocating per tick.
-func (b *eventBuffer) drain(spare []agent.Event) []agent.Event {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	out := b.events
-	b.events = spare[:0]
-	return out
-}
-
 // runGuard lets Run wait for a turn that is still executing when the program stops
 // without finishing it, so no child process outlives it.
 type runGuard struct {
@@ -139,6 +116,7 @@ type Model struct {
 	full     fullView
 	pending  []string
 	printing int // prints issued and not yet acknowledged
+	queue    queueState
 }
 
 // Run starts the chat on the given terminal. params is the template for every turn;
@@ -354,13 +332,14 @@ func (m *Model) finishTurn(err error) tea.Cmd {
 	}
 	m.running = false
 	m.cancel()
+	lines, next := m.leftovers(err, lines)
 	commit := m.printLines(lines)
 	if m.quitting {
 		// Run writes the idle sequence after the program exits, where it cannot be lost.
 		return tea.Sequence(commit, tea.Quit)
 	}
 	m.progress = false
-	return tea.Sequence(tea.Raw(progressIdle), commit)
+	return tea.Sequence(tea.Raw(progressIdle), commit, m.startNext(next))
 }
 
 func (m *Model) drain(lines []string) []string {

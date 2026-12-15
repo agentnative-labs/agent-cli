@@ -191,7 +191,7 @@ func (s *attachState) clearPending() {
 
 // take selects the attachments for a message without consuming them: those whose placeholder is still in text,
 // in the order they appear there. It returns the prompt (text plus one path line per
-// image), the images and the faint lines for the scrollback.
+// image), the images and the plain text of the faint lines for the scrollback.
 func (s *attachState) take(text string) (string, []llm.Image, []string) {
 	type hit struct {
 		pos int
@@ -210,8 +210,7 @@ func (s *attachState) take(text string) (string, []llm.Image, []string) {
 	for _, h := range hits {
 		prompt += "\n" + fmt.Sprintf(pathLineFormat, h.a.placeholder, h.a.img.Path)
 		images = append(images, llm.Image{MIME: h.a.img.MIME, Data: h.a.img.Data})
-		line := fmt.Sprintf(shownLineFormat, h.a.placeholder, sanitize(filepath.Base(h.a.img.Path)), h.a.img.Width, h.a.img.Height)
-		shown = append(shown, dim.Render(indent+line))
+		shown = append(shown, fmt.Sprintf(shownLineFormat, h.a.placeholder, sanitize(filepath.Base(h.a.img.Path)), h.a.img.Width, h.a.img.Height))
 	}
 	return prompt, images, shown
 }

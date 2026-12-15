@@ -20,6 +20,11 @@ const (
 	EventRunFinished      EventKind = "run_finished"
 	// EventWarning carries a load problem in Text, such as a config that no longer parses.
 	EventWarning EventKind = "warning"
+	// EventUserMessage reports an inbox item appended to the conversation during a turn:
+	// Text as shown, Summary of its attachments, Source.
+	EventUserMessage EventKind = "user_message"
+	// EventInterrupted reports a model request cancelled by an interrupt; its partial reply was dropped.
+	EventInterrupted EventKind = "interrupted"
 )
 
 type Event struct {
@@ -45,6 +50,8 @@ type Event struct {
 	Profile string `json:"profile,omitempty"`
 	// Label is a subagent run's task label, set on its run_started.
 	Label string `json:"label,omitempty"`
+	// Source is where a user_message came from, such as InboxFromUser.
+	Source string `json:"source,omitempty"`
 }
 
 // Sink receives events; it is called from many goroutines and must be safe for that.

@@ -18,11 +18,18 @@ var slashCommands = []string{commandHelp, commandClear, commandQuit}
 func (m *Model) submit() tea.Cmd {
 	text := strings.TrimSpace(m.input.Value())
 	// The text stays in the input; the initial prompt must stay the first message.
-	if m.replaying || (m.running && text != commandHelp) {
+	if m.replaying {
 		return nil
 	}
 	_, profile := profileArg(text)
 	command := profile || slices.Contains(slashCommands, text)
+	if m.running && (text == "" || command && text != commandHelp) {
+		// An empty enter sends the queued messages now; commands other than /help wait for the turn.
+		if text == "" {
+			m.queue.box().RequestInterrupt()
+		}
+		return nil
+	}
 	if m.attach.busy > 0 && !command {
 		m.attach.submitWhenReady = true
 		return nil
@@ -42,6 +49,10 @@ func (m *Model) submit() tea.Cmd {
 	}
 	m.input.Reset()
 	m.attach.clearPending()
+	if m.running {
+		m.enqueue(turn)
+		return nil
+	}
 	return m.startTurn(turn)
 }
 
@@ -104,7 +115,7 @@ func (m *Model) resetSession() []string {
 }
 
 func (m *Model) startTurn(t userTurn) tea.Cmd {
-	lines := append(append([]string{""}, m.reducer.userLines(t.text)...), t.shown...)
+	lines := append(append([]string{""}, m.reducer.userLines(t.text)...), attachmentLines(t.shown)...)
 	if m.title == "" {
 		m.title = session.Title([]llm.Message{{Role: llm.RoleUser, Content: t.text}})
 	}
@@ -116,7 +127,7 @@ func (m *Model) startTurn(t userTurn) tea.Cmd {
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.cancel = cancel
 	params, turn, guard := m.params, m.turn, m.guard
-	params.Prompt, params.Images = t.prompt, t.images
+	params.Prompt, params.Images, params.Inbox = t.prompt, t.images, m.queue.open()
 	run := func() tea.Msg {
 		if !guard.begin() {
 			return turnDoneMsg{turn: turn, err: context.Canceled}

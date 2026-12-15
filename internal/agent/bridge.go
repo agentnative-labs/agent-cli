@@ -11,6 +11,7 @@ import (
 
 	"github.com/semiherdogan/agent-cli/internal/claudecode"
 	"github.com/semiherdogan/agent-cli/internal/config"
+	"github.com/semiherdogan/agent-cli/internal/llm"
 	"github.com/semiherdogan/agent-cli/internal/mcp"
 	"github.com/semiherdogan/agent-cli/internal/tool"
 )
@@ -30,6 +31,7 @@ var bridgeKinds = map[claudecode.EventKind]EventKind{
 	claudecode.EventReasoningDelta:   EventReasoningDelta,
 	claudecode.EventUsage:            EventUsage,
 	claudecode.EventWarning:          EventWarning,
+	claudecode.EventInterrupted:      EventInterrupted,
 }
 
 // dispatch sends the run through Claude Code when its model's provider is of that
@@ -61,7 +63,7 @@ func (r *run) bridge(ctx context.Context, m config.Model) (string, error) {
 		AppendSystemPrompt: m.Provider.AppendsSystemPrompt(),
 		SystemPrompt:       SystemPrompt(r.Definition, r.Cwd, time.Now(), r.Catalog),
 		Prompt:             r.Prompt,
-		Images:             r.promptImages(),
+		Images:             mcpImages(r.Images),
 		Model:              m.ID,
 		Effort:             r.Definition.Effort,
 		MaxTurns:           r.Config.Limits.MaxSteps,
@@ -79,6 +81,10 @@ func (r *run) bridge(ctx context.Context, m config.Model) (string, error) {
 // claude runs Claude Code once and maps its errors; kept is claudecode.Run's.
 func (r *run) claude(ctx context.Context, provider string, p claudecode.Params) (string, bool, error) {
 	text, kept, err := claudecode.Run(ctx, p, func(ev claudecode.Event) {
+		if ev.Kind == claudecode.EventReply {
+			r.bridged = append(r.bridged, llm.Message{Role: llm.RoleAssistant, Content: ev.Text})
+			return
+		}
 		r.emit(Event{Kind: bridgeKinds[ev.Kind], Text: ev.Text, Usage: ev.Usage})
 	})
 	switch {

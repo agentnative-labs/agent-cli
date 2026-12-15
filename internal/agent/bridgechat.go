@@ -19,13 +19,18 @@ const (
 )
 
 // converse runs one turn of the interactive conversation in a stored Claude Code
-// session, which keeps the transcript itself. The conversation records only the user
-// and final assistant texts, also for a failed or cancelled turn, for display and resume.
+// session, which keeps the transcript itself. Messages queued in the inbox meanwhile reach
+// the same process. The conversation records only user texts and each final assistant text,
+// in the order they happened, also for a failed or cancelled turn, for display and resume.
 // The session is recorded only once Claude Code holds it, so a turn that failed before
 // does not leave one behind that the next turn would try to resume.
 func (r *run) converse(ctx context.Context, provider string, p claudecode.Params) (string, error) {
 	conv := r.Conversation
 	cc, history := conv.ClaudeCode, session.WithoutSystem(conv.Messages)
+	if r.Inbox == nil {
+		r.Inbox = &Inbox{}
+	}
+	p.Queue = bridgeQueue{r}
 	var text string
 	var kept bool
 	var err error
@@ -38,18 +43,19 @@ func (r *run) converse(ctx context.Context, provider string, p claudecode.Params
 		}
 	}
 	if !resumed {
+		// Messages written to the failed process were handed back as unsent and go to this one.
+		r.bridged = nil
 		cc = &session.ClaudeCode{ID: session.NewID(), Provider: provider}
 		p.Resume, p.SessionID, p.Prompt = "", cc.ID, withTranscript(history, r.Prompt)
 		text, kept, err = r.claude(ctx, provider, p)
 	}
-	reply := text
+	conv.Messages = append(append(conv.Messages, llm.Message{Role: llm.RoleUser, Content: r.Prompt}), r.bridged...)
 	switch {
 	case ctx.Err() != nil:
-		reply = cancelledResult
+		conv.Messages = append(conv.Messages, llm.Message{Role: llm.RoleAssistant, Content: cancelledResult})
 	case err != nil:
-		reply = errorPrefix + err.Error()
+		conv.Messages = append(conv.Messages, llm.Message{Role: llm.RoleAssistant, Content: errorPrefix + err.Error()})
 	}
-	conv.Messages = append(conv.Messages, llm.Message{Role: llm.RoleUser, Content: r.Prompt}, llm.Message{Role: llm.RoleAssistant, Content: reply})
 	if kept {
 		cc.Seen = len(session.WithoutSystem(conv.Messages))
 		conv.ClaudeCode = cc

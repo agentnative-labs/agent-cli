@@ -67,7 +67,8 @@ func (m *Model) View() tea.View {
 			lines = append(lines, line)
 		}
 	}
-	lines = append(lines, rule(m.width, m.title), m.input.View(), rule(m.width, ""), m.infoLine())
+	lines = append(lines, rule(m.width, m.title), m.input.View(), rule(m.width, ""))
+	lines = append(append(lines, m.queueLines()...), m.infoLine())
 	if m.listVisible() {
 		lines = append(lines, "")
 		lines = append(lines, m.listLines()...)

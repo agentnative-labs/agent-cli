@@ -177,6 +177,8 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 		}
 	case agent.EventRunFinished:
 		out = r.finishRun(run, ev, out)
+	case agent.EventUserMessage, agent.EventInterrupted:
+		out = r.inbound(ev, out)
 	}
 	return out
 }

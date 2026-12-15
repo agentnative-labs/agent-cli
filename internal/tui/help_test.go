@@ -14,7 +14,7 @@ func TestHelpPrintsBlock(t *testing.T) {
 	h := newHarness(t)
 	h.submit(commandHelp)
 	text := strings.Join(h.printed, "\n")
-	for _, want := range []string{keyEnter, keyShiftEnter, keyCtrlJ, keyEsc, keyCtrlC, keyCtrlD, commandHelp, commandClear, commandQuit, helpSend, helpNote} {
+	for _, want := range []string{keyEnter, keyShiftEnter, keyCtrlJ, keyEsc, keyCtrlC, keyCtrlD, commandHelp, commandClear, commandQuit, helpSend, helpNote, keyEnter + helpEmpty, helpSendNow} {
 		if !strings.Contains(text, want) {
 			t.Errorf("help lacks %q:\n%s", want, text)
 		}

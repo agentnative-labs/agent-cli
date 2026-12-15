@@ -76,6 +76,7 @@ What runs where: Claude Code runs the model loop for one agent run, in `-p` stre
 - Claude Code runs the calls of one reply concurrently only for `read`, `bash` and `agent` (marked read-only towards it), and `write` and `edit` one after another.
 - Within one bridged run at most 4 `agent` calls run at the same time; further ones wait. A subagent may use any provider, including this one.
 - The chat's primary agent works on this provider. Claude Code keeps the transcript: the first bridged turn of a chat starts a Claude Code session with `--session-id <uuid>`, later turns pass `--resume <uuid>`. These are ordinary Claude Code session files under `~/.claude/projects/<project path>/`, so they also show up in Claude Code's own resume list for that directory; agent-cli never deletes them. The agent-cli session stores the Claude Code session id and provider name, plus only the user message and the final assistant text of each bridged turn (no tool calls or results), which feed the resume replay, title, `sessions` and any later turn on another provider. A cancelled or failed turn is stored with `cancelled` or the error as its reply, and the next turn resumes the same Claude Code session. `/clear` starts without one.
+- For the chat's primary agent, Claude Code's stdin stays open during the turn, so messages you queue are written to the running process; each one appears in the scrollback when Claude Code hands it to the model, and one turn of agent-cli can span several Claude Code turns. The agent-cli session stores them in that order with the final text of each Claude Code turn; an interrupted Claude Code turn stores no answer. Subagents and `agent-cli run` still send one message and close stdin.
 - Conversation Claude Code has not seen (turns on another provider before a switch through live reload or `--model`, or since the last bridged turn) is sent once, at the start of the next bridged turn, as a `<conversation>` block of earlier user and assistant texts before the new message.
 - If Claude Code cannot resume the stored session (`No conversation found with session ID`: its file was deleted, the chat moved to another directory, or similar), the same turn runs again in a new Claude Code session that gets the whole conversation as such a block, and one warning line says so. Other failures, such as not being logged in or a rate limit, are not retried.
 - The system prompt is passed on every turn with `--system-prompt-snapshot off`, so agent file, AGENTS.md and skill edits apply on the next turn of a resumed session as with other providers. Measured on Claude Code 2.1.341: with the default (`on`), a resumed session keeps the prompt of its first request even when a later launch passes another one.
@@ -160,7 +161,7 @@ Interactive mode takes an optional prompt, accepted only after an explicit `--` 
 
 Without `--json`, the primary agent's text streams to stdout and each finished tool call prints one line to stderr (prefixed with the agent name for subagents). Load warnings go to stderr at start, and new ones found by a reload when they appear (`warning` events in NDJSON). Ctrl-C cancels the run, every running subagent, and running commands.
 
-With `--json`, every event is one JSON line on stdout: `kind`, `run_id`, `parent_run_id` (omitted for the primary agent), `agent` and `time`, plus fields that depend on the kind. `run_started` carries `model`, `context_window`, `profile` (the active profile, omitted when none) and, for a subagent run, `label`, the task label (see Subagents below), and `call_id`, the parent's `agent` tool call that started it. The tool summary in `tool_started` and `tool_finished` for an `agent` call is `agent (model): label`.
+With `--json`, every event is one JSON line on stdout: `kind`, `run_id`, `parent_run_id` (omitted for the primary agent), `agent` and `time`, plus fields that depend on the kind. `run_started` carries `model`, `context_window`, `profile` (the active profile, omitted when none) and, for a subagent run, `label`, the task label (see Subagents below), and `call_id`, the parent's `agent` tool call that started it. The tool summary in `tool_started` and `tool_finished` for an `agent` call is `agent (model): label`. The kinds `user_message` and `interrupted` belong to queued chat messages and never occur in `run`.
 
 ## Chat TUI
 
@@ -194,6 +195,7 @@ Live area, redrawn below it, top to bottom:
 - a dim rule across the full width; once the session has a title (the first message), it sits near the right end, cut to 40 characters
 - the input: a bold `❯ ` and the text, continuation rows indented to the same column, 1 to 8 rows, no border
 - a second dim rule
+- while messages are queued, one faint `queued: <first line>` per message and the hint `enter again to send now · esc cancels the turn`
 - a dim info line: `agent · model · profile · ctx ...`, the model as written (alias when used), the active profile when there is one, and the context meter in its own colour
 - while a turn runs, or after moving into it, a blank line, a faint key hint (when there is a subagent to select) and the agent list
 
@@ -216,7 +218,7 @@ The list is navigable. `down` on the last input line (or with an empty input) mo
 
 | Key | Action |
 | --- | --- |
-| enter | send (ignored while a turn runs, or when the input is empty); in the agent list, open the selected agent's activity full screen |
+| enter | send (ignored when the input is empty); while a turn runs, queue the message for the agent; with an empty input and messages queued, send them now; in the agent list, open the selected agent's activity full screen |
 | ctrl+j, shift+enter | newline (shift+enter needs a terminal that reports it, via the Kitty keyboard protocol; elsewhere it behaves like enter, so use ctrl+j) |
 | ctrl+v | attach an image from the clipboard (macOS); with no image on the clipboard the key pastes text as before |
 | down | on the last input line, enter the agent list; in the list, select the next agent |
@@ -227,6 +229,8 @@ The list is navigable. `down` on the last input line (or with an empty input) mo
 | ctrl+d | quit when the input is empty |
 
 Quitting during a turn cancels it and waits for it to stop, so no command is left running.
+
+Messages typed while a turn runs are queued. Enter composes the message as usual (collapsed pastes expanded, images attached), clears the input and shows it under the input as `queued: ...`. The agent receives it at the first point where the provider allows a user message: after all tool results of the current step, or after its answer, in which case the turn continues instead of ending. While subagents run, that point comes only when they have all finished. Pressing enter again on an empty input sends the queued messages now: the running tools and subagents are interrupted (a tool that finished keeps its result; one cut short says it was interrupted by the user; one that had not started is reported as interrupted), or a reply being streamed is dropped and marked `[interrupted]`, and the agent continues with your messages in the same turn. Each message is printed in the scrollback when the agent receives it. Messages that arrive too late for the turn (it was already ending, or the step limit was reached) start the next turn at once, merged into one message. Esc still cancels the whole turn: queued messages are not sent, their text goes back into the input after anything you typed meanwhile, and their images are lost with a warning. Quitting drops them. Queued messages cannot be edited or removed one by one. With the `claude-code` provider the same applies, with Claude Code deciding the moment: a message queued while a tool runs reaches the model with the tool's result in the same turn, one queued while the answer streams starts another turn right after it in the same Claude Code process, and enter on an empty input interrupts Claude Code's running tools or reply and continues with your messages (a streamed reply is marked `[interrupted]`). A message stays listed as queued until Claude Code actually hands it to the model. Slash commands other than `/help` are not queued; they stay in the input until the turn ends.
 
 #### Attaching images
 

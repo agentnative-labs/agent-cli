@@ -12,6 +12,7 @@ Slices in order.
 6. Tool output reduction (ANSI and carriage return cleanup, repeat collapsing, line and total caps, full-output spill file), AGENTS.md discovery from the git root down to cwd, the TUI layout with rules, info line and agent list, and tolerant session listing. Done.
 7. Claude Code bridge phase 1: a `claude-code` provider type that runs one-shot agent runs (subagents, `agent-cli run`) through the installed Claude Code CLI, with agent-cli's tools served over an in-process MCP server. Done.
 8. Claude Code bridge phase 2: the interactive primary agent through Claude Code session resume, with a transcript block for turns Claude Code has not seen and a new session when a resume fails. Done.
+9. Queued messages on the Claude Code bridge: stdin stays open for the chat's primary, queued messages are written to the running process, and enter on an empty input interrupts it (D62 to D65). Done.
 
 The benchmark slice (cold start, overhead before first request byte, guard overhead per bash call, render cost per streamed token) is no longer in this list: the owner runs the comparison against pi himself.
 
@@ -25,6 +26,7 @@ The benchmark slice (cold start, overhead before first request byte, guard overh
 - Path checks for the file tools in agent-guard (today only shell commands are guarded; the per-agent tool list is the only control for write and edit).
 - Import agent-guard as a library instead of spawning it per bash call, if the measured spawn overhead matters.
 - Outline tool (`index` in maki): return a file's symbols with line ranges so the model reads only the part it needs. Must cover TypeScript, JavaScript, PHP, Python, Go and Rust. Options: a pure-Go tree-sitter port (large dependency, prerelease) or universal-ctags as an optional external binary (names and ranges only, no signatures). Decision pending.
+- Background subagents: runs that continue after the agent call returns and report their result through the primary's inbox with their own `Source` (D61).
 - Codex CLI bridge (codex app-server, host keeps the loop). It plugs in at the `llm` client level, not through the Claude Code bridge. Check the provider's current terms for third-party clients before starting.
 
 ## Not planned

@@ -23,5 +23,6 @@ description = "cp to path"
 run = [
     { task = "test" },
     { task = "build" },
+    "rm -f /Users/semih/.local/bin/agent-cli",
     "cp ./bin/agent-cli /Users/semih/.local/bin",
 ]

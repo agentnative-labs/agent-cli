@@ -81,7 +81,7 @@ func TestRunAgentFlag(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, stderr.String())
 	}
 	req := srv.Requests()[0]
-	if req.Model != "model-h" || !strings.HasPrefix(req.Messages[0].Content, "helper prompt") || len(req.Tools) != 1 {
+	if req.Model != "model-h" || !strings.HasPrefix(req.Messages[0].Content, "helper prompt") || len(req.Tools) != 2 {
 		t.Fatalf("request %+v", req)
 	}
 	if strings.Count(stderr.String(), "warning:") != 1 || !strings.Contains(stderr.String(), `"teleport"`) {
@@ -133,7 +133,7 @@ func TestAgentsCommand(t *testing.T) {
 	}
 	for _, want := range []string{
 		"default (embedded)", "tools: read, write, edit, bash, outline, agent", "subagents: helper",
-		"helper (project)", "model: fake/model-h", "tools: read\n",
+		"helper (project)", "model: fake/model-h", "tools: read, outline\n",
 		"notes (project)", "default.md ignored, embedded definition wins",
 	} {
 		if !strings.Contains(out, want) {

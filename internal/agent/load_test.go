@@ -89,10 +89,10 @@ func TestLoad(t *testing.T) {
 	if d := a["noname"]; d.Description != "named by file" || !d.callAll {
 		t.Errorf("noname %+v", d)
 	}
-	if d := a["list"]; fmt.Sprint(d.Tools) != "[read bash]" || len(d.Callable) != 0 {
+	if d := a["list"]; fmt.Sprint(d.Tools) != "[read outline bash]" || len(d.Callable) != 0 {
 		t.Errorf("list %+v", d)
 	}
-	if d := a["comma"]; fmt.Sprint(d.Tools) != "[read]" || fmt.Sprint(d.Callable) != "[list noname]" {
+	if d := a["comma"]; fmt.Sprint(d.Tools) != "[read outline]" || fmt.Sprint(d.Callable) != "[list noname]" {
 		t.Errorf("comma %+v", d)
 	}
 	d := a["all"]

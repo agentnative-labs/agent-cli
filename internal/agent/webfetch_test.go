@@ -26,7 +26,7 @@ func TestWebFetchToolIsOptIn(t *testing.T) {
 	if len(cat.Warnings) != 0 {
 		t.Fatalf("warnings: %v", cat.Warnings)
 	}
-	if got := cat.Agents["reader"].Tools; fmt.Sprint(got) != "[read webfetch]" {
+	if got := cat.Agents["reader"].Tools; fmt.Sprint(got) != "[read outline webfetch]" {
 		t.Fatalf("reader tools %v", got)
 	}
 	for _, name := range []string{"plain", DefaultName} {

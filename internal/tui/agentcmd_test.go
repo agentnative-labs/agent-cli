@@ -71,7 +71,7 @@ func TestAgentCommandSwitchesForNextTurn(t *testing.T) {
 	h.submit("second")
 	h.until("second turn", h.idle)
 	reqs := h.srv.Requests()
-	if len(reqs) != 2 || !strings.Contains(reqs[1].Messages[0].Content, "reviewer prompt") || len(reqs[1].Tools) != 1 {
+	if len(reqs) != 2 || !strings.Contains(reqs[1].Messages[0].Content, "reviewer prompt") || len(reqs[1].Tools) != 2 {
 		t.Fatalf("second request %+v", reqs[len(reqs)-1])
 	}
 	if len(reqs[1].Messages) < 4 {

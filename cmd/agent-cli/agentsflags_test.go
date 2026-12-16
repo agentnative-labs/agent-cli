@@ -22,7 +22,7 @@ func TestAgentsCommandInstructionsAndProjectAgents(t *testing.T) {
 	out := stdout.String()
 	for _, want := range []string{
 		"quiet (project)\n    model: fake/model\n    tools: \n    subagents: \n    catalog: off\n    instructions: off\n",
-		"boss (project)\n    model: fake/model\n    tools: read, agent\n    subagents: helper\n",
+		"boss (project)\n    model: fake/model\n    tools: read, outline, agent\n    subagents: helper\n",
 		"bad.md: instructions: must be true or false; skipped",
 	} {
 		if !strings.Contains(out, want) {

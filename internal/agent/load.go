@@ -163,6 +163,7 @@ func (h fileHeader) definition(path, body string) (Definition, error) {
 		if err := d.parseTools(items); err != nil {
 			return Definition{}, err
 		}
+		d.Tools = withOutlineAfterRead(d.Tools)
 	}
 	var err error
 	if d.CatalogOff, err = switchedOff(keyCatalog, h.Catalog); err != nil {
@@ -217,6 +218,16 @@ func (d *Definition) parseTools(items []string) error {
 		}
 	}
 	return nil
+}
+
+// withOutlineAfterRead adds the read-only outline tool right after read: it exposes nothing read
+// does not, so an explicit tools list should not need editing for it. Without read it is not implied.
+func withOutlineAfterRead(tools []string) []string {
+	i := slices.Index(tools, tool.ReadName)
+	if i < 0 || slices.Contains(tools, tool.OutlineName) {
+		return tools
+	}
+	return slices.Insert(tools, i+1, tool.OutlineName)
 }
 
 // stringList accepts a YAML list of strings or one comma-separated string;

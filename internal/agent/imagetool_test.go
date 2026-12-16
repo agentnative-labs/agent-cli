@@ -24,7 +24,7 @@ func TestImageToolIsOptIn(t *testing.T) {
 	if len(cat.Warnings) != 0 {
 		t.Fatalf("warnings: %v", cat.Warnings)
 	}
-	if got := cat.Agents["painter"].Tools; fmt.Sprint(got) != "[read image]" {
+	if got := cat.Agents["painter"].Tools; fmt.Sprint(got) != "[read outline image]" {
 		t.Fatalf("painter tools %v", got)
 	}
 	for _, name := range []string{"plain", DefaultName} {

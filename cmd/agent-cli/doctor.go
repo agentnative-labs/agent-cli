@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"text/tabwriter"
 
 	"github.com/semiherdogan/agent-cli/internal/claudecode"
 	"github.com/semiherdogan/agent-cli/internal/config"
@@ -30,10 +29,12 @@ type lookups struct {
 	browser func() (name, path string, ok bool)
 	path    func(command string) (string, error)
 	claude  func(command string) (string, error)
+	// color decides whether the report is coloured; nil means plain.
+	color func(w io.Writer) bool
 }
 
 func realLookups() lookups {
-	return lookups{ctags: tool.FindCtags, browser: tool.FindBrowser, path: exec.LookPath, claude: claudecode.FindBinary}
+	return lookups{ctags: tool.FindCtags, browser: tool.FindBrowser, path: exec.LookPath, claude: claudecode.FindBinary, color: detectColor}
 }
 
 type check struct{ status, item, detail string }
@@ -43,18 +44,6 @@ type report struct{ checks []check }
 
 func (r *report) add(status, item, format string, args ...any) {
 	r.checks = append(r.checks, check{status, item, fmt.Sprintf(format, args...)})
-}
-
-func (r *report) print(w io.Writer) {
-	counts := map[string]int{}
-	tw := tabwriter.NewWriter(w, 0, 0, doctorPadding, ' ', 0)
-	for _, c := range r.checks {
-		counts[c.status]++
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", c.status, c.item, c.detail)
-	}
-	_ = tw.Flush()
-	_, _ = fmt.Fprintf(w, "summary: %d %s, %d %s, %d %s\n",
-		counts[statusOK], statusOK, counts[statusMissing], statusMissing, counts[statusProblem], statusProblem)
 }
 
 // oneLine keeps an error that spans lines, like the example config, on one report line.
@@ -99,7 +88,7 @@ func doctorWith(args []string, stdout, stderr io.Writer, look lookups) int {
 	if e != nil {
 		checkCatalog(&r, e)
 	}
-	r.print(stdout)
+	r.print(stdout, look.color != nil && look.color(stdout))
 	return exitOK
 }
 

@@ -155,7 +155,7 @@ agent-cli run --agent reviewer "review the last change"
 agent-cli run --profile gateway "..."   # this process only
 agent-cli agents              # active profile, loaded agents (model as written and resolved), skills and load warnings
 agent-cli profile [NAME | --clear]   # show the profiles, or store or clear this machine's choice
-agent-cli doctor [--cwd DIR]  # what features need outside the binary: config, key variables (names only), claude command, image_model, agent-guard, ctags, browser, agents and skills
+agent-cli doctor [--cwd DIR]  # what features need outside the binary: config, key variables (names only), claude command, image_model, agent-guard, ctags, browser, agents and skills (status words are coloured on a terminal unless `NO_COLOR` is non-empty or `TERM=dumb`)
 agent-cli version
 ```
 

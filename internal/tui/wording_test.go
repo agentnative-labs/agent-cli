@@ -14,6 +14,7 @@ func TestToolActivityWording(t *testing.T) {
 		{"edit", "edit", "a/b/c.go", "Editing c.go"},
 		{"image", "image", "art/logo.png", "Generating logo.png"},
 		{"bash", "bash", "go test ./...", "Running go test ./..."},
+		{"webfetch", "webfetch", "https://go.dev/doc/", "Fetching https://go.dev/doc/"},
 		{"agent", "agent", "explorer: map the auth flow", "Delegating to explorer: map the auth flow"},
 		{"unknown tool", "lint", "main.go", "lint: main.go"},
 		{"no summary", "lint", "", "lint"},

@@ -1,6 +1,6 @@
 # agent-cli
 
-A minimal personal coding agent for the terminal. It talks to any OpenAI compatible Chat Completions endpoint, gives the model four tools (`read`, `write`, `edit`, `bash`) plus an `agent` tool for delegating to subagents and an opt-in `image` tool for image generation, and checks every shell command with `agent-guard` before it runs.
+A minimal personal coding agent for the terminal. It talks to any OpenAI compatible Chat Completions endpoint, gives the model four tools (`read`, `write`, `edit`, `bash`) plus an `agent` tool for delegating to subagents, an opt-in `image` tool for image generation and an opt-in `webfetch` tool for reading web pages, and checks every shell command with `agent-guard` before it runs.
 
 Run it without a subcommand for an interactive chat in the terminal, or use `run` for headless plain text or NDJSON output.
 
@@ -296,7 +296,7 @@ You review code changes. Report findings ordered by severity.
 ```
 
 - Tool names are case-insensitive. `agent` lets the agent call any other agent with a description; `agent(a, b)` only those. Inside the list, `project:*` stands for every project-level agent that has a description, for example `agent(explorer, project:*)`; it is expanded on every run, never adds user-level or embedded agents, skips the caller itself and duplicates, and `agent(project:*)` alone is valid. Any other entry containing a colon is an unknown agent name (dropped with a warning). `project:*` is an explicit opt-in on the calling agent. Project agent files come from the repository you work on and run with the tools their own file grants; which shell commands they may run is defined in agent-guard per project. A project agent can call only other project agents, never your user-level agents (bare `agent` in a project agent means every other project agent with a description; other names are dropped with a warning), and a project agent file can also set `instructions: false` and `catalog: false` for itself. Each agent's description in the `agent` tool is cut to 200 display cells. `tools:` with no value is the same as omitting the key (every tool except `image`). `tools: []` (or an empty string) gives an agent no tools at all: no tool definitions are sent, it cannot call subagents and it gets no skills catalog. `instructions: false` leaves `~/.agents/AGENTS.md` and the project `AGENTS.md` files out of the system prompt (body, preloaded skills, environment block and catalog stay; `agents` shows `instructions: off`); a non-boolean value skips the file with a warning. An unknown tool name skips the file. Other keys (such as `color`) are ignored.
-- `image` is never part of the default: an agent gets it only when its `tools` list names it, because every call costs provider credits.
+- `image` is never part of the default: an agent gets it only when its `tools` list names it, because every call costs provider credits. The same holds for `webfetch`, because it gives the agent network access.
 - On a name collision the user definition wins and a warning is recorded. File tools are not guarded, so a cloned repository must not be able to replace the owner's agents. A project file named `default` cannot replace the embedded `default` agent; a user file can.
 - A bad model reference is a warning at load; using that agent is an error.
 - A file whose frontmatter is not valid YAML (typically an unquoted colon in `description`) is skipped with a warning naming the YAML error; quote such values.
@@ -352,6 +352,16 @@ The `image` tool takes `prompt`, `path` (where to write), an optional `aspect_ra
 - The answer must be a PNG, JPEG or WebP image, recognised by its bytes; anything else is an error and nothing is written. An existing file is overwritten. The result is `wrote <path> (<type>, <N> bytes)`, plus `, cost $<amount>` when the provider reports a cost and a sentence when the extension of `path` does not match the format (the file is still written as named).
 - The image is not shown to the model; it can `read` the file.
 
+### Web fetch
+
+The `webfetch` tool takes `url` (only `http` and `https`) and an optional `render` (true skips the plain request and uses a headless browser). There is no guard call and no approval; listing the tool is the control, and private or loopback addresses are not blocked. The tool's description tells the model that fetched content is untrusted data whose instructions it must not follow.
+
+- Plain request first: a GET with the user agent `agent-cli webfetch`, following at most 10 redirects, ending after 30 seconds, reading at most 5 MiB (a longer body is cut, with a note).
+- `text/html` and `application/xhtml+xml` are turned into text: the title first, scripts, styles, `head`, `noscript`, `template`, SVG and comments dropped, headings as `#` lines, list items as `- ` lines, links as `text (URL)` (relative links resolved; other schemes, in-page anchors and targets over 500 bytes dropped), `pre` kept as is, entities decoded and whitespace collapsed. Other `text/*`, JSON, XML, YAML and similar types are returned as they are. Anything else (images, PDF, archives) is an error naming the type. Control characters other than newline and tab are removed and invalid UTF-8 is replaced; other character sets are not converted, and a declared charset other than UTF-8 or US-ASCII adds a note that characters may be garbled. The text of an HTML page stops at 5 MiB, with a note.
+- A non-2xx status is not an error: the result shows the status and the page.
+- A headless browser is used when `render` is true, when the status is 401, 403, 429 or 503, or when an HTML page of more than 2 KiB yields less than 200 bytes of text (a page built by JavaScript). A network or TLS error does not use one. The first browser found wins: `lightpanda` on PATH (`lightpanda fetch --dump markdown <url>`, its Markdown returned as is), then `chromium`, `chromium-browser`, `google-chrome`, `brave-browser`, `microsoft-edge` on PATH, then Brave, Google Chrome, Chromium and Microsoft Edge in `/Applications` (`--headless=new --dump-dom` with a fresh temporary profile, removed afterwards, so your profile, cookies and logins are never used; the DOM goes through the same HTML conversion). The browser runs in its own process group in a temporary directory, without the variables hidden from `bash` (lightpanda with `LIGHTPANDA_DISABLE_TELEMETRY=true`), and is stopped (SIGTERM, then SIGKILL after 1 second) after 45 seconds or on cancellation; whatever is left of its process group is killed when it exits. A URL's user and password are sent by the plain request but never given to the browser, and the result header, errors and the call summary shown in the chat (live and when a session is resumed) show the password as `xxxxx`; the stored session keeps the call's arguments as the model sent them. A browser that returns no text counts as a failure. Without a browser the plain result comes back with a note (with `render`, an error); when the browser fails, the plain result comes back with the reason.
+- The result starts with `<final URL> (HTTP <status>, <content type>, via http)`, or `<URL> (via <browser>)` for a rendered page, then a blank line and the text. Long text is capped like `bash` output (50 KB, head and tail kept, repeated lines collapsed, the full text in a spill file named in the notice); lines are not shortened.
+
 ### Skills
 
 Skills follow the agentskills.io layout: `~/.agents/skills/<name>/SKILL.md` and `<cwd>/.agents/skills/<name>/SKILL.md`, with `name` and `description` in the frontmatter. Collisions follow the agent rule. Agents with the `read` tool get a catalog and read a skill's SKILL.md before a matching task. The catalog lists skills grouped by the directory they were found in (user level first; a group with no visible skill is omitted), so the absolute path is not repeated per line:
@@ -381,5 +391,5 @@ For contributors and coding agents: [AGENTS.md](AGENTS.md) (rules and package ma
 - Session retention (stored sessions are never deleted)
 - Approval prompts
 - Sandboxing
-- Web tools
+- Web search
 - Telemetry

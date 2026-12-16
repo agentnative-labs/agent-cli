@@ -152,12 +152,14 @@ func primaryAgent(snap *agent.Snapshot, name string) (agent.Definition, error) {
 
 func newRegistry(cwd string, cfg *config.Config) *tool.Registry {
 	g := guard.Guard{Command: cfg.Guard.Command, Timeout: cfg.Guard.Timeout}
+	secrets := cfg.SecretEnv()
 	return tool.NewRegistry(
 		tool.Read{Cwd: cwd},
 		tool.Write{Cwd: cwd},
 		tool.Edit{Cwd: cwd},
-		tool.Bash{Cwd: cwd, Guard: g, Timeout: cfg.Limits.BashTimeout, MaxTimeout: cfg.Limits.BashMaxTimeout, HiddenEnv: cfg.SecretEnv()},
+		tool.Bash{Cwd: cwd, Guard: g, Timeout: cfg.Limits.BashTimeout, MaxTimeout: cfg.Limits.BashMaxTimeout, HiddenEnv: secrets},
 		imageTool(cwd, cfg),
+		tool.WebFetch{HiddenEnv: secrets},
 	)
 }
 

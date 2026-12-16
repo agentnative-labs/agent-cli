@@ -15,6 +15,8 @@ const (
 	EditName  = "edit"
 	BashName  = "bash"
 	ImageName = "image"
+	// WebFetchName is the opt-in tool that reads a web page.
+	WebFetchName = "webfetch"
 	// AgentName is the subagent tool; the agent package implements it because it runs the agent loop.
 	AgentName = "agent"
 
@@ -34,6 +36,8 @@ const (
 	ArgDescription = "description"
 	ArgAspectRatio = "aspect_ratio"
 	ArgReference   = "reference"
+	ArgURL         = "url"
+	ArgRender      = "render"
 
 	TypeString  = "string"
 	TypeInteger = "integer"
@@ -152,12 +156,15 @@ func Summary(name string, args json.RawMessage) string {
 	if v, ok := agentSummary(name, fields); ok {
 		s = v
 	} else {
-		for _, key := range []string{ArgCommand, ArgPath} {
+		for _, key := range []string{ArgCommand, ArgPath, ArgURL} {
 			if v, ok := fields[key].(string); ok {
 				s = v
 				break
 			}
 		}
+	}
+	if name == WebFetchName {
+		s = redactUserinfo(s)
 	}
 	if i := strings.IndexByte(s, '\n'); i >= 0 {
 		s = s[:i] + " ..."

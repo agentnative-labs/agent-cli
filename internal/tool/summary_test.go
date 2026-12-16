@@ -11,6 +11,10 @@ func TestSummary(t *testing.T) {
 	for _, tc := range []struct{ name, tool, args, want string }{
 		{"command", BashName, `{"command":"ls -la\nmore"}`, "ls -la ..."},
 		{"path", ReadName, `{"path":"a.txt"}`, "a.txt"},
+		{"url", WebFetchName, `{"url":"https://go.dev/doc","render":true}`, "https://go.dev/doc"},
+		{"url password redacted", WebFetchName, `{"url":"https://user:pw@go.dev/doc"}`, "https://user:xxxxx@go.dev/doc"},
+		{"url unparseable redacted", WebFetchName, `{"url":"https://user:pw@go.dev`, `{"url":"https://user:xxxxx@go.dev`},
+		{"url user without password", WebFetchName, `{"url":"https://user@go.dev/"}`, "https://user@go.dev/"},
 		{"agent first prompt line", AgentName, `{"agent":"explorer","prompt":"Repository to inspect\nsecond line"}`, "explorer: Repository to inspect"},
 		{"agent with model", AgentName, `{"agent":"explorer","prompt":"scan","model":"fast"}`, "explorer (fast): scan"},
 		{"agent with description", AgentName, `{"agent":"explorer","prompt":"long prompt text","description":"map the auth flow"}`, "explorer: map the auth flow"},

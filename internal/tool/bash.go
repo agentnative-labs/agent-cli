@@ -56,6 +56,14 @@ func (Bash) Schema() Schema {
 	}
 }
 
+// childEnv is this process's environment without the hidden variables, such as provider keys.
+func childEnv(hidden []string) []string {
+	return slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		name, _, _ := strings.Cut(kv, envSep)
+		return slices.Contains(hidden, name)
+	})
+}
+
 func (t Bash) Run(ctx context.Context, call Call) Result {
 	var a bashArgs
 	if err := json.Unmarshal(call.Args, &a); err != nil {
@@ -76,11 +84,7 @@ func (t Bash) Run(ctx context.Context, call Call) Result {
 	cmd.Dir = t.Cwd
 	cmd.Stdin = nil // os/exec connects a nil Stdin to /dev/null
 	// PWD is inherited from this process; reset it so the shell reports the session cwd.
-	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
-		name, _, _ := strings.Cut(kv, envSep)
-		return slices.Contains(t.HiddenEnv, name)
-	})
-	cmd.Env = append(env, bashExtraEnv, envPWD+envSep+t.Cwd)
+	cmd.Env = append(childEnv(t.HiddenEnv), bashExtraEnv, envPWD+envSep+t.Cwd)
 	// Setsid detaches the child from the terminal a TUI may own and makes it a process group leader.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }

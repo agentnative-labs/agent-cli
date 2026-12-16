@@ -22,6 +22,7 @@ const (
 	verbRunning    = "Running "
 	verbDelegating = "Delegating to "
 	verbGenerating = "Generating "
+	verbFetching   = "Fetching "
 )
 
 // fileVerbs are the tools whose summary is a path; the activity names its base name only.
@@ -45,6 +46,8 @@ func toolActivity(name, summary string) string {
 		return verbRunning + summary
 	case name == tool.AgentName:
 		return verbDelegating + summary
+	case name == tool.WebFetchName:
+		return verbFetching + summary
 	}
 	return name + toolLabelSep + summary
 }

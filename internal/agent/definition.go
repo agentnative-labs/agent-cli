@@ -33,8 +33,8 @@ const (
 var baseTools = []string{tool.ReadName, tool.WriteName, tool.EditName, tool.BashName}
 
 // optInTools may be listed in an agent file but are not given to an agent without a tools
-// list: every image call costs provider credits.
-var optInTools = []string{tool.ImageName}
+// list: every image call costs provider credits, and webfetch gives network access.
+var optInTools = []string{tool.ImageName, tool.WebFetchName}
 
 type Definition struct {
 	Name        string

@@ -22,7 +22,7 @@ const maxBridgedSubagents = 4
 
 // concurrentTools are the tools agent-cli itself runs concurrently; they get the
 // readOnlyHint that Claude Code uses as its switch for parallel calls.
-var concurrentTools = []string{tool.ReadName, tool.BashName, tool.AgentName}
+var concurrentTools = []string{tool.ReadName, tool.BashName, tool.AgentName, tool.WebFetchName}
 
 var bridgeKinds = map[claudecode.EventKind]EventKind{
 	claudecode.EventWaiting:          EventWaiting,

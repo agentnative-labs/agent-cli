@@ -25,7 +25,7 @@ The benchmark slice (cold start, overhead before first request byte, guard overh
 - Image generation is done: the opt-in `image` tool writes an image from the provider's images endpoint to a file (D66).
 - Clipboard images on Linux.
 - Session retention. Stored sessions are never deleted today.
-- `webfetch` tool. Until then agents use curl and lightpanda through bash.
+- Web fetch is done: the opt-in `webfetch` tool reads a page with a plain request and falls back to lightpanda or a headless Chromium family browser (D70).
 - Path checks for the file tools in agent-guard (today only shell commands are guarded; the per-agent tool list is the only control for write and edit).
 - Import agent-guard as a library instead of spawning it per bash call, if the measured spawn overhead matters.
 - Outline tool (`index` in maki): return a file's symbols with line ranges so the model reads only the part it needs. Must cover TypeScript, JavaScript, PHP, Python, Go and Rust. Options: a pure-Go tree-sitter port (large dependency, prerelease) or universal-ctags as an optional external binary (names and ranges only, no signatures). Decision pending.

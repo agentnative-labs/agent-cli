@@ -1,6 +1,6 @@
 # Providers
 
-Two provider types exist (`config.ProviderOpenAI`, `config.ProviderClaudeCode`). User configuration is in [README.md](../README.md); rationale is in [decisions.md](decisions.md) (D2, D22 to D30, D62 to D65).
+Two provider types exist (`config.ProviderOpenAI`, `config.ProviderClaudeCode`). User configuration is in [guide/configuration.md](guide/configuration.md); rationale is in [decisions.md](decisions.md) (D2, D22 to D30, D62 to D65).
 
 ## OpenAI-compatible client (`internal/llm`)
 

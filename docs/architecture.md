@@ -1,6 +1,6 @@
 # Architecture
 
-User-facing behaviour is in [README.md](../README.md); rationale is in [decisions.md](decisions.md).
+User-facing behaviour is in the user guide ([configuration](guide/configuration.md), [chat](guide/chat.md), [agents](guide/agents.md), [tools](guide/tools.md)); rationale is in [decisions.md](decisions.md).
 
 ## Packages
 
@@ -58,7 +58,7 @@ Interrupt: `RequestInterrupt` closes a signal channel that `Take` replaces, so a
 
 ## Images
 
-`Read` sniffs the first bytes with `SniffImage` (`http.DetectContentType`); PNG, JPEG, GIF and WebP go to `ProcessImage(ctx, path, data)` (nil data reads the file): size cap, `image.DecodeConfig` and the dimension limits, a full decode under the process-wide `decodeSlots` semaphore (2), then pass-through or `scaleDown` (`draw.CatmullRom`) and `encodeImage`. A decoder panic is recovered there. The result is `tool.Result.Image` (`tool.Image`: MIME type, bytes, absolute path, size, original type and size); limits and rules are in README.md.
+`Read` sniffs the first bytes with `SniffImage` (`http.DetectContentType`); PNG, JPEG, GIF and WebP go to `ProcessImage(ctx, path, data)` (nil data reads the file): size cap, `image.DecodeConfig` and the dimension limits, a full decode under the process-wide `decodeSlots` semaphore (2), then pass-through or `scaleDown` (`draw.CatmullRom`) and `encodeImage`. A decoder panic is recovered there. The result is `tool.Result.Image` (`tool.Image`: MIME type, bytes, absolute path, size, original type and size); limits and rules are in [guide/tools.md](guide/tools.md#images).
 
 - OpenAI-compatible loop: the tool message holds only the text. `imageMessage` builds one user message per assistant turn with `llm.Message.Images` (each `llm.Image` has a `Label`, `Image from <tool> <base name>:`) and `Synthetic: true`. Neither field has a JSON encoding, so session files cannot contain them. Only `wireMessages` in `client.go` encodes a message with images, as a parts array (content text, then label text and `image_url` data URL per image); a request without images is encoded exactly as before. Removing the synthetic message leaves assistant, tool messages, next message, so `RepairHistory` and the one-tool-message-per-call rule are unchanged.
 - `llm.WithoutImages` is the one strip function: deferred in `loop` (so it also covers a failed request, decisions D33 and D36) and called by `session.Recorder.Save`. `session.Title`, the TUI resume replay and the bridge's `withTranscript` skip synthetic messages.
@@ -117,7 +117,7 @@ Every place that must change, in order:
 4. `concurrentTools` in `internal/agent/bridge.go`: add the name when the tool is safe to run concurrently, so the bridge hints it `readOnlyHint` to Claude Code (the hint is only a concurrency switch, see decisions D25).
 5. `execute` in `internal/agent/run.go`: the loop runs a batch sequentially when it contains `write`, `edit` or `image`; add the name to that check when the tool changes files.
 6. `tool.Summary` in `internal/tool/tool.go`: it shows the `command`, `path` or `url` argument and falls back to the raw arguments, so a tool with another main argument needs a case. The TUI words running tools in `toolActivity` (`internal/tui/wording.go`); without an entry a tool shows as `name: summary`.
-7. README.md (tools, agent `tools` list) and the matching file under `docs/`; tests next to each change.
+7. docs/guide/tools.md and docs/guide/agents.md (tools, agent `tools` list) and the matching file under `docs/`; tests next to each change.
 
 ## Adding an event kind
 
@@ -125,4 +125,4 @@ Every place that must change, in order:
 2. Emit it with `run.emit` in `internal/agent/run.go` (or the file that owns the behaviour, such as `deliver.go`); for a kind that comes from Claude Code, map it in `bridgeKinds` in `internal/agent/bridge.go` (a new `claudecode.EventKind` is produced by the parser in `internal/claudecode/stream.go`).
 3. `Reducer.Apply` in `internal/tui/reducer.go`: handle the kind (an unhandled kind is ignored, but its run id still creates a run entry), plus the rendering it needs ([tui.md](tui.md)).
 4. Headless sinks in `newSink` in `cmd/agent-cli/main.go`: with `--json` every event is encoded as is; without it add a case to the `switch` if the kind should print anything.
-5. README.md: the `--json` paragraph under "Usage" and the TUI section when the kind is visible there; update this file's list of kinds.
+5. docs/guide/chat.md: the `--json` paragraph under "Usage" and the Chat TUI section when the kind is visible there; update this file's list of kinds.

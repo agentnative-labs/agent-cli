@@ -8,7 +8,7 @@ Only mise runs the toolchain: `mise run fmt`, `mise run lint`, `mise run test` (
 ## Rules
 - Lint allows at most 400 lines per `.go` file (tests included) and 80 lines per non-test function. Split files by topic; never raise the limits.
 - No new module dependencies without the owner's approval.
-- A behaviour change updates README.md and the matching file under docs/ in the same change.
+- A behaviour change updates the matching file under docs/guide/ (user facing) and under docs/ (internals) in the same change. README.md changes only when a feature, subcommand or install step is added or removed, and stays under about 150 lines.
 - No magic values: tool names, event kinds, flag and environment names, statuses and limits are named constants.
 - Comments explain why, not what. No to-do markers in comments. No em dash characters anywhere in the repository.
 - Tests never touch the real home, user config, state directory, `~/.agents` or `~/.claude`, and never run the real `claude` binary (one opt-in live test excepted). Locations are injectable for that reason.
@@ -39,4 +39,8 @@ Only mise runs the toolchain: `mise run fmt`, `mise run lint`, `mise run test` (
 - docs/providers.md: when touching internal/llm, the claude-code provider or adding a provider
 - docs/tui.md: when touching internal/tui
 - docs/testing.md: before writing or running tests
-- README.md: user-facing behaviour and configuration
+- docs/guide/configuration.md: when changing the config file, providers, profiles, machine-local config, live reload or the guard contract
+- docs/guide/chat.md: when changing command line usage, the chat TUI, slash commands, attachments, pastes or sessions
+- docs/guide/agents.md: when changing agent files, subagents, instruction loading or skills
+- docs/guide/tools.md: when changing a tool, its output reduction or `doctor`
+- README.md: short overview, install, quick start and the feature and subcommand lists; update only when one is added or removed

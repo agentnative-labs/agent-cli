@@ -1,6 +1,6 @@
 # TUI
 
-`internal/tui`, an inline Bubble Tea v2 program around `agent.Run`. User-visible behaviour is described in [README.md](../README.md) ("Chat TUI"); this file is for changing the code. Rationale: [decisions.md](decisions.md) D16 to D21, D55 to D60, D72.
+`internal/tui`, an inline Bubble Tea v2 program around `agent.Run`. User-visible behaviour is described in [guide/chat.md](guide/chat.md#chat-tui) ("Chat TUI"); this file is for changing the code. Rationale: [decisions.md](decisions.md) D16 to D21, D55 to D60, D72.
 
 ## Layout and what goes where
 

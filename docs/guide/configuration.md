@@ -1,0 +1,141 @@
+# Configuration
+
+How to configure agent-cli: the config file, providers (including the Claude Code provider), profiles, the machine-local overlay, live reload and the guard contract.
+
+- [Config file](#config-file)
+- [Claude Code provider](#claude-code-provider)
+- [Profiles](#profiles)
+- [Machine-local configuration](#machine-local-configuration)
+- [Live reload](#live-reload)
+- [Guard contract](#guard-contract)
+
+## Config file
+
+`$XDG_CONFIG_HOME/agent-cli/config.yaml`, or `~/.config/agent-cli/config.yaml`. Unknown keys are rejected.
+
+```yaml
+default_model: sonnet            # alias or provider/model-id; required
+default_agent: default           # optional; primary agent for `run`
+providers:
+  openrouter:
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY     # name of the env var holding the key
+    headers:                            # optional; values may contain ${ENV_VAR}
+      X-Title: agent-cli
+models:
+  sonnet: openrouter/anthropic/claude-sonnet
+guard:
+  command: agent-guard           # default
+  timeout: 10s                   # default
+limits:
+  max_steps: 100                 # model round trips per run
+  stream_idle_timeout: 180s
+  bash_timeout: 120s
+  bash_max_timeout: 30m
+context:                         # optional; context window in tokens, for the chat's ctx meter
+  sonnet: 200000                 # by alias
+  openrouter/openai/gpt-5: 272000   # or by provider/model-id
+image_model: openrouter/google/gemini-3.1-flash-image   # optional; model for the image tool
+profile: claude                  # optional; the default profile (see Profiles)
+profiles:                        # optional; profile name to aliases
+  claude:
+    primary: claude/fable
+```
+
+A model reference is looked up as an alias of the active profile, then of `models`; one that is neither is split at the first slash: `openrouter/google/gemini-pro` is provider `openrouter`, model `google/gemini-pro`. The `context` window of an agent's model is looked up by the reference as written, then by its resolved `provider/model-id`.
+
+A provider's `type` is `openai` (the default, any Chat Completions endpoint; `base_url` is required) or `claude-code` (below).
+
+The `image_model` key selects the model the opt-in `image` tool uses; see [Image generation](tools.md#image-generation).
+
+## Claude Code provider
+
+A provider of type `claude-code` runs each agent run through the Claude Code CLI installed on the machine.
+
+```yaml
+providers:
+  claude:
+    type: claude-code
+    command: claude                # default; a path, or a name looked up on PATH, ~/.local/bin, /opt/homebrew/bin, /usr/local/bin
+    append_system_prompt: true     # default; false replaces Claude Code's own system prompt
+models:
+  haiku: claude/haiku              # claude/sonnet is provider claude, model sonnet (passed to --model)
+```
+
+The directory of the `command` binary is put first on Claude Code's `PATH` unless it contains whitespace, which breaks Claude Code's keychain lookup; the binary itself is always started by its absolute path.
+
+Only `type`, `command` and `append_system_prompt` are accepted; `base_url`, `api_key_env` and `headers` are a load error. An agent's `effort` is passed as `--effort` and must be one of `low`, `medium`, `high`, `xhigh`, `max`.
+
+What runs where: Claude Code runs the model loop for one agent run, in `-p` stream-json mode with its built-in tools, settings files, CLAUDE.md, auto memory and slash commands disabled, and session files disabled for one-shot runs (subagents, `agent-cli run`). agent-cli starts an MCP server for that run on `127.0.0.1` (random port, random bearer token, requests with an `Origin` header refused) and offers the agent's own tools through it, so every tool call is executed by agent-cli: agent-guard, path locks, output reduction, events and subagents work as with any other provider. The agent's assembled system prompt is appended to Claude Code's (or replaces it), `limits.max_steps` becomes `--max-turns`, and the token is passed in a temporary 0600 file, never on the command line. The process gets a minimal environment (no `ANTHROPIC_*` variable; proxy variables are forwarded, with `127.0.0.1` and `localhost` added to `NO_PROXY` and `no_proxy` so the MCP server is reached directly) and its own process group; cancelling the run stops it and every tool call it started.
+
+- Claude Code runs the calls of one reply concurrently only for `read`, `bash` and `agent` (marked read-only towards it), and `write` and `edit` one after another.
+- Within one bridged run at most 4 `agent` calls run at the same time; further ones wait. A subagent may use any provider, including this one.
+- The chat's primary agent works on this provider. Claude Code keeps the transcript: the first bridged turn of a chat starts a Claude Code session with `--session-id <uuid>`, later turns pass `--resume <uuid>`. These are ordinary Claude Code session files under `~/.claude/projects/<project path>/`, so they also show up in Claude Code's own resume list for that directory; agent-cli never deletes them. The agent-cli session stores the Claude Code session id and provider name, plus only the user message and the final assistant text of each bridged turn (no tool calls or results), which feed the resume replay, title, `sessions` and any later turn on another provider. A cancelled or failed turn is stored with `cancelled` or the error as its reply, and the next turn resumes the same Claude Code session. `/clear` starts without one.
+- For the chat's primary agent, Claude Code's stdin stays open during the turn, so messages you queue are written to the running process; each one appears in the scrollback when Claude Code hands it to the model, and one turn of agent-cli can span several Claude Code turns. The agent-cli session stores them in that order with the final text of each Claude Code turn; an interrupted Claude Code turn stores no answer. Subagents and `agent-cli run` still send one message and close stdin.
+- Conversation Claude Code has not seen (turns on another provider before a switch through live reload or `--model`, or since the last bridged turn) is sent once, at the start of the next bridged turn, as a `<conversation>` block of earlier user and assistant texts before the new message.
+- If Claude Code cannot resume the stored session (`No conversation found with session ID`: its file was deleted, the chat moved to another directory, or similar), the same turn runs again in a new Claude Code session that gets the whole conversation as such a block, and one warning line says so. Other failures, such as not being logged in or a rate limit, are not retried.
+- The system prompt is passed on every turn with `--system-prompt-snapshot off`, so agent file, AGENTS.md and skill edits apply on the next turn of a resumed session as with other providers. Measured on Claude Code 2.1.341: with the default (`on`), a resumed session keeps the prompt of its first request even when a later launch passes another one.
+- The system prompt is a command line argument, so it is visible in the process list like any other argument.
+
+Terms: the official binary runs unmodified with the user's own login. agent-cli does not read or forward credentials and does not intercept Claude Code's API traffic. Anthropic's documentation allows a user to sign in to the unmodified binary with their own subscription, and forbids third parties from routing requests through plan credentials on behalf of users. It does not explicitly address a personal tool driving `claude -p`, so using this provider is the user's own decision.
+
+## Profiles
+
+A profile maps role names to models, so one command moves every agent to another provider, for example when a provider's usage limit runs out. Name a role in agent files (`model: worker`) rather than a model, and let the profile decide what the role means:
+
+```yaml
+default_model: primary
+profile: claude                  # the default profile
+profiles:
+  claude:
+    primary: claude/fable
+    worker: claude/sonnet
+    strong: claude/opus
+  gateway:
+    primary: llm-gateway/claude-fable-5-1
+    worker: llm-gateway/deepseek-v4.1-flash
+    strong: llm-gateway/claude-opus-5-5
+models:                          # aliases that do not depend on the profile
+  commit-model: llm-gateway/glm-5.3-flash
+```
+
+- Values are full `provider/model-id` references; a value that names another alias is a load error. A profile name or an alias name (in `profiles` and in `models`) must not be empty or contain whitespace, a slash or a control character; the load error names the key and the file.
+- Resolution of a reference in an agent file, `default_model`, `--model` or the `agent` tool's per-call `model`: the active profile's aliases, then `models`, then `provider/model-id`. An alias in both uses the profile's value. With no profile active everything resolves as without profiles.
+- The active profile is the first of: `--profile NAME` (chat and `run`, this process only); the environment variable `AGENT_CLI_PROFILE`; the name stored for this machine in `$XDG_STATE_HOME/agent-cli/profile` (else `~/.local/state/agent-cli/profile`, never in the config file); the config's `profile`; none. An unknown name from the flag, the variable or `profile` is an error listing the profiles; an unknown stored name is a warning and the next source is used, so a stale state file cannot stop the tool.
+- A profile that lacks an alias another profile defines gives a load warning naming the missing aliases, since switching to it would leave agents unresolvable. An agent whose alias does not resolve under the active profile is reported like any unresolvable model reference.
+- The `agent` tool's per-call `model` offers the aliases of the active profile plus those of `models`.
+- A profile role's model changes with the profile, so key its `context` window by the full `provider/model-id`, not by the role.
+- `agent-cli profile` prints the active profile, where it came from (`flag`, `environment`, `state file`, `config default`, `none`), and every profile with its aliases, the active one marked `*`. `agent-cli profile NAME` checks the name and stores it for this machine (directory created, file mode 0600, atomic write); `agent-cli profile --clear` removes it. With `AGENT_CLI_PROFILE` set they say that it still overrides the stored name. In the chat, `/profile` prints the same summary and `/profile NAME` stores a name like the command.
+- Live: the stored name is read with the configuration at the start of every agent run, so a switch applies from the next chat turn and the next subagent call, in this and every other running agent-cli that is not pinned by `--profile` or `AGENT_CLI_PROFILE`. In a pinned chat `/profile NAME` says so and changes nothing. A running subagent keeps the model it started with. Sessions are not tied to a profile; a resumed one uses the active profile. When the switch moves the chat's primary between a `claude-code` provider and another type, the earlier turns reach the new provider as described under Claude Code provider.
+- Profiles are global, not per project.
+
+## Machine-local configuration
+
+If `config.local.yaml` exists next to `config.yaml`, it is loaded after it and merged over it; this is where providers and aliases that exist on one machine only belong (a company gateway, its key variable), so `config.yaml` can stay identical on every machine and under version control. Same schema and the same unknown-key rule.
+
+```yaml
+# config.local.yaml
+providers:
+  llm-gateway:
+    base_url: https://llm-gateway.example/v1
+    api_key_env: LLM_GATEWAY_API_KEY
+profile: gateway
+```
+
+- `providers`, `models`, `profiles` and `context` merge by key, the local file winning; `profiles` merge per profile and then per alias. A provider entry in the local file replaces the whole entry of that name; its fields are not merged.
+- `default_model`, `default_agent`, `profile`, `image_model` and each field of `guard` and `limits` are overridden where the local file sets them. A value left out or set to its zero value in the local file does not override; to stop using a shared default profile on one machine, select another profile there.
+- A local file with no YAML document (empty, whitespace or only comments) is no overlay: no error, no warning.
+- Checks that need the whole picture (`default_model`, profile values and completeness, the default profile) run on the merged result, so `config.yaml` may refer to a provider only the local file defines: on a machine without it, an agent using it reports `unknown provider` with its name.
+- The local file is read again with the main file at every agent run; an invalid one keeps the last good configuration with one warning, like an invalid main file. Errors and warnings name the file they come from. `agent-cli profile` prints a final `local config: <path>` line when it was loaded.
+
+## Live reload
+
+The config file (with its local overlay and the stored profile), agent files, AGENTS.md files and skills are read again at the start of every agent run: each chat turn, each `run`, and each subagent call. An edit applies from the next run, also within a turn; runs already going keep what they started with. If the config cannot be loaded (for example a half-saved file), the last good configuration stays in use and a warning is shown once; new load warnings for agent and skill files are shown once as well. `--agent` and `--model` stay in force across reloads. If the primary agent's file disappears or breaks, the next turn fails with an error and the chat recovers once the file is fixed.
+
+## Guard contract
+
+Before each `bash` call, agent-cli runs `agent-guard hook generic` with `{"command", "cwd", "agent"}` as JSON on stdin; exit 0 allows the command and exit 2 blocks it with stderr shown to the model. Anything else (missing binary, timeout, other exit codes, a command that is not valid UTF-8) blocks the command. `agent-cli doctor` shows whether the guard command is found.
+
+---
+
+See also: [Chat and sessions](chat.md), [Agents and skills](agents.md), [Tools](tools.md).

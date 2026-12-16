@@ -38,7 +38,7 @@ func TestSubagentToolLinesStayOutOfScrollback(t *testing.T) {
 	s.committed()
 	s.emit(runP, agent.EventToolStarted, call("c2", "bash", "ls"))
 	s.emit(runP, agent.EventToolFinished, call("c2", "bash", "ls"), took(time.Second, false))
-	s.committed("[bash] ls 1.0s")
+	s.committed("bash      ls  1.0s")
 }
 
 func TestSubagentFinishLineWithoutLabelAndWithOne(t *testing.T) {
@@ -71,11 +71,11 @@ func TestActivityLogOrderPartialAndBound(t *testing.T) {
 	s.emit(runA, agent.EventToolFinished, call("a1", "read", "x.go"), took(300*time.Millisecond, false))
 	s.emit(runA, agent.EventTextDelta, text("tail"))
 	s.committed()
-	want := []string{"first", "second", "live[31m", "[read] x.go 0.3s", "tail"}
+	want := []string{"first", "second", "live[31m", "", "  read      x.go", "", "tail"}
 	if got := plainAll(s.detail(runA, activityLogMax)); !slices.Equal(got, want) {
 		t.Fatalf("log %q, want %q", got, want)
 	}
-	if got := plainAll(s.detail(runA, 2)); !slices.Equal(got, want[3:]) {
+	if got := plainAll(s.detail(runA, 3)); !slices.Equal(got, want[4:]) {
 		t.Fatalf("tail of 2: %q", got)
 	}
 

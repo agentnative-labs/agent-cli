@@ -8,7 +8,7 @@ import (
 	"github.com/semiherdogan/agent-cli/internal/agent"
 )
 
-const agentToolLinePrefix = "[agent] "
+const agentToolLinePrefix = "agent     "
 
 func withCallID(id string) func(*agent.Event) { return func(e *agent.Event) { e.CallID = id } }
 
@@ -43,7 +43,7 @@ func TestAgentCallThatStartsNoRunPrintsOneErrorLine(t *testing.T) {
 			s.emit(runP, agent.EventRunStarted)
 			s.emit(runP, agent.EventToolStarted, call("c1", "agent", kind))
 			s.emit(runP, agent.EventToolFinished, call("c1", "agent", kind), took(time.Second, true))
-			want := agentToolLinePrefix + kind + " 1.0s (error)"
+			want := agentToolLinePrefix + kind + "  1.0s (error)"
 			if got := toolLines(s); len(got) != 1 || got[0] != want {
 				t.Fatalf("lines %q, want [%q]", got, want)
 			}

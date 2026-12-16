@@ -87,7 +87,7 @@ func (r *Reducer) replayMessage(msg llm.Message, out []string) []string {
 	}
 	for _, c := range msg.ToolCalls {
 		summary := tool.Summary(c.Function.Name, json.RawMessage(c.Function.Arguments))
-		out = r.blockLine(faintLine(toolHead(sanitize(c.Function.Name), sanitize(summary)), false), out)
+		out = r.blockLine(r.dirs.newToolEntry(c.Function.Name, summary, 0, false).render(), out)
 	}
 	return out
 }

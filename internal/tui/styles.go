@@ -8,6 +8,7 @@ const (
 	colorCode    = lipgloss.Cyan       // palette index 6
 	colorWarning = lipgloss.Yellow     // palette index 3
 	colorError   = lipgloss.Red        // palette index 1
+	colorChange  = lipgloss.Magenta    // palette index 5, tools that change files
 	// colorMarker is the assistant marker; the accent renders as dark violet on some dark themes.
 	colorMarker = lipgloss.BrightGreen // palette index 10
 
@@ -33,6 +34,7 @@ var (
 	styleMarker  = literal.Foreground(colorMarker)
 	styleWarning = lipgloss.NewStyle().Foreground(colorWarning)
 	styleError   = lipgloss.NewStyle().Foreground(colorError)
+	styleChange  = literal.Foreground(colorChange)
 	// styleAccentFaint is the agent name on a finished row.
 	styleAccentFaint = literal.Foreground(colorAccent).Faint(true)
 )

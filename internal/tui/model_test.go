@@ -52,7 +52,7 @@ func TestModelCancelAndFollowUp(t *testing.T) {
 		t.Fatalf("queued message not returned to the input: %q", h.m.input.Value())
 	}
 	if !slices.ContainsFunc(plainAll(h.printed), func(s string) bool {
-		return strings.HasPrefix(s, "[slow] "+longPath) && strings.HasSuffix(s, errorMarker)
+		return strings.HasPrefix(s, "slow      "+longPath) && strings.HasSuffix(s, errorMarker)
 	}) {
 		t.Fatalf("no failed tool line in %q", h.printed)
 	}

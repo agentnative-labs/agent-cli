@@ -35,7 +35,7 @@ func TestFullScreenHoldsPrintsUntilLeft(t *testing.T) {
 		t.Fatalf("%d print calls on leaving, %d still pending", h.prints-calls, len(h.m.pending))
 	}
 	got := plainAll(h.printed[before:])
-	wantOrder := []string{"● primary text", "[read] x.go 1.0s", "✓ explorer · scan files · 2.0s · 0 tokens · 0 tools", "warning: config broke", "12m06s"}
+	wantOrder := []string{"● primary text", "read      x.go  1.0s", "✓ explorer · scan files · 2.0s · 0 tokens · 0 tools", "warning: config broke", "12m06s"}
 	at := -1
 	for _, want := range wantOrder {
 		i := slices.IndexFunc(got, func(l string) bool { return strings.Contains(l, want) })

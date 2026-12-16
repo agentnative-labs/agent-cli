@@ -9,8 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/x/ansi"
-
 	"github.com/semiherdogan/agent-cli/internal/agent"
 	"github.com/semiherdogan/agent-cli/internal/tool"
 )
@@ -88,6 +86,8 @@ type Reducer struct {
 	started map[string]bool
 	// meter outlives turns; only /clear resets its usage.
 	meter Meter
+	// dirs shorten tool summaries; zero until SetDirs.
+	dirs displayDirs
 }
 
 func NewReducer(clock func() time.Time) *Reducer {
@@ -191,12 +191,12 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 func (r *Reducer) toolFinishedLine(run *runState, ev agent.Event, out []string) []string {
 	switch {
 	case run.parent != "":
-		run.log.addLine(toolLine(ev))
+		run.log.addTool(r.toolEntry(ev))
 	case ev.Tool != tool.AgentName:
-		out = r.blockLine(toolLine(ev), out)
+		out = r.blockLine(r.toolEntry(ev).render(), out)
 	default:
 		if ev.IsError && !r.started[ev.CallID] {
-			out = r.blockLine(toolLine(ev), out)
+			out = r.blockLine(r.toolEntry(ev).render(), out)
 		}
 		delete(r.started, ev.CallID)
 	}
@@ -297,14 +297,8 @@ func (r *Reducer) depth(run *runState) int {
 	return d
 }
 
-func toolLine(ev agent.Event) string {
-	return faintLine(toolHead(ev.Tool, ev.Summary)+" "+formatDuration(eventTime(ev)), ev.IsError)
-}
-
-// toolHead keeps a model-chosen tool name to one short line so it cannot forge a separator or marker.
-func toolHead(name, summary string) string {
-	name = ansi.Truncate(strings.Join(strings.Fields(name), " "), toolNameMaxWidth, "")
-	return fmt.Sprintf("[%s] %s", name, summary)
+func (r *Reducer) toolEntry(ev agent.Event) toolEntry {
+	return r.dirs.newToolEntry(ev.Tool, ev.Summary, eventTime(ev), ev.IsError)
 }
 
 func eventTime(ev agent.Event) time.Duration {

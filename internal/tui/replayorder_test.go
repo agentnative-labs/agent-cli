@@ -86,7 +86,7 @@ func TestReplayToolNameStaysOneLine(t *testing.T) {
 	_, got := resumedHarness(t, Options{}, []llm.Message{userMsg("go"), assistantMsg("", llmtest.Call("c1", name, `{"command":"ls"}`))})
 	calls, rules := 0, 0
 	for _, l := range got {
-		if strings.HasPrefix(l, "[bash") {
+		if strings.HasPrefix(l, "bash ") {
 			calls++
 		}
 		if l == resumedRule(replayWidth) {
@@ -95,15 +95,6 @@ func TestReplayToolNameStaysOneLine(t *testing.T) {
 	}
 	if calls != 1 || rules != 1 || len(got) != 4 {
 		t.Fatalf("replay %q", got)
-	}
-}
-
-func TestToolHeadCapsName(t *testing.T) {
-	if got := toolHead("a\r\nb\tc", "s"); got != "[a b c] s" {
-		t.Fatalf("toolHead %q", got)
-	}
-	if got := toolHead(strings.Repeat("n", toolNameMaxWidth+10), "s"); got != "["+strings.Repeat("n", toolNameMaxWidth)+"] s" {
-		t.Fatalf("toolHead %q", got)
 	}
 }
 

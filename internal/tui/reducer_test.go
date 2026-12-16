@@ -216,7 +216,7 @@ func TestReducerToolsStatesAndReset(t *testing.T) {
 	s.status(0, "● main  2 tools  1.0s  1s · 0", "  Running sleep 1  1.0s", "  read  1.0s")
 	s.emit(runP, agent.EventToolFinished, call("t1", "bash", "sleep 1"), took(time.Second, false))
 	s.status(0, "● main  read  1.0s  1s · 0")
-	s.committed("", "[bash] false 1.0s (error)", "[bash] sleep 1 1.0s")
+	s.committed("", "bash      false  1.0s (error)", "bash      sleep 1  1.0s")
 
 	// t3 and the run never report finishing, and a subagent starts without run_started.
 	s.emit(runA, agent.EventToolStarted, call("a1", "bash", "make"))

@@ -78,9 +78,9 @@ func TestReplayOpenAIConversation(t *testing.T) {
 		"❯ list files",
 		"● Let me look.",
 		"",
-		"[bash] ls",
-		"[read] a.go",
-		"[agent] reviewer (fake/m): check it",
+		"bash      ls",
+		"read      a.go",
+		"agent     reviewer (fake/m): check it",
 		"",
 		"● Found two files:",
 		"  - a.go",
@@ -102,7 +102,7 @@ func TestReplayOpenAIConversation(t *testing.T) {
 func TestReplayStyling(t *testing.T) {
 	h, _ := resumedHarness(t, Options{}, openAIConversation())
 	lines := h.printed
-	if lines[1] != h.m.reducer.userLines("list files")[0] || lines[2] != replyPrefix+"Let me look." || lines[4] != dim.Render("[bash] ls") {
+	if lines[1] != h.m.reducer.userLines("list files")[0] || lines[2] != replyPrefix+"Let me look." || lines[4] != styleCode.Render("bash")+"    "+dim.Render("  ls") {
 		t.Fatalf("styled lines %q", lines[:5])
 	}
 }
@@ -160,7 +160,7 @@ func TestReplayControlCharactersRemoved(t *testing.T) {
 	call := llmtest.Call("c1", "bash", `{"command":"`+`x\u001b[31my`+`"}`)
 	h, got := resumedHarness(t, Options{}, []llm.Message{userMsg(evil), assistantMsg(evil, call)})
 	shown := strings.Join(got, "\n")
-	if strings.ContainsAny(shown, controls+"\x1b") || !strings.Contains(shown, "❯ a]52;c;aGk=bc") || !strings.Contains(shown, "[bash] x[31my") {
+	if strings.ContainsAny(shown, controls+"\x1b") || !strings.Contains(shown, "❯ a]52;c;aGk=bc") || !strings.Contains(shown, "bash      x[31my") {
 		t.Fatalf("replay %q", got)
 	}
 	if strings.ContainsAny(strings.Join(h.printed, ""), controls) {

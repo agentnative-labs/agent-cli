@@ -97,6 +97,12 @@ func newHarness(t *testing.T, script ...llmtest.Handler) *harness {
 // newHarnessWith starts the model with opts on conv; a nil conv starts a new conversation.
 func newHarnessWith(t *testing.T, opts Options, conv *agent.Conversation, script ...llmtest.Handler) *harness {
 	t.Helper()
+	return newHarnessTweaked(t, opts, conv, nil, script...)
+}
+
+// newHarnessTweaked is newHarnessWith with a change to the run parameters before the model starts.
+func newHarnessTweaked(t *testing.T, opts Options, conv *agent.Conversation, tweak func(*agent.RunParams), script ...llmtest.Handler) *harness {
+	t.Helper()
 	h := &harness{t: t, srv: llmtest.New(t, script...), clock: newFakeClock(), slow: slowTool{started: make(chan struct{}, 4), release: make(chan struct{})}, msgs: make(chan tea.Msg, 256)}
 	cfg := parseConfig(t, fmt.Sprintf("default_model: fake/model-x\nproviders:\n  fake:\n    base_url: %s\ncontext:\n  fake/model-x: 1000\n", h.srv.URL))
 	params := agent.RunParams{
@@ -106,6 +112,9 @@ func newHarnessWith(t *testing.T, opts Options, conv *agent.Conversation, script
 		Config:       cfg,
 		Client:       llm.NewClient(),
 		Cwd:          t.TempDir(),
+	}
+	if tweak != nil {
+		tweak(&params)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() {

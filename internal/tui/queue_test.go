@@ -74,7 +74,7 @@ func TestQueueWhileRunningDeliversInOrder(t *testing.T) {
 	}
 	close(h.slow.release)
 	h.until("turn end", h.idle)
-	h.inOrder("❯ first", "[slow] "+longPath[:10], "❯ steer one", "  more", "❯ steer two", "● done")
+	h.inOrder("❯ first", "slow      "+longPath[:10], "❯ steer one", "  more", "❯ steer two", "● done")
 	if len(queuedView(h)) != 0 {
 		t.Fatalf("queue still shown: %q", queuedView(h))
 	}

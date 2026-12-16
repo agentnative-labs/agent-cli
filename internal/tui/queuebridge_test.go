@@ -40,7 +40,7 @@ func TestBridgedQueueDeliveredInTurn(t *testing.T) {
 	queueDuringSlowTool(t, h, first, queued)
 	close(h.slow.release)
 	h.until("turn end", h.idle)
-	h.inOrder("❯ "+first, "[slow]", "❯ "+queued, "● two")
+	h.inOrder("❯ "+first, "slow", "❯ "+queued, "● two")
 	if h.m.turn != 1 || len(queuedView(h)) != 0 {
 		t.Fatalf("turn %d, queued view %q", h.m.turn, queuedView(h))
 	}

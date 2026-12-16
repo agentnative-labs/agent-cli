@@ -72,11 +72,11 @@ func TestSpacingBetweenBlocks(t *testing.T) {
 	s.say("again")
 	s.tool("four", true)
 	wantLines(t, s.out(),
-		"[bash] one 1.0s", "[bash] two 1.0s",
+		"bash      one  1.0s", "bash      two  1.0s",
 		"", "● answer",
-		"", "[bash] three 1.0s",
+		"", "bash      three  1.0s",
 		"", "● again",
-		"", "[bash] four 1.0s (error)")
+		"", "bash      four  1.0s (error)")
 }
 
 func TestSpacingBlankLinesOfTheModel(t *testing.T) {
@@ -86,7 +86,7 @@ func TestSpacingBlankLinesOfTheModel(t *testing.T) {
 	s.tool("two", false)
 	s.say("\n  \nlast\n\n")
 	// A run of blank lines inside the text commits as one; those at its edges are not doubled by the spacing rule.
-	wantLines(t, s.out(), "[bash] one 1.0s", "", "● hello", "", "  world", "", "[bash] two 1.0s", "", "● last")
+	wantLines(t, s.out(), "bash      one  1.0s", "", "● hello", "", "  world", "", "bash      two  1.0s", "", "● last")
 }
 
 func TestSpacingSubagentFinishLines(t *testing.T) {
@@ -109,7 +109,7 @@ func TestFenceStateEndsWithTheMessage(t *testing.T) {
 	s.say("```\nunclosed")
 	s.tool("t", false)
 	s.say("**after**\n")
-	wantLines(t, s.out(), "● intro", "    **x**", "", "    # y", "  out b", "  unclosed", "", "[bash] t 1.0s", "", "● after")
+	wantLines(t, s.out(), "● intro", "    **x**", "", "    # y", "  out b", "  unclosed", "", "bash      t  1.0s", "", "● after")
 	last := s.lines[len(s.lines)-1]
 	if last != replyPrefix+styleBold.Render("after") {
 		t.Fatalf("markdown lost after an unclosed fence: %q", last)
@@ -202,8 +202,8 @@ func TestToolAndFinishLineStyles(t *testing.T) {
 	s.emit(runB, agent.EventRunStarted)
 	s.emit(runB, agent.EventRunFinished, took(time.Second, false))
 	want := []string{
-		dim.Render("[bash] ok 1.0s"),
-		dim.Render("[bash] bad 1.0s") + styleError.Render(errorMarker),
+		styleCode.Render("bash") + "    " + dim.Render("  ok  1.0s"),
+		styleCode.Render("bash") + "    " + dim.Render("  bad  1.0s") + styleError.Render(errorMarker),
 		dim.Render("✗ ") + styleAccent.Render("explorer") + dim.Render(" · 1.0s · 0 tokens · 0 tools") + styleError.Render(errorMarker),
 		dim.Render("✓ ") + styleAccent.Render("reviewer") + dim.Render(" · 1.0s · 0 tokens · 0 tools"),
 	}
@@ -273,7 +273,7 @@ func TestRenderedTurnExample(t *testing.T) {
 	wantLines(t, s.out(),
 		"❯ how does it work?",
 		"✓ explorer · scan the module · 9.5s · 0 tokens · 0 tools",
-		"[bash] go test ./... 1.0s",
+		"bash      go test ./...  1.0s",
 		"",
 		"● Result",
 		"  It is fast and uses Run.",

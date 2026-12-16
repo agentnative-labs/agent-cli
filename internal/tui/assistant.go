@@ -50,7 +50,7 @@ func (r *Reducer) commitText(raw, out []string) []string {
 		switch {
 		case !show:
 			m.blankRun = false
-		case strings.TrimSpace(line) == "":
+		case strings.TrimSpace(line) == "" || text == "":
 			if m.started && (inBlock || !m.blankRun) {
 				m.blanks++
 			}
@@ -114,7 +114,7 @@ func (r *Reducer) blockLine(line string, out []string) []string {
 func (r *Reducer) TailView(width int) string {
 	raw := r.tail.partial.String()
 	text, _, show := renderMarkdown(raw, r.msg.fence)
-	if !show || strings.TrimSpace(raw) == "" {
+	if !show || strings.TrimSpace(raw) == "" || text == "" {
 		return ""
 	}
 	prefix := replyIndent

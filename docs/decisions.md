@@ -48,7 +48,7 @@ D18. State logic lives in a pure reducer, separate from the Bubble Tea model. Ev
 
 D19. The scrollback shows the primary agent's conversation only. Subagent tool lines are kept in a bounded per-run log shown in a full-screen view on demand (D56), and each subagent run prints one finish line. Delegating turns flooded the conversation. Code: `internal/tui/activity.go`, `internal/tui/reducer.go` (`finishRun`).
 
-D20. Markdown rendering is limited to a line-based subset (bold with `**`, inline code, headings, fenced blocks) and colours come from the terminal's 16-colour palette so they follow the user's theme. Tables, links, italics and syntax highlighting are out. Code: `internal/tui/markdown.go`, `internal/tui/styles.go`.
+D20. Markdown rendering is limited to a line-based subset (bold with `**`, inline code, headings, fenced blocks) and colours come from the terminal's 16-colour palette so they follow the user's theme. Tables, links, italics and syntax highlighting are out. Block quotes lose their `>` marker and are faint, with nothing added, so text copied from the terminal has no decoration. Code: `internal/tui/markdown.go`, `internal/tui/styles.go`.
 
 D21. The turn summary reports the whole turn (all requests of all agents); the context meter reports only the primary agent's most recent request against the configured context window. There is no compaction; the meter only changes colour at 70 and 90 percent. Code: `internal/tui/reducer.go` (`turnSummary`), `internal/tui/session.go` (`contextMeter`).
 

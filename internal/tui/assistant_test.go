@@ -153,6 +153,46 @@ func TestTailWrapKeepsIndent(t *testing.T) {
 	}
 }
 
+func TestQuoteLoneMarkerIsBlankRow(t *testing.T) {
+	s := newScript(t)
+	s.say("> one\n>\n> two\n> \n>\n> three")
+	wantLines(t, s.out(), "● one", "", "  two", "", "  three")
+}
+
+func TestQuoteWhitespaceOnlyLinesAreBlankRows(t *testing.T) {
+	s := newScript(t)
+	s.say("> a\n>  \n>\t\n> b\n>  ")
+	wantLines(t, s.out(), "● a", "", "  b")
+}
+
+func TestQuoteWrapsFaintWithoutMarker(t *testing.T) {
+	s := newScript(t)
+	s.r.width = 12
+	s.say("> aaaa bbbb cccc dddd eeee\n")
+	rows := s.lines
+	if len(rows) < 3 {
+		t.Fatalf("quote did not wrap: %q", rows)
+	}
+	for _, row := range rows {
+		body := strings.TrimLeft(plain(row), "● ")
+		if strings.HasPrefix(body, ">") || !strings.Contains(row, styleFaint.Render(body)) {
+			t.Errorf("row %q is not faint or keeps the marker", row)
+		}
+	}
+}
+
+func TestQuoteTailAgreesWithCommit(t *testing.T) {
+	s := newScript(t)
+	s.say("> par")
+	if got := plain(s.r.TailView(80)); got != "● par" {
+		t.Fatalf("tail %q", got)
+	}
+	s.say("\n>")
+	if got := s.r.TailView(80); got != "" {
+		t.Fatalf("lone marker shown in the tail: %q", got)
+	}
+}
+
 func TestToolAndFinishLineStyles(t *testing.T) {
 	s := newScript(t)
 	s.tool("ok", false)

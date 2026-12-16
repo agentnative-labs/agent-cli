@@ -39,6 +39,23 @@ type Loader struct {
 	last *Snapshot
 	// shown holds the previous load's warnings, so a problem that persists is reported once.
 	shown map[string]bool
+	// once holds texts already announced through FirstTime, for the life of the process.
+	once map[string]bool
+}
+
+// FirstTime reports whether text has not been seen before. Every run and subagent of a
+// chat shares one Loader, so a warning every claude process repeats is shown once.
+func (l *Loader) FirstTime(text string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.once[text] {
+		return false
+	}
+	if l.once == nil {
+		l.once = map[string]bool{}
+	}
+	l.once[text] = true
+	return true
 }
 
 // Load returns a fresh snapshot and the warnings the previous load did not have. When

@@ -63,6 +63,8 @@ const (
 	EventReasoningDelta
 	EventUsage
 	EventWarning
+	// EventRateLimit is a warning that every claude process repeats, so the caller can show it once.
+	EventRateLimit
 	// EventReply carries the final text of one turn of an interactive run.
 	EventReply
 	// EventInterrupted marks a turn ended by a requested interrupt.
@@ -220,7 +222,7 @@ func (p *parser) handle(data []byte) error {
 		}
 	case lineRateLimit:
 		if l.RateLimit != nil && l.RateLimit.Status != rateLimitAllowed {
-			p.sink(Event{Kind: EventWarning, Text: fmt.Sprintf("Claude Code rate limit status %s, resets at %s", l.RateLimit.Status, resetTime(l.RateLimit.ResetsAt))})
+			p.sink(Event{Kind: EventRateLimit, Text: fmt.Sprintf("Claude Code rate limit status %s, resets at %s", l.RateLimit.Status, resetTime(l.RateLimit.ResetsAt))})
 		}
 	case lineResult:
 		p.result = &l

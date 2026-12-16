@@ -31,6 +31,7 @@ var bridgeKinds = map[claudecode.EventKind]EventKind{
 	claudecode.EventReasoningDelta:   EventReasoningDelta,
 	claudecode.EventUsage:            EventUsage,
 	claudecode.EventWarning:          EventWarning,
+	claudecode.EventRateLimit:        EventWarning,
 	claudecode.EventInterrupted:      EventInterrupted,
 }
 
@@ -83,6 +84,9 @@ func (r *run) claude(ctx context.Context, provider string, p claudecode.Params) 
 	text, kept, err := claudecode.Run(ctx, p, func(ev claudecode.Event) {
 		if ev.Kind == claudecode.EventReply {
 			r.bridged = append(r.bridged, llm.Message{Role: llm.RoleAssistant, Content: ev.Text})
+			return
+		}
+		if ev.Kind == claudecode.EventRateLimit && r.Loader != nil && !r.Loader.FirstTime(ev.Text) {
 			return
 		}
 		r.emit(Event{Kind: bridgeKinds[ev.Kind], Text: ev.Text, Usage: ev.Usage})

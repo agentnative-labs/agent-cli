@@ -210,9 +210,9 @@ func TestWarningsAndLongLine(t *testing.T) {
 	if _, _, err := Run(context.Background(), p, c.sink); err != nil {
 		t.Fatal(err)
 	}
-	warnings := c.texts(EventWarning)
-	if len(warnings) != 2 || !strings.Contains(warnings[0], "2.0.9") || !strings.Contains(warnings[1], "allowed_warning") {
-		t.Fatalf("warnings %q", warnings)
+	warnings, limits := c.texts(EventWarning), c.texts(EventRateLimit)
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "2.0.9") || len(limits) != 1 || !strings.Contains(limits[0], "allowed_warning") {
+		t.Fatalf("warnings %q, rate limits %q", warnings, limits)
 	}
 	deltas := c.texts(EventTextDelta)
 	if len(deltas) != 2 || len(deltas[0]) != long {

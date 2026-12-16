@@ -302,7 +302,7 @@ func TestDurationAlwaysEncoded(t *testing.T) {
 
 func TestDefaultDefinition(t *testing.T) {
 	def := builtinDefault
-	if !guard.ValidAgentName(def.Name) || len(def.Tools) != 4 {
+	if !guard.ValidAgentName(def.Name) || len(def.Tools) != len(baseTools) {
 		t.Fatalf("%+v", def)
 	}
 }

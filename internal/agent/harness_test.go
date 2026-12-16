@@ -109,6 +109,7 @@ func newHarness(t *testing.T, maxSteps int, script ...llmtest.Handler) *harness 
 		Tools: tool.NewRegistry(
 			tool.Read{Cwd: h.dir}, tool.Write{Cwd: h.dir}, tool.Edit{Cwd: h.dir},
 			tool.Bash{Cwd: h.dir, Guard: guard.Guard{Command: "/usr/bin/true", Timeout: time.Second}, Timeout: time.Second, MaxTimeout: time.Second},
+			&tool.Outline{Cwd: h.dir},
 			h.probe,
 		),
 		Config: cfg,

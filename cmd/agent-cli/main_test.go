@@ -132,7 +132,7 @@ func TestAgentsCommand(t *testing.T) {
 		t.Errorf("want one catalog: off line:\n%s", out)
 	}
 	for _, want := range []string{
-		"default (embedded)", "tools: read, write, edit, bash, agent", "subagents: helper",
+		"default (embedded)", "tools: read, write, edit, bash, outline, agent", "subagents: helper",
 		"helper (project)", "model: fake/model-h", "tools: read\n",
 		"notes (project)", "default.md ignored, embedded definition wins",
 	} {

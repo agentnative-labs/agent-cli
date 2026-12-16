@@ -51,7 +51,7 @@ func skillLoader(t *testing.T, url string) *agent.Loader {
 	writeSkill(t, cwd, "deploy", "description: ships it\ndisable-model-invocation: true", deployBody)
 	writeSkill(t, cwd, "esc", `description: "bad\u001b[31m desc"`, "ESC BODY")
 	return &agent.Loader{ConfigPath: path, StateDir: t.TempDir(), Home: home, Cwd: cwd, NewTools: func(*config.Config) *tool.Registry {
-		return tool.NewRegistry(tool.Read{Cwd: cwd}, tool.Write{Cwd: cwd}, tool.Edit{Cwd: cwd}, tool.Bash{Cwd: cwd})
+		return tool.NewRegistry(tool.Read{Cwd: cwd}, tool.Write{Cwd: cwd}, tool.Edit{Cwd: cwd}, tool.Bash{Cwd: cwd}, &tool.Outline{Cwd: cwd})
 	}}
 }
 

@@ -30,7 +30,7 @@ const (
 )
 
 // baseTools are the registry tools an agent can list; the agent tool is handled separately.
-var baseTools = []string{tool.ReadName, tool.WriteName, tool.EditName, tool.BashName}
+var baseTools = []string{tool.ReadName, tool.WriteName, tool.EditName, tool.BashName, tool.OutlineName}
 
 // optInTools may be listed in an agent file but are not given to an agent without a tools
 // list: every image call costs provider credits, and webfetch gives network access.

@@ -15,6 +15,8 @@ const (
 	EditName  = "edit"
 	BashName  = "bash"
 	ImageName = "image"
+	// OutlineName is the tool that lists the symbols of one file with Universal Ctags.
+	OutlineName = "outline"
 	// WebFetchName is the opt-in tool that reads a web page.
 	WebFetchName = "webfetch"
 	// AgentName is the subagent tool; the agent package implements it because it runs the agent loop.

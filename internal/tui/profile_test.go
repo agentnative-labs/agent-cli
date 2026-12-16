@@ -28,7 +28,7 @@ func profileHarness(t *testing.T, script ...llmtest.Handler) (*harness, *agent.L
 		t.Fatal(err)
 	}
 	l := &agent.Loader{ConfigPath: path, StateDir: t.TempDir(), Cwd: dir, NewTools: func(*config.Config) *tool.Registry {
-		return tool.NewRegistry(tool.Read{Cwd: dir}, tool.Write{Cwd: dir}, tool.Edit{Cwd: dir}, tool.Bash{Cwd: dir})
+		return tool.NewRegistry(tool.Read{Cwd: dir}, tool.Write{Cwd: dir}, tool.Edit{Cwd: dir}, tool.Bash{Cwd: dir}, &tool.Outline{Cwd: dir})
 	}}
 	h.m.params.Loader, h.m.params.Definition = l, agent.Definition{Name: agent.DefaultName}
 	return h, l

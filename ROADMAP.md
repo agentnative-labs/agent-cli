@@ -28,7 +28,7 @@ The benchmark slice (cold start, overhead before first request byte, guard overh
 - Web fetch is done: the opt-in `webfetch` tool reads a page with a plain request and falls back to lightpanda or a headless Chromium family browser (D70).
 - Path checks for the file tools in agent-guard (today only shell commands are guarded; the per-agent tool list is the only control for write and edit).
 - Import agent-guard as a library instead of spawning it per bash call, if the measured spawn overhead matters.
-- Outline tool (`index` in maki): return a file's symbols with line ranges so the model reads only the part it needs. Must cover TypeScript, JavaScript, PHP, Python, Go and Rust. Options: a pure-Go tree-sitter port (large dependency, prerelease) or universal-ctags as an optional external binary (names and ranges only, no signatures). Decision pending.
+- Outline is done: the default `outline` tool lists one file's symbols with line ranges through the optional external Universal Ctags, with nothing indexed or cached (D71).
 - Background subagents: runs that continue after the agent call returns and report their result through the primary's inbox with their own `Source` (D61).
 - Codex CLI bridge (codex app-server, host keeps the loop). It plugs in at the `llm` client level, not through the Claude Code bridge. Check the provider's current terms for third-party clients before starting.
 

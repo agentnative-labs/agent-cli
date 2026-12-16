@@ -158,6 +158,7 @@ func newRegistry(cwd string, cfg *config.Config) *tool.Registry {
 		tool.Write{Cwd: cwd},
 		tool.Edit{Cwd: cwd},
 		tool.Bash{Cwd: cwd, Guard: g, Timeout: cfg.Limits.BashTimeout, MaxTimeout: cfg.Limits.BashMaxTimeout, HiddenEnv: secrets},
+		&tool.Outline{Cwd: cwd, HiddenEnv: secrets},
 		imageTool(cwd, cfg),
 		tool.WebFetch{HiddenEnv: secrets},
 	)

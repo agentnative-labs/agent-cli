@@ -1,6 +1,6 @@
 # agent-cli
 
-A minimal personal coding agent for the terminal. It talks to any OpenAI compatible Chat Completions endpoint, gives the model four tools (`read`, `write`, `edit`, `bash`) plus an `agent` tool for delegating to subagents, an opt-in `image` tool for image generation and an opt-in `webfetch` tool for reading web pages, and checks every shell command with `agent-guard` before it runs.
+A minimal personal coding agent for the terminal. It talks to any OpenAI compatible Chat Completions endpoint, gives the model five tools (`read`, `write`, `edit`, `bash`, `outline`) plus an `agent` tool for delegating to subagents, an opt-in `image` tool for image generation and an opt-in `webfetch` tool for reading web pages, and checks every shell command with `agent-guard` before it runs.
 
 Run it without a subcommand for an interactive chat in the terminal, or use `run` for headless plain text or NDJSON output.
 
@@ -287,7 +287,7 @@ name: reviewer                 # optional; defaults to the file name
 description: Reviews diffs for bugs and risky changes.   # needed to be callable as a subagent
 model: sonnet                  # optional; alias or provider/model-id, default default_model
 effort: high                   # optional; sent as reasoning effort
-tools: read, bash, agent(explorer)   # optional; list or comma string, default read, write, edit, bash and agent
+tools: read, bash, agent(explorer)   # optional; list or comma string, default read, write, edit, bash, outline and agent
 skills: [go-style]             # optional; SKILL.md bodies appended to the prompt
 catalog: false                 # optional; false leaves the skills catalog out of the prompt, default true
 instructions: false            # optional; false leaves every AGENTS.md out of the prompt, default true
@@ -351,6 +351,15 @@ The `image` tool takes `prompt`, `path` (where to write), an optional `aspect_ra
 - `path` and `reference` are checked before the request, so a call that would fail locally is not paid for. Redirects are not followed, and a request ends after 3 minutes.
 - The answer must be a PNG, JPEG or WebP image, recognised by its bytes; anything else is an error and nothing is written. An existing file is overwritten. The result is `wrote <path> (<type>, <N> bytes)`, plus `, cost $<amount>` when the provider reports a cost and a sentence when the extension of `path` does not match the format (the file is still written as named).
 - The image is not shown to the model; it can `read` the file.
+
+### Outline
+
+The `outline` tool takes `path` and lists the functions, classes, methods, structs, interfaces, enums, traits, types, constants and top-level variables of that one source file, each with its line range, so the model can `read` only the part it needs with `offset` and `limit`. It is part of the default tool set: it has no network access and changes nothing.
+
+- It needs Universal Ctags with JSON output (`brew install universal-ctags` on macOS, the `universal-ctags` package on Linux). The old BSD `ctags` that macOS ships is not usable and is detected and skipped. Without a usable program the tool returns an error that says what is missing and to read the file directly; the CLI itself works normally.
+- Nothing is indexed, cached or written: every call runs ctags on that one file (`--options=NONE`, so no ctags configuration is read) and reads its output. The program is looked for once per process.
+- The file must be a regular file of at most 2 MiB; ctags ends after 10 seconds. Output lines are `<start>-<end>  <kind> <name><signature>` in source order, nested symbols indented under their scope. Where ctags gives no end line (for example TypeScript, JavaScript, PHP and Rust) only the start line is shown. At most 400 symbols are listed, with a note for the rest.
+- Line numbers describe the file as it is at that moment; after editing the file, call `outline` again before relying on them. A file with no symbols (unknown language, empty, plain text) is not an error.
 
 ### Web fetch
 

@@ -39,22 +39,21 @@ type Loader struct {
 	last *Snapshot
 	// shown holds the previous load's warnings, so a problem that persists is reported once.
 	shown map[string]bool
-	// once holds texts already announced through FirstTime, for the life of the process.
-	once map[string]bool
+	// lastShown is the text most recently let through Changed. A rate limit status can flip
+	// back and forth, so only the latest text is remembered, not every one ever seen.
+	lastShown string
 }
 
-// FirstTime reports whether text has not been seen before. Every run and subagent of a
-// chat shares one Loader, so a warning every claude process repeats is shown once.
-func (l *Loader) FirstTime(text string) bool {
+// Changed reports whether text differs from the last one it let through, and records it.
+// Every run and subagent of a chat shares one Loader, so each change is visible while
+// every claude process repeating the current text stays silent.
+func (l *Loader) Changed(text string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.once[text] {
+	if text == l.lastShown {
 		return false
 	}
-	if l.once == nil {
-		l.once = map[string]bool{}
-	}
-	l.once[text] = true
+	l.lastShown = text
 	return true
 }
 

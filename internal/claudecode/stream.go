@@ -63,7 +63,7 @@ const (
 	EventReasoningDelta
 	EventUsage
 	EventWarning
-	// EventRateLimit is a warning that every claude process repeats, so the caller can show it once.
+	// EventRateLimit is a warning that every claude process repeats; it carries the full text so the caller can show it only when it differs from the last one shown.
 	EventRateLimit
 	// EventReply carries the final text of one turn of an interactive run.
 	EventReply

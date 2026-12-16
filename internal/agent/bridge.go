@@ -86,7 +86,7 @@ func (r *run) claude(ctx context.Context, provider string, p claudecode.Params) 
 			r.bridged = append(r.bridged, llm.Message{Role: llm.RoleAssistant, Content: ev.Text})
 			return
 		}
-		if ev.Kind == claudecode.EventRateLimit && r.Loader != nil && !r.Loader.FirstTime(ev.Text) {
+		if ev.Kind == claudecode.EventRateLimit && r.Loader != nil && !r.Loader.Changed(ev.Text) {
 			return
 		}
 		r.emit(Event{Kind: bridgeKinds[ev.Kind], Text: ev.Text, Usage: ev.Usage})

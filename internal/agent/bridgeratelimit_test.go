@@ -48,7 +48,7 @@ func (h *harness) warningsWith(marker string) int {
 
 func rateScript(s claudecodetest.Script) string { return claudecodetest.Prompt(s) }
 
-func TestBridgedRateLimitWarningShownOncePerText(t *testing.T) {
+func TestBridgedRateLimitWarningRepeatsSilentUntilChanged(t *testing.T) {
 	h := newRateLimitHarness(t)
 	helper := rateScript(claudecodetest.Script{RateLimit: statusWarning, Turns: []claudecodetest.Turn{{Text: "helped"}}})
 	delegating := rateScript(claudecodetest.Script{RateLimit: statusWarning, Turns: []claudecodetest.Turn{
@@ -68,6 +68,18 @@ func TestBridgedRateLimitWarningShownOncePerText(t *testing.T) {
 	}
 	if got := h.warningsWith(rateLimitMarker); got != 2 {
 		t.Fatalf("%d rate limit warnings after a changed status, want 2", got)
+	}
+}
+
+func TestBridgedRateLimitWarningShownAgainAfterFlipBack(t *testing.T) {
+	h := newRateLimitHarness(t)
+	for i, status := range []string{statusWarning, statusRejected, statusWarning} {
+		if _, err := chat(t, h, rateScript(claudecodetest.Script{RateLimit: status, Turns: []claudecodetest.Turn{{Text: "ok"}}})); err != nil {
+			t.Fatal(err)
+		}
+		if got := h.warningsWith(rateLimitMarker); got != i+1 {
+			t.Fatalf("%d rate limit warnings after report %d (%s), want %d", got, i+1, status, i+1)
+		}
 	}
 }
 

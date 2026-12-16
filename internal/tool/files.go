@@ -63,6 +63,11 @@ func canonicalKey(abs string) string {
 	}
 }
 
+// createTemp opens the temp file writeAtomic renames over path, which must already be symlink-resolved.
+func createTemp(path string) (*os.File, error) {
+	return os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
+}
+
 // writeAtomic replaces path through a temp file in the same directory so readers
 // never see a partial file. An existing file keeps its mode; a symlink is written through.
 func writeAtomic(path string, data []byte) error {
@@ -75,7 +80,7 @@ func writeAtomic(path string, data []byte) error {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
+	tmp, err := createTemp(path)
 	if err != nil {
 		return err
 	}

@@ -12,6 +12,7 @@ func TestToolActivityWording(t *testing.T) {
 		{"read with directories", "read", "internal/auth/handler.go", "Reading handler.go"},
 		{"write", "write", "/tmp/out/notes.md", "Writing notes.md"},
 		{"edit", "edit", "a/b/c.go", "Editing c.go"},
+		{"image", "image", "art/logo.png", "Generating logo.png"},
 		{"bash", "bash", "go test ./...", "Running go test ./..."},
 		{"agent", "agent", "explorer: map the auth flow", "Delegating to explorer: map the auth flow"},
 		{"unknown tool", "lint", "main.go", "lint: main.go"},

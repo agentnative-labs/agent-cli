@@ -59,6 +59,9 @@ type Config struct {
 	// Profile names the default profile; Profiles maps a profile name to its aliases.
 	Profile  string                       `yaml:"profile"`
 	Profiles map[string]map[string]string `yaml:"profiles"`
+	// ImageModel is the image tool's model reference. It is resolved where the tool is built,
+	// with the profile selected, so a bad value disables only that tool.
+	ImageModel string `yaml:"image_model"`
 
 	// Active is the profile in effect (empty for none) and ActiveSource where it came from;
 	// both are set by SelectProfile.

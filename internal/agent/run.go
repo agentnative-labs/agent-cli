@@ -274,7 +274,7 @@ func (r *run) execute(ctx context.Context, calls []llm.ToolCall) []tool.Result {
 	ran := make([]bool, len(calls))
 	sequential := false
 	for _, c := range calls {
-		if c.Function.Name == tool.WriteName || c.Function.Name == tool.EditName {
+		if c.Function.Name == tool.WriteName || c.Function.Name == tool.EditName || c.Function.Name == tool.ImageName {
 			sequential = true
 		}
 	}

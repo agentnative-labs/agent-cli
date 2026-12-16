@@ -14,6 +14,7 @@ const (
 	WriteName = "write"
 	EditName  = "edit"
 	BashName  = "bash"
+	ImageName = "image"
 	// AgentName is the subagent tool; the agent package implements it because it runs the agent loop.
 	AgentName = "agent"
 
@@ -31,6 +32,8 @@ const (
 	ArgModel      = "model"
 	// ArgDescription is the agent tool's optional task label.
 	ArgDescription = "description"
+	ArgAspectRatio = "aspect_ratio"
+	ArgReference   = "reference"
 
 	TypeString  = "string"
 	TypeInteger = "integer"

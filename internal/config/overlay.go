@@ -62,6 +62,7 @@ func (c *Config) merge(o *Config) {
 	override(&c.DefaultModel, o.DefaultModel)
 	override(&c.DefaultAgent, o.DefaultAgent)
 	override(&c.Profile, o.Profile)
+	override(&c.ImageModel, o.ImageModel)
 	override(&c.Guard.Command, o.Guard.Command)
 	override(&c.Guard.Timeout, o.Guard.Timeout)
 	override(&c.Limits.MaxSteps, o.Limits.MaxSteps)

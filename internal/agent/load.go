@@ -208,7 +208,7 @@ func (d *Definition) parseTools(items []string) error {
 					d.calls = append(d.calls, name)
 				}
 			}
-		case slices.Contains(baseTools, lower):
+		case slices.Contains(baseTools, lower) || slices.Contains(optInTools, lower):
 			if !slices.Contains(d.Tools, lower) {
 				d.Tools = append(d.Tools, lower)
 			}

@@ -21,6 +21,7 @@ const (
 	verbEditing    = "Editing "
 	verbRunning    = "Running "
 	verbDelegating = "Delegating to "
+	verbGenerating = "Generating "
 )
 
 // fileVerbs are the tools whose summary is a path; the activity names its base name only.
@@ -28,6 +29,7 @@ var fileVerbs = map[string]string{
 	tool.ReadName:  verbReading,
 	tool.WriteName: verbWriting,
 	tool.EditName:  verbEditing,
+	tool.ImageName: verbGenerating,
 }
 
 // toolActivity words a running tool for the agent list and the reply line. The summary of

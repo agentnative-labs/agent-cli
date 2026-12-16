@@ -1,6 +1,6 @@
 # agent-cli
 
-A minimal personal coding agent for the terminal. It talks to any OpenAI compatible Chat Completions endpoint, gives the model four tools (`read`, `write`, `edit`, `bash`) plus an `agent` tool for delegating to subagents, and checks every shell command with `agent-guard` before it runs.
+A minimal personal coding agent for the terminal. It talks to any OpenAI compatible Chat Completions endpoint, gives the model four tools (`read`, `write`, `edit`, `bash`) plus an `agent` tool for delegating to subagents and an opt-in `image` tool for image generation, and checks every shell command with `agent-guard` before it runs.
 
 Run it without a subcommand for an interactive chat in the terminal, or use `run` for headless plain text or NDJSON output.
 
@@ -43,6 +43,7 @@ limits:
 context:                         # optional; context window in tokens, for the chat's ctx meter
   sonnet: 200000                 # by alias
   openrouter/openai/gpt-5: 272000   # or by provider/model-id
+image_model: openrouter/google/gemini-3.1-flash-image   # optional; model for the image tool
 profile: claude                  # optional; the default profile (see Profiles)
 profiles:                        # optional; profile name to aliases
   claude:
@@ -128,7 +129,7 @@ profile: gateway
 ```
 
 - `providers`, `models`, `profiles` and `context` merge by key, the local file winning; `profiles` merge per profile and then per alias. A provider entry in the local file replaces the whole entry of that name; its fields are not merged.
-- `default_model`, `default_agent`, `profile` and each field of `guard` and `limits` are overridden where the local file sets them. A value left out or set to its zero value in the local file does not override; to stop using a shared default profile on one machine, select another profile there.
+- `default_model`, `default_agent`, `profile`, `image_model` and each field of `guard` and `limits` are overridden where the local file sets them. A value left out or set to its zero value in the local file does not override; to stop using a shared default profile on one machine, select another profile there.
 - A local file with no YAML document (empty, whitespace or only comments) is no overlay: no error, no warning.
 - Checks that need the whole picture (`default_model`, profile values and completeness, the default profile) run on the merged result, so `config.yaml` may refer to a provider only the local file defines: on a machine without it, an agent using it reports `unknown provider` with its name.
 - The local file is read again with the main file at every agent run; an invalid one keeps the last good configuration with one warning, like an invalid main file. Errors and warnings name the file they come from. `agent-cli profile` prints a final `local config: <path>` line when it was loaded.
@@ -267,7 +268,7 @@ name: reviewer                 # optional; defaults to the file name
 description: Reviews diffs for bugs and risky changes.   # needed to be callable as a subagent
 model: sonnet                  # optional; alias or provider/model-id, default default_model
 effort: high                   # optional; sent as reasoning effort
-tools: read, bash, agent(explorer)   # optional; list or comma string, default all tools
+tools: read, bash, agent(explorer)   # optional; list or comma string, default read, write, edit, bash and agent
 skills: [go-style]             # optional; SKILL.md bodies appended to the prompt
 catalog: false                 # optional; false leaves the skills catalog out of the prompt, default true
 instructions: false            # optional; false leaves every AGENTS.md out of the prompt, default true
@@ -275,7 +276,8 @@ instructions: false            # optional; false leaves every AGENTS.md out of t
 You review code changes. Report findings ordered by severity.
 ```
 
-- Tool names are case-insensitive. `agent` lets the agent call any other agent with a description; `agent(a, b)` only those. Inside the list, `project:*` stands for every project-level agent that has a description, for example `agent(explorer, project:*)`; it is expanded on every run, never adds user-level or embedded agents, skips the caller itself and duplicates, and `agent(project:*)` alone is valid. Any other entry containing a colon is an unknown agent name (dropped with a warning). `project:*` is an explicit opt-in on the calling agent. Project agent files come from the repository you work on and run with the tools their own file grants; which shell commands they may run is defined in agent-guard per project. A project agent can call only other project agents, never your user-level agents (bare `agent` in a project agent means every other project agent with a description; other names are dropped with a warning), and a project agent file can also set `instructions: false` and `catalog: false` for itself. Each agent's description in the `agent` tool is cut to 200 display cells. `tools:` with no value is the same as omitting the key (all tools). `tools: []` (or an empty string) gives an agent no tools at all: no tool definitions are sent, it cannot call subagents and it gets no skills catalog. `instructions: false` leaves `~/.agents/AGENTS.md` and the project `AGENTS.md` files out of the system prompt (body, preloaded skills, environment block and catalog stay; `agents` shows `instructions: off`); a non-boolean value skips the file with a warning. An unknown tool name skips the file. Other keys (such as `color`) are ignored.
+- Tool names are case-insensitive. `agent` lets the agent call any other agent with a description; `agent(a, b)` only those. Inside the list, `project:*` stands for every project-level agent that has a description, for example `agent(explorer, project:*)`; it is expanded on every run, never adds user-level or embedded agents, skips the caller itself and duplicates, and `agent(project:*)` alone is valid. Any other entry containing a colon is an unknown agent name (dropped with a warning). `project:*` is an explicit opt-in on the calling agent. Project agent files come from the repository you work on and run with the tools their own file grants; which shell commands they may run is defined in agent-guard per project. A project agent can call only other project agents, never your user-level agents (bare `agent` in a project agent means every other project agent with a description; other names are dropped with a warning), and a project agent file can also set `instructions: false` and `catalog: false` for itself. Each agent's description in the `agent` tool is cut to 200 display cells. `tools:` with no value is the same as omitting the key (every tool except `image`). `tools: []` (or an empty string) gives an agent no tools at all: no tool definitions are sent, it cannot call subagents and it gets no skills catalog. `instructions: false` leaves `~/.agents/AGENTS.md` and the project `AGENTS.md` files out of the system prompt (body, preloaded skills, environment block and catalog stay; `agents` shows `instructions: off`); a non-boolean value skips the file with a warning. An unknown tool name skips the file. Other keys (such as `color`) are ignored.
+- `image` is never part of the default: an agent gets it only when its `tools` list names it, because every call costs provider credits.
 - On a name collision the user definition wins and a warning is recorded. File tools are not guarded, so a cloned repository must not be able to replace the owner's agents. A project file named `default` cannot replace the embedded `default` agent; a user file can.
 - A bad model reference is a warning at load; using that agent is an error.
 - A file whose frontmatter is not valid YAML (typically an unquoted colon in `description`) is skipped with a warning naming the YAML error; quote such values.
@@ -321,6 +323,15 @@ Images are shown only during the turn in which they were read. When the turn end
 Images you attach in the chat (see "Attaching images") follow the same rules. On an OpenAI-compatible provider they are sent as image parts of your message; on the `claude-code` provider the stream-json user message carries a text block and one base64 `image` block per attachment, also when the session is resumed. Earlier messages sent to Claude Code as a transcript carry no images. Headless `run` has no way to attach images.
 
 On an OpenAI-compatible provider the images of one model reply's tool calls are sent in one extra user message after the tool results, each preceded by `Image from <tool> <file name>:`. On the `claude-code` provider the image goes into the tool result itself, and Claude Code keeps it in its own transcript for later turns.
+
+### Image generation
+
+The `image` tool takes `prompt`, `path` (where to write), an optional `aspect_ratio` (passed to the provider unchanged, for example `16:9`) and an optional `reference` (an existing PNG, JPEG or WebP to edit or build on). It sends one request to `<base_url>/images` of the provider `image_model` resolves to (with the active profile), with that provider's key and headers, and writes the first image it gets back. Each call costs provider credits.
+
+- Without `image_model`, or with one that does not resolve or names a `claude-code` provider, every call fails with that reason and sends nothing; the rest of the config still loads.
+- `path` and `reference` are checked before the request, so a call that would fail locally is not paid for. Redirects are not followed, and a request ends after 3 minutes.
+- The answer must be a PNG, JPEG or WebP image, recognised by its bytes; anything else is an error and nothing is written. An existing file is overwritten. The result is `wrote <path> (<type>, <N> bytes)`, plus `, cost $<amount>` when the provider reports a cost and a sentence when the extension of `path` does not match the format (the file is still written as named).
+- The image is not shown to the model; it can `read` the file.
 
 ### Skills
 

@@ -26,6 +26,7 @@ The benchmark slice (cold start, overhead before first request byte, guard overh
 - Clipboard images on Linux.
 - Session retention. Stored sessions are never deleted today.
 - Web fetch is done: the opt-in `webfetch` tool reads a page with a plain request and falls back to lightpanda or a headless Chromium family browser (D70).
+- `agent-cli doctor` is done: it reports what the features need outside the binary and never blocks the CLI.
 - Path checks for the file tools in agent-guard (today only shell commands are guarded; the per-agent tool list is the only control for write and edit).
 - Import agent-guard as a library instead of spawning it per bash call, if the measured spawn overhead matters.
 - Outline is done: the default `outline` tool lists one file's symbols with line ranges through the optional external Universal Ctags, with nothing indexed or cached (D71).

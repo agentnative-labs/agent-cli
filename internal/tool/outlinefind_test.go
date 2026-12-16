@@ -62,7 +62,7 @@ func TestOutlineRemembersDiscovery(t *testing.T) {
 
 func TestFindCtagsRejectsBSDCtags(t *testing.T) {
 	e := newFake(t, fakeCtags{version: "ctags: illegal option -- -"})
-	path, version, problem := findCtags(e.tool.lookPath, nil)
+	path, version, problem := findCtags(context.Background(), e.tool.lookPath, nil)
 	if path != "" || version != "" || !strings.Contains(problem, "is not Universal Ctags") || !strings.Contains(problem, "BSD") {
 		t.Fatalf("%q %q %q", path, version, problem)
 	}
@@ -70,7 +70,7 @@ func TestFindCtagsRejectsBSDCtags(t *testing.T) {
 
 func TestFindCtagsRejectsMissingJSON(t *testing.T) {
 	e := newFake(t, fakeCtags{features: "yaml  linked with library for parsing yaml input"})
-	path, _, problem := findCtags(e.tool.lookPath, nil)
+	path, _, problem := findCtags(context.Background(), e.tool.lookPath, nil)
 	if path != "" || !strings.Contains(problem, "built without JSON support") {
 		t.Fatalf("%q %q", path, problem)
 	}
@@ -78,14 +78,14 @@ func TestFindCtagsRejectsMissingJSON(t *testing.T) {
 
 func TestFindCtagsAcceptsUniversalCtagsWithJSON(t *testing.T) {
 	e := newFake(t, fakeCtags{})
-	path, version, problem := findCtags(e.tool.lookPath, nil)
+	path, version, problem := findCtags(context.Background(), e.tool.lookPath, nil)
 	if path != filepath.Join(e.dir, "ctags") || version != fakeVersion || problem != "" {
 		t.Fatalf("%q %q %q", path, version, problem)
 	}
 }
 
 func TestFindCtagsNothingFound(t *testing.T) {
-	path, _, problem := findCtags(func(string) (string, error) { return "", os.ErrNotExist }, nil)
+	path, _, problem := findCtags(context.Background(), func(string) (string, error) { return "", os.ErrNotExist }, nil)
 	if path != "" || problem != ctagsNotFound {
 		t.Fatalf("%q %q", path, problem)
 	}
@@ -107,7 +107,7 @@ func TestFindCtagsTriesCandidatesInOrder(t *testing.T) {
 		}
 		return "", os.ErrNotExist
 	}
-	path, _, problem := findCtags(look, nil)
+	path, _, problem := findCtags(context.Background(), look, nil)
 	if path != paths[universalCtagsName] || problem != "" {
 		t.Fatalf("%q %q", path, problem)
 	}

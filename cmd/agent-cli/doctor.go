@@ -1,0 +1,107 @@
+package main
+
+import (
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/semiherdogan/agent-cli/internal/claudecode"
+	"github.com/semiherdogan/agent-cli/internal/config"
+	"github.com/semiherdogan/agent-cli/internal/tool"
+)
+
+const (
+	cmdDoctor = "doctor"
+
+	statusOK      = "ok"
+	statusMissing = "missing"
+	statusProblem = "problem"
+
+	doctorPadding = 2
+)
+
+// lookups are the lookups for programs outside the binary; tests replace them so no real program is probed.
+type lookups struct {
+	ctags   func(hiddenEnv []string) (path, version, problem string)
+	browser func() (name, path string, ok bool)
+	path    func(command string) (string, error)
+	claude  func(command string) (string, error)
+}
+
+func realLookups() lookups {
+	return lookups{ctags: tool.FindCtags, browser: tool.FindBrowser, path: exec.LookPath, claude: claudecode.FindBinary}
+}
+
+type check struct{ status, item, detail string }
+
+// report collects the lines first so the columns align.
+type report struct{ checks []check }
+
+func (r *report) add(status, item, format string, args ...any) {
+	r.checks = append(r.checks, check{status, item, fmt.Sprintf(format, args...)})
+}
+
+func (r *report) print(w io.Writer) {
+	counts := map[string]int{}
+	tw := tabwriter.NewWriter(w, 0, 0, doctorPadding, ' ', 0)
+	for _, c := range r.checks {
+		counts[c.status]++
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", c.status, c.item, c.detail)
+	}
+	_ = tw.Flush()
+	_, _ = fmt.Fprintf(w, "summary: %d %s, %d %s, %d %s\n",
+		counts[statusOK], statusOK, counts[statusMissing], statusMissing, counts[statusProblem], statusProblem)
+}
+
+// oneLine keeps an error that spans lines, like the example config, on one report line.
+func oneLine(err error) string {
+	first, _, _ := strings.Cut(err.Error(), "\n")
+	return strings.Join(strings.Fields(first), " ")
+}
+
+func doctorCommand(args []string, stdout, stderr io.Writer) int {
+	return doctorWith(args, stdout, stderr, realLookups())
+}
+
+// doctorWith only reports: whatever it finds, the exit code stays 0 so nothing here gates the CLI.
+func doctorWith(args []string, stdout, stderr io.Writer, look lookups) int {
+	fs := flag.NewFlagSet(cmdDoctor, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	cwdFlag := fs.String(flagCwd, "", flagCwdHelp)
+	if err := fs.Parse(args); err != nil {
+		return exitUsage
+	}
+	// A bad --cwd is a usage error, not a config problem: the config itself may be fine.
+	if _, err := resolveCwd(*cwdFlag); err != nil {
+		_, _ = fmt.Fprintf(stderr, "agent-cli: %v\n", err)
+		return exitUsage
+	}
+	var r report
+	var hidden []string
+	e, err := load(*cwdFlag, "")
+	path, _ := config.DefaultPath()
+	if err != nil {
+		r.add(statusProblem, "config", "%s: %s (needed for everything)", path, oneLine(err))
+	} else {
+		cfg := e.snap.Config
+		hidden = cfg.SecretEnv()
+		r.add(statusOK, "config", "%s loaded (needed for everything)", path)
+		checkProviders(&r, cfg, look)
+		checkImageModel(&r, e.cwd, cfg)
+		checkGuard(&r, cfg, look)
+	}
+	checkCtags(&r, hidden, look)
+	checkBrowser(&r, look)
+	if e != nil {
+		checkCatalog(&r, e)
+	}
+	r.print(stdout)
+	return exitOK
+}
+
+// envSet treats an empty value as unset, like Provider.APIKey.
+func envSet(name string) bool { return os.Getenv(name) != "" }

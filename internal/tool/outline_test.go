@@ -51,7 +51,7 @@ func newFake(t *testing.T, f fakeCtags) fakeEnv {
 	script := fmt.Sprintf(`#!/bin/sh
 D=%q
 case "$1" in
---version) echo x >> "$D/versions"; echo %q; echo second line; exit 0;;
+--version) echo x >> "$D/versions"; [ -e "$D/hangprobe" ] && sleep 30; echo %q; echo second line; exit 0;;
 --list-features) echo %q; exit 0;;
 esac
 printf '%%s\n' "$@" > "$D/args"
@@ -122,12 +122,13 @@ func TestOutlineTextOfNestedPythonSymbols(t *testing.T) {
 	res := e.run(t, e.source(t, "a.py", 16))
 	want := strings.Join([]string{
 		"a.py (Python, 16 lines, 6 symbols)",
-		"3  variable X",
+		"3-~4  variable X",
 		"5-13  class A",
 		"7-9    member m(self, a)",
 		"11-13    class Inner",
 		"12-13      member q(self)",
 		"15-16  function top(a, b=1)",
+		outlineEstimateNote,
 		outlineStaleNote,
 	}, "\n")
 	if res.IsError || res.Text != want {
@@ -149,13 +150,16 @@ func TestOutlineTextOfGoSymbols(t *testing.T) {
 	res := e.run(t, e.source(t, "a.go", 24))
 	want := strings.Join([]string{
 		"a.go (Go, 24 lines, 7 symbols)",
-		"5  const Max",
-		"7  var count",
+		"5-~6  const Max",
+		"7-~8  var count",
 		"9-11  struct Server",
 		"13-15  interface Doer",
+		// Do is capped one line before its parent's real end, which leaves only its start line.
 		"14    methodSpec Do(x int)",
-		"17-21    func Start(a int, b string)",
+		// Start lies after Server's real end, so it is flat with its scope as a prefix.
+		"17-21  func main.Server.Start(a int, b string)",
 		"23-23  func main.Other.Z()",
+		outlineEstimateNote,
 		outlineStaleNote,
 	}, "\n")
 	if res.IsError || res.Text != want {
@@ -180,15 +184,16 @@ func TestOutlineKeepsOnlyUsefulSymbols(t *testing.T) {
 	res := e.run(t, e.source(t, "a.ts", 17))
 	want := strings.Join([]string{
 		"a.ts (TypeScript, 17 lines, 8 symbols)",
-		"2  interface Foo",
-		"3    method bar",
-		"5  class Greeter",
-		"8    method greet",
+		"2-~4  interface Foo",
+		"3-~4    method bar",
+		"5-~12  class Greeter",
+		"8-~12    method greet",
 		"13  enum Color",
-		"14  alias Id",
+		"14-~15  alias Id",
 		// p has a scope that matches no listed symbol, so it is flat with the scope as a prefix.
 		`16  variable App\C.p`,
 		"17  variable g",
+		outlineEstimateNote,
 		outlineStaleNote,
 	}, "\n")
 	if res.IsError || res.Text != want {
@@ -204,7 +209,7 @@ func TestOutlineSymbolLimit(t *testing.T) {
 	e := newFake(t, fakeCtags{out: out.String()})
 	res := e.run(t, e.source(t, "big.go", 500))
 	lines := strings.Split(res.Text, "\n")
-	// header, the maximum, the omitted note, the stale note
+	// header, the maximum, the omitted note, the stale note; the estimated last symbol is not shown
 	if len(lines) != outlineMaxSymbols+3 || !strings.Contains(lines[0], "425 symbols") {
 		t.Fatalf("%d lines, header %q", len(lines), lines[0])
 	}
@@ -231,7 +236,7 @@ func TestOutlineCleansFileText(t *testing.T) {
 	if lines[1] != "1  func fx[31m(a, b)" {
 		t.Fatalf("first symbol %q", lines[1])
 	}
-	if want := "2  func g" + long[:outlineMaxSignature] + cutMarker; lines[2] != want {
+	if want := "2-~3  func g" + long[:outlineMaxSignature] + cutMarker; lines[2] != want {
 		t.Fatalf("second symbol %q", lines[2])
 	}
 }

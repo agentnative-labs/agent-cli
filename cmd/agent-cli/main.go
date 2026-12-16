@@ -62,6 +62,7 @@ Usage:
   agent-cli agents [--cwd DIR]
   agent-cli profile [NAME | --clear]   show the profiles, or store the active one for this machine
   agent-cli sessions [--all] [--cwd DIR]
+  agent-cli doctor [--cwd DIR]   report what the features need outside the binary (keys, programs, agents)
   agent-cli version
 `
 
@@ -82,6 +83,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return sessionsCommand(args[1:], stdout, stderr)
 	case cmdProfile:
 		return profileCommand(args[1:], stdout, stderr)
+	case cmdDoctor:
+		return doctorCommand(args[1:], stdout, stderr)
 	case cmdVersion:
 		_, _ = fmt.Fprintln(stdout, version)
 		return exitOK

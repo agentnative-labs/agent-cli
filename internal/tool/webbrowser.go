@@ -63,6 +63,12 @@ type browser struct {
 	lightpanda bool
 }
 
+// FindBrowser reports the name and path of the first browser candidate that exists.
+func FindBrowser() (name, path string, ok bool) {
+	b, ok := WebFetch{}.findBrowser()
+	return b.name, b.path, ok
+}
+
 func (t WebFetch) findBrowser() (browser, bool) {
 	look := t.lookPath
 	if look == nil {

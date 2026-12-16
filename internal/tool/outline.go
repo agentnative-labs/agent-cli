@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -50,10 +51,12 @@ type Outline struct {
 
 	// lookPath finds the ctags candidates; nil means exec.LookPath. Tests inject fakes.
 	lookPath func(string) (string, error)
-	// The program is looked for once per process, so a missing one costs nothing per call.
-	once    sync.Once
-	ctags   string
-	problem string
+	// The program is looked for until a search finishes, then the answer is kept (see program).
+	mu        sync.Mutex
+	found     bool
+	searching chan struct{}
+	ctags     string
+	problem   string
 }
 
 type outlineArgs struct {
@@ -79,23 +82,18 @@ func (t *Outline) Run(ctx context.Context, call Call) Result {
 		return errorf("invalid arguments: %v", err)
 	}
 	path := resolvePath(t.Cwd, a.Path)
-	if err := checkRegular(path, a.Path, false); err != nil {
+	data, err := readSource(path, a.Path)
+	if err != nil {
 		return errorf("%v", err)
 	}
-	if fi, err := os.Stat(path); err != nil {
+	ctags, problem, err := t.program(ctx)
+	if err != nil {
 		return errorf("%v", err)
-	} else if fi.Size() > outlineMaxFile {
-		return errorf(outlineTooBig, a.Path, float64(fi.Size())/mebibyte, outlineMaxFile/mebibyte)
 	}
-	ctags, problem := t.program()
 	if problem != "" {
 		return errorf(outlineMissing, problem)
 	}
 	out, err := t.runCtags(ctx, ctags, path)
-	if err != nil {
-		return errorf("%v", err)
-	}
-	data, err := os.ReadFile(path)
 	if err != nil {
 		return errorf("%v", err)
 	}
@@ -106,15 +104,33 @@ func (t *Outline) Run(ctx context.Context, call Call) Result {
 	return Result{Text: outlineText(a.Path, countLines(data), parseCtagsTags(out.buf), cut)}
 }
 
-func (t *Outline) program() (path, problem string) {
-	t.once.Do(func() {
-		look := t.lookPath
-		if look == nil {
-			look = exec.LookPath
-		}
-		t.ctags, _, t.problem = findCtags(look, t.HiddenEnv)
-	})
-	return t.ctags, t.problem
+// readSource reads the file once through one open handle: it must be a regular file within the
+// size cap, and the read stops one byte past the cap so a file that grows meanwhile cannot fill memory.
+func readSource(path, name string) ([]byte, error) {
+	// The path check comes first so a FIFO or device is never opened; O_NONBLOCK covers a swap after it.
+	if err := checkRegular(path, name, false); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", name)
+	}
+	data, err := io.ReadAll(io.LimitReader(f, outlineMaxFile+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > outlineMaxFile {
+		return nil, fmt.Errorf(outlineTooBig, name, float64(max(fi.Size(), int64(len(data))))/mebibyte, outlineMaxFile/mebibyte)
+	}
+	return data, nil
 }
 
 // runCtags returns ctags' standard output for one file; the path comes last because ctags

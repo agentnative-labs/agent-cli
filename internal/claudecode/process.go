@@ -300,6 +300,9 @@ func environment(bin string) []string {
 	return append(env, envToolLimit+envSep+ms, envToolIdle+envSep+ms)
 }
 
+// FindBinary resolves a provider's command the way Run does, without starting it.
+func FindBinary(command string) (string, error) { return findBinary(command) }
+
 func findBinary(command string) (string, error) {
 	if strings.ContainsRune(command, filepath.Separator) {
 		return filepath.Abs(command)

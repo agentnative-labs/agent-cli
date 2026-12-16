@@ -22,6 +22,8 @@ const (
 	ctagsIdentity     = "Universal Ctags"
 	ctagsJSONFeature  = "json"
 	ctagsProbeTimeout = 5 * time.Second
+	// ctagsDiscoveryTimeout bounds the whole search, so several hung candidates cannot add up.
+	ctagsDiscoveryTimeout = 10 * time.Second
 
 	ctagsNotFound      = "no ctags program was found"
 	ctagsNotUniversal  = "%s is not Universal Ctags (macOS ships the old BSD ctags)"
@@ -37,25 +39,31 @@ var ctagsCandidates = []string{ctagsName, uctagsName, universalCtagsName, ctagsH
 // line of its version output. Without one, path is empty and problem says what is missing.
 // hiddenEnv names variables kept out of the probe's environment.
 func FindCtags(hiddenEnv []string) (path, version, problem string) {
-	return findCtags(exec.LookPath, hiddenEnv)
+	ctx, cancel := context.WithTimeout(context.Background(), ctagsDiscoveryTimeout)
+	defer cancel()
+	return findCtags(ctx, exec.LookPath, hiddenEnv)
 }
 
-func findCtags(look func(string) (string, error), hiddenEnv []string) (path, version, problem string) {
+// findCtags stops probing when ctx ends; the caller tells a cut short search from a finished one.
+func findCtags(ctx context.Context, look func(string) (string, error), hiddenEnv []string) (path, version, problem string) {
 	seen := map[string]bool{}
 	var notUniversal, noJSON string
 	for _, c := range ctagsCandidates {
+		if ctx.Err() != nil {
+			break
+		}
 		p, err := look(c)
 		if err != nil || seen[p] {
 			continue
 		}
 		seen[p] = true
-		v, ok := ctagsVersion(p, hiddenEnv)
+		v, ok := ctagsVersion(ctx, p, hiddenEnv)
 		switch {
 		case !ok:
 			if notUniversal == "" {
 				notUniversal = p
 			}
-		case !ctagsHasJSON(p, hiddenEnv):
+		case !ctagsHasJSON(ctx, p, hiddenEnv):
 			if noJSON == "" {
 				noJSON = p
 			}
@@ -75,8 +83,8 @@ func findCtags(look func(string) (string, error), hiddenEnv []string) (path, ver
 }
 
 // ctagsVersion reports the first version line and whether the program is Universal Ctags.
-func ctagsVersion(path string, hiddenEnv []string) (string, bool) {
-	out, err := ctagsProbe(path, hiddenEnv, ctagsVersionFlag)
+func ctagsVersion(ctx context.Context, path string, hiddenEnv []string) (string, bool) {
+	out, err := ctagsProbe(ctx, path, hiddenEnv, ctagsVersionFlag)
 	if err != nil {
 		return "", false
 	}
@@ -85,8 +93,8 @@ func ctagsVersion(path string, hiddenEnv []string) (string, bool) {
 	return line, strings.Contains(line, ctagsIdentity)
 }
 
-func ctagsHasJSON(path string, hiddenEnv []string) bool {
-	out, err := ctagsProbe(path, hiddenEnv, ctagsFeaturesFlag)
+func ctagsHasJSON(ctx context.Context, path string, hiddenEnv []string) bool {
+	out, err := ctagsProbe(ctx, path, hiddenEnv, ctagsFeaturesFlag)
 	if err != nil {
 		return false
 	}
@@ -98,9 +106,10 @@ func ctagsHasJSON(path string, hiddenEnv []string) bool {
 	return false
 }
 
-// ctagsProbe returns the program's standard output; a hung program is killed at the timeout.
-func ctagsProbe(path string, hiddenEnv []string, flag string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), ctagsProbeTimeout)
+// ctagsProbe returns the program's standard output; a hung program is killed at the timeout or
+// when ctx ends.
+func ctagsProbe(ctx context.Context, path string, hiddenEnv []string, flag string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, ctagsProbeTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, flag)
 	cmd.Env = childEnv(hiddenEnv)

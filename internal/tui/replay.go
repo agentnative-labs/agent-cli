@@ -78,7 +78,7 @@ func (r *Reducer) replayMessage(msg llm.Message, out []string) []string {
 		if len(out) == 0 || out[len(out)-1] != "" {
 			out = append(out, "")
 		}
-		return append(out, r.userLines(sanitize(msg.Content))...)
+		return append(out, r.userLines(sanitize(skillShortForm(msg.Content)))...)
 	case msg.Role != llm.RoleAssistant:
 		return out
 	}

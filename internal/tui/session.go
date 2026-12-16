@@ -59,6 +59,8 @@ type Recorder interface {
 	// Reset clears the conversation for /clear. It returns the id of the new session, or ""
 	// when the session keeps its caller-chosen id and was emptied in place.
 	Reset() (string, error)
+	// SetAgent changes the agent the stored session resumes with; the next save writes it.
+	SetAgent(name string)
 }
 
 // Meter is the primary agent's latest usage with the model reference and context

@@ -13,6 +13,8 @@ Slices in order.
 7. Claude Code bridge phase 1: a `claude-code` provider type that runs one-shot agent runs (subagents, `agent-cli run`) through the installed Claude Code CLI, with agent-cli's tools served over an in-process MCP server. Done.
 8. Claude Code bridge phase 2: the interactive primary agent through Claude Code session resume, with a transcript block for turns Claude Code has not seen and a new session when a resume fails. Done.
 9. Queued messages on the Claude Code bridge: stdin stays open for the chat's primary, queued messages are written to the running process, and enter on an empty input interrupts it (D62 to D65). Done.
+10. `/agent NAME` switches the chat's primary agent between turns (D67). Done.
+11. `/skill:NAME [MESSAGE]` attaches a skill to one chat message, hidden skills included (D69). Done.
 
 The benchmark slice (cold start, overhead before first request byte, guard overhead per bash call, render cost per streamed token) is no longer in this list: the owner runs the comparison against pi himself.
 

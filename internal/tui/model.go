@@ -117,6 +117,7 @@ type Model struct {
 	pending  []string
 	printing int // prints issued and not yet acknowledged
 	queue    queueState
+	menu     menuState
 }
 
 // Run starts the chat on the given terminal. params is the template for every turn;
@@ -228,7 +229,14 @@ func (m *Model) Init() tea.Cmd {
 	return tea.Batch(m.printLines(m.header), tea.RequestBackgroundColor)
 }
 
+// Update recomputes the completion menu after every message, since many paths change the input.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.update(msg)
+	m.syncMenu()
+	return next, cmd
+}
+
+func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		return m, m.resized(msg)
@@ -278,6 +286,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.focusList && m.listKey(msg) {
 			return m, nil
+		}
+		if cmd, ok := m.menuKey(msg); ok {
+			return m, cmd
 		}
 		switch msg.String() {
 		case keyEnter:

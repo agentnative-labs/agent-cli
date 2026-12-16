@@ -185,6 +185,8 @@ func (f *fakeRecorder) Save(_ []llm.Message, _ *session.ClaudeCode, model string
 	return f.err
 }
 
+func (f *fakeRecorder) SetAgent(string) {}
+
 func (f *fakeRecorder) Reset() (string, error) {
 	f.resets++
 	return "0123456789", nil

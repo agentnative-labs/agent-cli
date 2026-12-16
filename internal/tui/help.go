@@ -40,7 +40,19 @@ const (
 // helpEntry is one "binding  description" row of the help block.
 type helpEntry struct{ name, text string }
 
-var helpBlock = []helpEntry{
+// slashCommand is one chat command; the help block and the completion menu both read this table.
+type slashCommand struct{ name, arg, desc string }
+
+var commandTable = []slashCommand{
+	{commandHelp, "", helpShowHelp},
+	{commandClear, "", helpClear},
+	{commandAgent, helpAgentArg, helpAgent},
+	{commandProfile, helpProfileArg, helpProfile},
+	{commandSkill, helpSkillArg, helpSkill},
+	{commandQuit, "", helpQuit},
+}
+
+var helpBlock = append([]helpEntry{
 	{helpKeys, ""},
 	{keyEnter, helpSend},
 	{keyEnter + helpEmpty, helpSendNow},
@@ -57,10 +69,14 @@ var helpBlock = []helpEntry{
 	{keyLeft + helpKeysSep + keyRight, helpSwitch},
 	{keyEsc, helpBack},
 	{helpCmds, ""},
-	{commandHelp, helpShowHelp},
-	{commandClear, helpClear},
-	{commandProfile + helpProfileArg, helpProfile},
-	{commandQuit, helpQuit},
+}, commandHelpRows()...)
+
+func commandHelpRows() []helpEntry {
+	rows := make([]helpEntry, len(commandTable))
+	for i, c := range commandTable {
+		rows[i] = helpEntry{c.name + c.arg, c.desc}
+	}
+	return rows
 }
 
 // helpNameWidth is the widest binding among rows with a description, so all descriptions share one column.

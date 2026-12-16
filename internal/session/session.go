@@ -167,6 +167,12 @@ func (r *Recorder) Save(msgs []llm.Message, cc *ClaudeCode, model string, usage 
 	return r.Store.Save(s)
 }
 
+// SetAgent records the primary agent a resume should pick; Save and Reset write it, and a
+// Reset to a new session carries it over.
+func (r *Recorder) SetAgent(name string) {
+	r.Session.Agent = name
+}
+
 // Reset clears the conversation. A generated id moves to a new session, whose id is returned;
 // a caller-chosen id stays and its file is emptied in place, which returns "".
 func (r *Recorder) Reset() (string, error) {

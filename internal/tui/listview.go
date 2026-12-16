@@ -38,11 +38,16 @@ func (m *Model) listLines() []string {
 		out = append(out, hint)
 	}
 	for _, row := range rows {
-		gutter := promptIndent
-		if m.focusList && row.run != "" && row.run == m.selected {
-			gutter = styleAccent.Render(promptGlyph) + " "
-		}
+		gutter := selectionGutter(m.focusList && row.run != "" && row.run == m.selected)
 		out = append(out, gutter+row.styled())
 	}
 	return out
+}
+
+// selectionGutter marks the selected row of the agent list and of the completion menu.
+func selectionGutter(selected bool) string {
+	if selected {
+		return styleAccent.Render(promptGlyph) + " "
+	}
+	return promptIndent
 }

@@ -22,7 +22,8 @@ func (m *Model) submit() tea.Cmd {
 		return nil
 	}
 	_, profile := profileArg(text)
-	command := profile || slices.Contains(slashCommands, text)
+	_, switchAgent := agentArg(text)
+	command := profile || switchAgent || slices.Contains(slashCommands, text)
 	if m.running && (text == "" || command && text != commandHelp) {
 		// An empty enter sends the queued messages now; commands other than /help wait for the turn.
 		if text == "" {
@@ -46,6 +47,10 @@ func (m *Model) submit() tea.Cmd {
 	turn, ok := m.compose(text)
 	if !ok {
 		return nil
+	}
+	// An unknown skill keeps the input, so the name can be fixed.
+	if notice := m.expandSkill(&turn); notice != nil {
+		return m.printLines(notice)
 	}
 	m.input.Reset()
 	m.attach.clearPending()
@@ -81,6 +86,9 @@ func (m *Model) compose(text string) (userTurn, bool) {
 func (m *Model) runCommand(text string) tea.Cmd {
 	if name, ok := profileArg(text); ok {
 		return m.printLines(m.profileLines(name))
+	}
+	if name, ok := agentArg(text); ok {
+		return m.printLines(m.agentLines(name))
 	}
 	switch text {
 	case commandHelp:

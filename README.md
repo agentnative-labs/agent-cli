@@ -166,7 +166,7 @@ With `--json`, every event is one JSON line on stdout: `kind`, `run_id`, `parent
 
 ## Chat TUI
 
-`agent-cli` with no subcommand starts an inline chat (no alternate screen; output stays in the terminal's scrollback). It needs a terminal on stdin and stdout; otherwise it prints usage and exits with status 2. One conversation with the primary agent is kept until `/clear` or exit, and saved as a session after every turn.
+`agent-cli` with no subcommand starts an inline chat (no alternate screen; output stays in the terminal's scrollback). It needs a terminal on stdin and stdout; otherwise it prints usage and exits with status 2. One conversation with the primary agent is kept until `/clear` or exit, and saved as a session after every turn. The primary agent is chosen at start with `--agent` and can be changed in the chat with `/agent NAME`.
 
 While a turn runs the chat writes the terminal progress sequence `ESC ] 9 ; 4 ; 3 BEL` and removes it with `ESC ] 9 ; 4 ; 0 BEL` when the turn ends or the program exits; terminals that do not know it ignore it, and headless `run` never writes it.
 
@@ -197,6 +197,7 @@ Live area, redrawn below it, top to bottom:
 - a dim rule across the full width; once the session has a title (the first message), it sits near the right end, cut to 40 characters
 - the input: a bold `❯ ` and the text, continuation rows indented to the same column, 1 to 8 rows, no border
 - a second dim rule
+- while a slash command is being typed, the completion menu (see below)
 - while messages are queued, one faint `queued: <first line>` per message and the hint `enter again to send now · esc cancels the turn`
 - a dim info line: `agent · model · profile · ctx ...`, the model as written (alias when used), the active profile when there is one, and the context meter in its own colour
 - while a turn runs, or after moving into it, a blank line, a faint key hint (when there is a subagent to select) and the agent list
@@ -229,6 +230,7 @@ The list is navigable. `down` on the last input line (or with an empty input) mo
 | ctrl+c | cancel the running turn; quit when idle; in the full-screen view, return to the chat |
 | up, down, pgup, pgdown, home, end, left, right | in the full-screen view: scroll, jump to the top or bottom, previous or next agent |
 | ctrl+d | quit when the input is empty |
+| up, down, tab, enter, esc | while the completion menu is open, before the bindings above: select (wrapping), complete, complete and run, close the menu |
 
 Quitting during a turn cancels it and waits for it to stop, so no command is left running.
 
@@ -252,7 +254,24 @@ Files and file paths go through the same checks and scaling as images read by th
 
 A paste of more than 5 lines or more than 500 characters is not inserted as text. The input shows a placeholder at the cursor instead, `[Pasted text #N +L lines]` (L lines) or `[Pasted text #N C chars]` (one long line), and the text is kept in memory only. N counts up separately from image numbers and restarts at 1 after `/clear` and in a new session. On send, each placeholder still in the input is replaced in place by its full text, so the model, the scrollback and the stored session contain the text and never the placeholder; delete a placeholder to drop its text. A placeholder you typed by hand stays literal. If the same placeholder appears more than once (you copied it), only the first occurrence is expanded. The kept text has control characters removed (newlines and tabs stay) and line endings turned into `\n`. A message made only of a placeholder is a valid message; leading and trailing whitespace of the expanded message is removed, and a message that is then empty is not sent and leaves the input as it is. The initial prompt given on the command line does not use or clear the placeholders pending in the input. Pasted text that starts with `/` is sent as text, never run as a command (only what you type is a command). Pasting works while a turn runs. Images and pasted texts can be mixed in one message. A paste that is a path to an image is still attached as an image; any other paste that exceeds the limits is collapsed.
 
-Commands, typed as the whole input: `/help` prints the keys and commands to the scrollback (also while a turn runs), `/clear` starts a new conversation in a new session (for a session whose id was chosen with `--session-id` it keeps the id and empties that session's file instead, and the notice names no new id), `/profile` prints the profiles and `/profile NAME` stores the active one (see Profiles), `/quit` exits. Anything else starting with `/` is sent as a message.
+Commands, typed as the whole input: `/help` prints the keys and commands to the scrollback (also while a turn runs), `/clear` starts a new conversation in a new session (for a session whose id was chosen with `--session-id` it keeps the id and empties that session's file instead, and the notice names no new id), `/agent` lists the usable agents (the primary one marked `*`) and `/agent NAME` makes NAME the primary agent from the next turn on, keeping the conversation (any usable agent can be primary; an unknown or broken one, or a broken config, changes nothing; `--model` still overrides the agent's model, and the notice says so; the info line shows the model the next turn will use at once, keeping the context meter's token count; the stored session resumes with the new agent from the next save; text after the name makes the input a message), `/profile` prints the profiles and `/profile NAME` stores the active one (see Profiles), `/quit` exits. Like `/profile`, `/agent` is ignored while a turn runs. Anything else starting with `/` is sent as a message.
+
+A completion menu opens under the input while a single-line input starts with `/` and the cursor is at its end: the commands that start with the typed text, with their help descriptions, and after `/agent ` or `/profile ` the usable agents (with descriptions) or the profiles that start with the typed name. It shows at most 8 rows and scrolls with the selection; text with no match, such as a path, opens nothing. `up` and `down` select (wrapping), `tab` puts the selection into the input (a command that takes a name gets a trailing space, so the names follow), `enter` runs the selection once `up` or `down` moved it since the text last changed (`/agent `, `down`, `enter` switches to the selected agent), and otherwise runs the input when it already is a whole command or name and else the selection (`/he` runs `/help`, `/agent` alone lists), with the usual rule that only `/help` runs during a turn (the completed text stays in the input), and `esc` closes the menu until the text changes; a second `esc` does what it did before. The agent and profile names are read once when the name position is reached.
+
+`/skill:NAME [MESSAGE]` sends a message with a skill's instructions attached, for example a skill with `disable-model-invocation: true` that the model never sees in its catalog. It is a message, not a command: while a turn runs it is queued like any other, and it is sent even without message text. The skill is looked up when the message is sent, among the user-level and project-level skills (hidden ones included; the user level wins a name collision). A call is `/skill:NAME` at the start of the input or at the start of a line after a blank line; its message is the text after the name up to the next call, and text before the first call is sent as typed. `/skill:` in the middle of a line is plain text. For each call the model receives one sentence that the user invoked the skill, a block with the SKILL.md body as written, then a blank line and the message (when there is one); text before the first call comes first, and the parts are separated by one blank line:
+
+```
+fix x
+
+The user invoked the skill below; follow its instructions for the message that follows it, or for this request when none follows.
+<skill name="review" path="/Users/x/.agents/skills/review/SKILL.md" bytes="42">
+...SKILL.md body...
+</skill>
+
+do it
+```
+
+`bytes` is the body's length, so a resumed session can recognise the block whatever the body contains. The chat shows the message as typed (`fix x`, blank line, `/skill:review do it`), also when a stored session is resumed, where only the whitespace between a name and its message and between paragraphs around a call is shown as one space and one blank line; the stored session keeps the full text the model received. Queued messages returned to the input after `esc` are expanded again when sent. An unknown name in any call, or a missing one, sends nothing and leaves the input as it was, with a warning. The initial prompt is never expanded. In the completion menu, `/skill:` lists the skill names with their descriptions; `tab` completes a name with a trailing space for the message, and `enter` on a partial name completes and sends it without message text.
 
 ### Sessions
 

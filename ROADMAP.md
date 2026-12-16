@@ -30,6 +30,7 @@ The benchmark slice (cold start, overhead before first request byte, guard overh
 - Path checks for the file tools in agent-guard (today only shell commands are guarded; the per-agent tool list is the only control for write and edit).
 - Import agent-guard as a library instead of spawning it per bash call, if the measured spawn overhead matters.
 - Outline is done: the default `outline` tool lists one file's symbols with line ranges through the optional external Universal Ctags, with nothing indexed or cached (D71).
+- Document reading: extend the `read` tool so that binary document files (docx, odt, epub, rtf) are converted to Markdown through the optional external `pandoc` (found like ctags, converted fresh on every call, nothing cached) and paged like text; `doctor` reports whether `pandoc` is installed. Pandoc does not read PDF; PDF would need `pdftotext` (poppler) and is a separate decision. Old `.doc`, `.xlsx` and `.pptx` stay out.
 - Background subagents: runs that continue after the agent call returns and report their result through the primary's inbox with their own `Source` (D61).
 - Codex CLI bridge (codex app-server, host keeps the loop). It plugs in at the `llm` client level, not through the Claude Code bridge. Check the provider's current terms for third-party clients before starting.
 

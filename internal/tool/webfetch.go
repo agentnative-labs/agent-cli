@@ -30,6 +30,9 @@ const (
 	browserHeader = "%s (via %s)\n\n"
 	bodyCutNote   = "\n[response cut at %d bytes; the rest was not read]"
 	textCutNote   = "\n[page text cut at %d bytes]"
+	emptyBodyNote = "\n[the response body was empty]"
+	noTextNote    = "\n[the page returned no readable text]"
+	noTextRender  = "\n[the page returned no readable text; render: true may get it from a browser]"
 	charsetNote   = "\n[the page declares charset %q; non-ASCII characters may be garbled]"
 	leftoverNote  = "\n[%s left a process holding its output; it was killed, and the text may be incomplete]"
 	noBrowserNote = "\n[the page may need a browser, but no headless browser was available]"
@@ -120,29 +123,29 @@ func (t WebFetch) Run(ctx context.Context, call Call) Result {
 		if err != nil {
 			return errorf("%s: %v", b.name, err)
 		}
-		return t.result(p)
+		return t.result(p, true)
 	}
 	p, err := t.get(ctx, u)
 	if err != nil {
 		return errorf("fetch %s: %v", u.Redacted(), err)
 	}
 	if !p.needsBrowser() {
-		return t.result(p)
+		return t.result(p, false)
 	}
 	b, ok := t.findBrowser()
 	if !ok {
-		return withNote(t.result(p), noBrowserNote)
+		return withNote(t.result(p, true), noBrowserNote)
 	}
 	rendered, err := t.render(ctx, b, u)
 	switch {
 	case ctx.Err() != nil:
 		return errorf("fetch %s: %v", u.Redacted(), ctx.Err())
 	case errors.Is(err, errBrowserEmpty):
-		return withNote(t.result(p), fmt.Sprintf(browserEmpty, b.name))
+		return withNote(t.result(p, true), fmt.Sprintf(browserEmpty, b.name))
 	case err != nil:
-		return withNote(t.result(p), fmt.Sprintf(browserFailed, b.name, err))
+		return withNote(t.result(p, true), fmt.Sprintf(browserFailed, b.name, err))
 	}
-	return t.result(rendered)
+	return t.result(rendered, true)
 }
 
 // parseFetchURL accepts only absolute http and https URLs, so the URL handed to a browser can never
@@ -211,7 +214,20 @@ func (p page) needsBrowser() bool {
 	return p.html && p.size > jsShellMinHTML && len(strings.TrimSpace(p.text)) < jsShellMaxText
 }
 
-func (t WebFetch) result(p page) Result {
+// noTextNoteFor explains an empty text: an empty body, or a served body without readable text.
+// The render hint is left out when a browser was already tried or is about to be named by a note.
+func noTextNoteFor(p page, browserTried bool) string {
+	switch {
+	case p.size == 0:
+		return emptyBodyNote
+	case browserTried:
+		return noTextNote
+	}
+	return noTextRender
+}
+
+// result renders a page; browserTried is set on the fallback paths, where a browser note follows.
+func (t WebFetch) result(p page, browserTried bool) Result {
 	if p.refused != "" {
 		return errorf("%s", p.refused)
 	}
@@ -220,6 +236,9 @@ func (t WebFetch) result(p page) Result {
 		header = fmt.Sprintf(browserHeader, p.url, p.via)
 	}
 	text := t.reduce(p.text)
+	if !p.rendered && strings.TrimSpace(p.text) == "" {
+		text += noTextNoteFor(p, browserTried)
+	}
 	if p.truncated {
 		text += fmt.Sprintf(bodyCutNote, t.bodyLimit())
 	}

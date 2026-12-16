@@ -24,7 +24,31 @@ func TestHTMLToText(t *testing.T) {
 		{"javascript link dropped", `<a href="javascript:alert(1)">click</a>`, "click"},
 		{"mailto link dropped", `<a href='mailto:a@b.c'>mail</a>`, "mail"},
 		{"anchor link dropped", `<a href="#top">top</a>`, "top"},
-		{"empty link text", `<a href="/x"><img src=a.png></a>after`, "after"},
+		{"icon link without label", `<a href="/x"><img src=a.png></a>after`, "https://site.test/x after"},
+		{"icon link aria-label", `<a href="/x" aria-label="Mastodon"><svg><path/></svg></a>`, "Mastodon (https://site.test/x)"},
+		{"icon link title", `<a href="/x" title="Home page"><svg><path/></svg></a>`, "Home page (https://site.test/x)"},
+		{"icon link aria-label wins over title", `<a href="/x" title="T" aria-label="A"></a>`, "A (https://site.test/x)"},
+		{"icon link inner img alt", `<a href="/x"><img src=a.png alt="GitHub"></a>`, "GitHub (https://site.test/x)"},
+		{"icon link svg no label", `<a href="https://x.dev/me"><svg><path/></svg></a>`, "https://x.dev/me"},
+		{"icon link long target with label", `<a href="/` + strings.Repeat("x", linkMaxLen) + `" aria-label="Long"></a>`, "Long"},
+		{"icon link long target no label", `<a href="/` + strings.Repeat("x", linkMaxLen) + `"></a>after`, "after"},
+		{"icon link javascript dropped", `<a href="javascript:void(0)" aria-label="Menu"></a>after`, "after"},
+		{"text link unchanged", `<a href="/x" aria-label="Other">docs</a>`, "docs (https://site.test/x)"},
+		{"image alt outside link", `see <img src=a.png alt="the logo"> here`, "see the logo here"},
+		{"image without alt", `see <img src=a.png> here`, "see here"},
+		{"image with empty alt", `see <img src=a.png alt=""> here`, "see here"},
+		{"image alt inside text link", `<a href="/x"><img src=a.png alt="logo"> docs</a>`, "docs (https://site.test/x)"},
+		{"image alt entities decoded once", `<img alt="&amp;lt;b&amp;gt;">`, "&lt;b&gt;"},
+		{"aria-label entities decoded once", `<a href="/x" aria-label="&amp;lt;b&amp;gt;"></a>`, "&lt;b&gt; (https://site.test/x)"},
+		{"icon link before period", `on <a href=/x aria-label=Mastodon></a>.`, "on Mastodon (https://site.test/x)."},
+		{"image before period", `by <img alt="Go">.`, "by Go."},
+		{"image in parentheses", `(<img alt=x>)`, "(x)"},
+		{"icon link between words", `a <a href=/x aria-label=M></a> b`, "a M (https://site.test/x) b"},
+		{"icon link glued to words", `a<a href=/x aria-label=M></a>b`, "a M (https://site.test/x) b"},
+		{"nested links with labels", `<a href="/1" aria-label="One"><a href="/2" aria-label="Two"></a>`, "One (https://site.test/1) Two (https://site.test/2)"},
+		{"uppercase attribute names", `<A HREF="/x" ARIA-LABEL="Up"></A> <IMG ALT="Pic">`, "Up (https://site.test/x) Pic"},
+		{"image alt in svg hidden", `a<svg><img alt="x"></svg>b`, "ab"},
+		{"image alt in noscript hidden", `a<noscript><img alt="x"></noscript>b`, "ab"},
 		{"unquoted href", `<a href=/x class=y>x page</a>`, "x page (https://site.test/x)"},
 		{"script style removed", "a<script>if (a < b) { document.write('</div>') }</script>b<style>.x{}</style>c", "abc"},
 		{"script closing case", "a<SCRIPT>x</Script >b", "ab"},
@@ -88,6 +112,23 @@ func TestHTMLToTextLinkAmplificationBounded(t *testing.T) {
 		t.Fatalf("%d bytes from %d, cut %v", len(out), len(in), cut)
 	}
 	if !strings.HasPrefix(out, "y ("+base.String()+"x)") {
+		t.Fatalf("links not resolved: %.200q", out)
+	}
+}
+
+// A link without text or label shows its target, which a long base URL makes long.
+func TestHTMLToTextBareLinkAmplificationBounded(t *testing.T) {
+	base, _ := url.Parse("https://site.test/" + strings.Repeat("d/", (linkMaxLen-50)/2))
+	in := strings.Repeat(`<a href=x></a>`, 200_000)
+	start := time.Now()
+	out, cut := htmlToText(in, base, len(in))
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("took %s", d)
+	}
+	if len(out) > len(in) || !cut {
+		t.Fatalf("%d bytes from %d, cut %v", len(out), len(in), cut)
+	}
+	if !strings.HasPrefix(out, base.String()+"x "+base.String()+"x") {
 		t.Fatalf("links not resolved: %.200q", out)
 	}
 }

@@ -25,6 +25,10 @@ const (
 	linkClose    = ")"
 	titleGap     = "\n\n"
 	attrHref     = "href"
+	attrAlt      = "alt"
+	attrAria     = "aria-label"
+	attrTitle    = "title"
+	tagImg       = "img"
 	schemeHTTP   = "http"
 	schemeHTTPS  = "https"
 
@@ -45,6 +49,9 @@ const (
 	headingLen    = 2
 	// maxNewlines keeps at most one blank line between blocks outside pre.
 	maxNewlines = 2
+	// closingPunct never gets a separating space before it; openingPunct none after it.
+	closingPunct = ".,;:!?)]}"
+	openingPunct = "([{"
 	// linkMaxLen drops longer link targets: the base URL's length is the server's choice, so
 	// appending it to every link would let a small page expand without bound.
 	linkMaxLen = 500
@@ -77,11 +84,16 @@ type htmlText struct {
 	nHidden int
 	pre     int
 	link    *openLink
+	// pending is a separating space written only if the next output is not punctuation that
+	// should hug the previous word.
+	pending bool
 }
 
+// openLink holds a link until its end tag; label is the text a link without visible text gets,
+// from aria-label, title or an inner image's alt, in that order.
 type openLink struct {
-	raw, href string
-	start     int
+	raw, href, label string
+	start            int
 }
 
 // htmlToText returns the readable text of an HTML document, the title as its first line, at most
@@ -262,6 +274,8 @@ func (c *htmlText) openTag(name, attrs string) {
 		c.pre++
 	case name == tagA:
 		c.openLink(attrs)
+	case name == tagImg:
+		c.image(attrs)
 	case name == tagTD, name == tagTH:
 		c.space()
 	case lineTags[name]:

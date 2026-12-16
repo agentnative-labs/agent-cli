@@ -20,12 +20,29 @@ func (c *htmlText) text(s string) {
 		if isSpace(s[i]) {
 			c.space()
 		} else {
+			c.flushSpace(s[i])
 			c.out = append(c.out, s[i])
 		}
 	}
 }
 
-func (c *htmlText) write(s string) { c.out = append(c.out, s...) }
+func (c *htmlText) write(s string) {
+	if s != "" {
+		c.flushSpace(s[0])
+	}
+	c.out = append(c.out, s...)
+}
+
+// flushSpace writes a pending space before next, unless next closes or the output just opened.
+func (c *htmlText) flushSpace(next byte) {
+	if !c.pending {
+		return
+	}
+	c.pending = false
+	if n := len(c.out); n > 0 && !strings.ContainsRune(openingPunct, rune(c.out[n-1])) && !strings.ContainsRune(closingPunct, rune(next)) {
+		c.space()
+	}
+}
 
 // space adds one separating space, never at the start of a line or after another space.
 func (c *htmlText) space() {
@@ -76,12 +93,38 @@ func (c *htmlText) blankLine() {
 func (c *htmlText) openLink(attrs string) {
 	c.closeLink()
 	raw := strings.TrimSpace(html.UnescapeString(attrValue(attrs, attrHref)))
-	if href := c.resolve(raw); href != "" && len(href) <= linkMaxLen {
-		c.link = &openLink{raw: raw, href: href, start: len(c.out)}
+	if href := c.resolve(raw); href != "" {
+		label := cleanLabel(attrValue(attrs, attrAria))
+		if label == "" {
+			label = cleanLabel(attrValue(attrs, attrTitle))
+		}
+		c.link = &openLink{raw: raw, href: href, label: label, start: len(c.out)}
 	}
 }
 
-// closeLink appends the target after the link text unless the text already says it.
+// cleanLabel decodes entities and collapses whitespace in an attribute used as text. Its result
+// is final: it is written with write, never through text, which would decode it a second time.
+func cleanLabel(s string) string {
+	return strings.Join(strings.Fields(html.UnescapeString(s)), " ")
+}
+
+// image writes the alt text of an image outside a link; inside a link it only offers the alt as
+// the link's label, so the text is not printed twice.
+func (c *htmlText) image(attrs string) {
+	alt := cleanLabel(attrValue(attrs, attrAlt))
+	switch {
+	case alt == "":
+	case c.link == nil:
+		c.pending = true
+		c.write(alt)
+		c.pending = true
+	case c.link.label == "":
+		c.link.label = alt
+	}
+}
+
+// closeLink appends the target after the link text unless the text already says it. A link
+// without text gets its label, or the bare target when it has no label either.
 func (c *htmlText) closeLink() {
 	l := c.link
 	if l == nil {
@@ -89,7 +132,20 @@ func (c *htmlText) closeLink() {
 	}
 	c.link = nil
 	text := strings.TrimSpace(string(c.out[min(l.start, len(c.out)):]))
-	if text == "" || text == l.href || text == l.raw {
+	tooLong := len(l.href) > linkMaxLen
+	if text == "" {
+		text = l.label
+		if text == "" && !tooLong {
+			text = l.href
+		}
+		if text == "" {
+			return
+		}
+		c.pending = true
+		c.write(text)
+		defer func() { c.pending = true }()
+	}
+	if tooLong || text == l.href || text == l.raw {
 		return
 	}
 	c.trimSpaces()

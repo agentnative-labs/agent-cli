@@ -105,6 +105,39 @@ func TestWebFetchNon2xxReturned(t *testing.T) {
 	}
 }
 
+func TestWebFetchEmptyBodyNoted(t *testing.T) {
+	s := serve(t, reply("text/plain", http.StatusNotFound, ""))
+	res := fetch(t, fetchTool(t), s.URL)
+	want := s.URL + " (HTTP 404, text/plain, via http)\n\n" + emptyBodyNote
+	if res.IsError || res.Text != want {
+		t.Fatalf("result %+v, want text %q", res, want)
+	}
+}
+
+func TestWebFetchScriptOnlyPageNoted(t *testing.T) {
+	s := serve(t, reply("text/html", http.StatusOK, "<script>var a = 1;</script>"))
+	res := fetch(t, fetchTool(t), s.URL)
+	if res.IsError || !strings.HasSuffix(res.Text, noTextRender) || strings.Contains(res.Text, emptyBodyNote) {
+		t.Fatalf("result %+v", res)
+	}
+}
+
+func TestWebFetchZeroByteBodyOnlyEmptyNote(t *testing.T) {
+	s := serve(t, reply("text/html", http.StatusOK, ""))
+	res := fetch(t, fetchTool(t), s.URL)
+	if res.IsError || !strings.HasSuffix(res.Text, emptyBodyNote) || strings.Contains(res.Text, "no readable text") {
+		t.Fatalf("result %+v", res)
+	}
+}
+
+func TestWebFetchScriptShellWithoutBrowserNoted(t *testing.T) {
+	s := serve(t, reply("text/html", http.StatusOK, "<script>"+strings.Repeat("x", jsShellMinHTML)+"</script>"))
+	res := fetch(t, fetchTool(t), s.URL)
+	if res.IsError || !strings.HasSuffix(res.Text, noTextNote+noBrowserNote) || strings.Contains(res.Text, emptyBodyNote) || strings.Contains(res.Text, "render: true") {
+		t.Fatalf("result %+v", res)
+	}
+}
+
 func TestWebFetchRedirects(t *testing.T) {
 	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
 		var n int

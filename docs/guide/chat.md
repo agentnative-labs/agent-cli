@@ -29,7 +29,7 @@ agent-cli profile [NAME | --clear]   # show the profiles, or store or clear this
 agent-cli version
 ```
 
-The `agent-cli doctor` line of this listing is in [Tools](tools.md#doctor).
+The `agent-cli doctor` line of this listing is in [Tools](tools.md#doctor); `agent-cli login` and `agent-cli logout` are in [ChatGPT plan](configuration.md#chatgpt-plan).
 
 Interactive mode takes an optional prompt, accepted only after an explicit `--` (`agent-cli [flags] -- "prompt"`, flags first, several words joined with a space). A positional argument without the `--` before it is a usage error, and a first word that is not a subcommand is an unknown command, so a mistyped subcommand never costs a model request. The prompt is sent as the next message once the chat has started, which is the first one in a new session, as if typed but with control characters removed (newlines and tabs stay), and it is never a slash command: `-- "/clear"` sends the text `/clear`. It is always the first submission, so text typed meanwhile cannot start a turn ahead of it. A blank prompt is ignored; with `--continue` or `--resume` it becomes the next message after the replay and its `resumed` line. `-- run` sends the word `run`. `--session-id UUID` (any version, case-insensitive, stored lower-cased) starts a new session with that id and writes its file at once, empty, so `--resume UUID` works even if nothing was sent; `--resume` also ignores the case of its argument. It fails when the id is already in use and cannot be combined with `--continue` or `--resume`.
 

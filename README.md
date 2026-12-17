@@ -67,6 +67,8 @@ agent-cli doctor                                         # check config, keys an
 | `agent-cli sessions` | stored chats, see [Sessions](docs/guide/chat.md#sessions) |
 | `agent-cli profile` | show, store or clear this machine's profile, see [Profiles](docs/guide/configuration.md#profiles) |
 | `agent-cli doctor` | what features need outside the binary, see [Doctor](docs/guide/tools.md#doctor) |
+| `agent-cli login` | sign in to a ChatGPT plan provider in the browser (preview), see [ChatGPT plan](docs/guide/configuration.md#chatgpt-plan) |
+| `agent-cli logout` | sign out of it and remove the stored tokens |
 | `agent-cli version` | print the version |
 
 ## Documentation

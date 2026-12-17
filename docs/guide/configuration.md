@@ -4,6 +4,7 @@ How to configure agent-cli: the config file, providers (including the Claude Cod
 
 - [Config file](#config-file)
 - [Claude Code provider](#claude-code-provider)
+- [ChatGPT plan](#chatgpt-plan)
 - [Profiles](#profiles)
 - [Machine-local configuration](#machine-local-configuration)
 - [Live reload](#live-reload)
@@ -44,7 +45,7 @@ profiles:                        # optional; profile name to aliases
 
 A model reference is looked up as an alias of the active profile, then of `models`; one that is neither is split at the first slash: `openrouter/google/gemini-pro` is provider `openrouter`, model `google/gemini-pro`. The `context` window of an agent's model is looked up by the reference as written, then by its resolved `provider/model-id`.
 
-A provider's `type` is `openai` (the default, any Chat Completions endpoint; `base_url` is required) or `claude-code` (below).
+A provider's `type` is `openai` (the default, any Chat Completions endpoint; `base_url` is required), `claude-code` or `chatgpt` (both below).
 
 The `image_model` key selects the model the opt-in `image` tool uses; see [Image generation](tools.md#image-generation).
 
@@ -79,6 +80,23 @@ What runs where: Claude Code runs the model loop for one agent run, in `-p` stre
 - The system prompt is a command line argument, so it is visible in the process list like any other argument.
 
 Terms: the official binary runs unmodified with the user's own login. agent-cli does not read or forward credentials and does not intercept Claude Code's API traffic. Anthropic's documentation allows a user to sign in to the unmodified binary with their own subscription, and forbids third parties from routing requests through plan credentials on behalf of users. It does not explicitly address a personal tool driving `claude -p`, so using this provider is the user's own decision.
+
+## ChatGPT plan
+
+Preview: a provider of type `chatgpt` signs in with OpenAI's "Sign in with ChatGPT" flow so model requests use the ChatGPT plan's allowance instead of an API key. Only the sign-in exists so far; **model requests through this provider are not wired yet**, and a run with one of its models fails with `provider type chatgpt is not usable for requests yet`. The flow follows OpenAI's documentation and has not been exercised against the live service.
+
+```yaml
+providers:
+  chatgpt:
+    type: chatgpt                  # no other keys: base_url, api_key_env, headers, command and append_system_prompt are a load error
+```
+
+- `agent-cli login [PROVIDER]` prints `Continue with ChatGPT` and the authorization URL, opens it in the browser (`open` on macOS, `xdg-open` elsewhere; when that fails, open the printed URL yourself) and waits up to 5 minutes for the browser to come back to `http://127.0.0.1:<port>/auth/callback`. Ctrl-C ends it and stores nothing. On success it prints the account's email, a note that requests through this provider use the plan's allowance, `Manage usage: https://chatgpt.com/settings/usage`, and the models the plan offers, each written as `<provider>/<slug>` for use in the config. PROVIDER is the provider's name in the config; it may be left out when exactly one provider has a sign-in type.
+- `agent-cli logout [PROVIDER]` revokes the refresh token at OpenAI (a failure is a warning; the local tokens are removed anyway) and removes the access and refresh tokens. Not being signed in is not an error.
+- What is stored, per provider name: the client id OpenAI issued at the first sign-in, a random id for this installation, the account's subject and email, the ID token, the access and refresh tokens, their expiry and the granted scopes. On macOS this is the default keychain, normally the login keychain (generic password items of service `agent-cli-signin`, written through `/usr/bin/security` with the values on its standard input, never on its command line); elsewhere `$XDG_STATE_HOME/agent-cli/credentials/<provider>` (else `~/.local/state/...`), directory 0700, file 0600. The tokens are written nowhere else: not in the config, sessions, events or logs.
+- A locked keychain, or one that may not ask for access ("User interaction is not allowed", typical over SSH), is an error that says so; there is no fallback to a file.
+- An agent with the `bash` tool can run `security find-generic-password -s agent-cli-signin -w` like any other program and read the tokens, unless agent-guard denies `security`. Keep such a rule in the guard.
+- Wherever a token is used (today only the model list after `login`), an access token is refreshed shortly before it expires; when OpenAI reports the sign-in as ended (revoked, expired or reused refresh token) the tokens are removed and the error says to run `agent-cli login` again.
 
 ## Profiles
 

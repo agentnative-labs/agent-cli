@@ -34,6 +34,8 @@ const (
 	ProviderOpenAI = "openai"
 	// ProviderClaudeCode runs each agent run through the installed Claude Code CLI.
 	ProviderClaudeCode = "claude-code"
+	// ProviderChatGPT uses a ChatGPT plan through `agent-cli login` instead of an API key.
+	ProviderChatGPT = "chatgpt"
 
 	defaultClaudeCommand = "claude"
 )
@@ -210,8 +212,12 @@ func (p Provider) check() error {
 		if p.BaseURL != "" || p.APIKeyEnv != "" || len(p.Headers) > 0 {
 			return fmt.Errorf("base_url, api_key_env and headers are not allowed for type %s", ProviderClaudeCode)
 		}
+	case ProviderChatGPT:
+		if p.BaseURL != "" || p.APIKeyEnv != "" || len(p.Headers) > 0 || p.Command != "" || p.AppendSystemPrompt != nil {
+			return fmt.Errorf("base_url, api_key_env, headers, command and append_system_prompt are not allowed for type %s", ProviderChatGPT)
+		}
 	default:
-		return fmt.Errorf("type %q is unknown; use %s or %s", p.Type, ProviderOpenAI, ProviderClaudeCode)
+		return fmt.Errorf("type %q is unknown; use %s, %s or %s", p.Type, ProviderOpenAI, ProviderClaudeCode, ProviderChatGPT)
 	}
 	return nil
 }

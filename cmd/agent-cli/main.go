@@ -63,6 +63,8 @@ Usage:
   agent-cli profile [NAME | --clear]   show the profiles, or store the active one for this machine
   agent-cli sessions [--all] [--cwd DIR]
   agent-cli doctor [--cwd DIR]   report what the features need outside the binary (keys, programs, agents)
+  agent-cli login [PROVIDER]    sign in to a subscription provider (type chatgpt) in the browser
+  agent-cli logout [PROVIDER]   sign out of it and remove the stored tokens
   agent-cli version
 `
 
@@ -85,6 +87,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return profileCommand(args[1:], stdout, stderr)
 	case cmdDoctor:
 		return doctorCommand(args[1:], stdout, stderr)
+	case cmdLogin:
+		return loginCommand(args[1:], stdout, stderr)
+	case cmdLogout:
+		return logoutCommand(args[1:], stdout, stderr)
 	case cmdVersion:
 		_, _ = fmt.Fprintln(stdout, version)
 		return exitOK

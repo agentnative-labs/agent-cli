@@ -15,6 +15,7 @@ Slices in order.
 9. Queued messages on the Claude Code bridge: stdin stays open for the chat's primary, queued messages are written to the running process, and enter on an empty input interrupts it (D62 to D65). Done.
 10. `/agent NAME` switches the chat's primary agent between turns (D67). Done.
 11. `/skill:NAME [MESSAGE]` attaches a skill to one chat message, hidden skills included (D69). Done.
+12. Subscription sign-in, slice 1: `chatgpt` provider type, browser sign-in with `login` and `logout`, tokens in the keychain or a 0600 file, refreshing token source (D73). In progress; model requests through the Responses API are the next slice.
 
 The benchmark slice (cold start, overhead before first request byte, guard overhead per bash call, render cost per streamed token) is no longer in this list: the owner runs the comparison against pi himself.
 

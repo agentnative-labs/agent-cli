@@ -13,12 +13,12 @@ Only mise runs the toolchain: `mise run fmt`, `mise run lint`, `mise run test` (
 - Comments explain why, not what. No to-do markers in comments. No em dash characters anywhere in the repository.
 - Tests never touch the real home, user config, state directory, `~/.agents` or `~/.claude`, and never run the real `claude` binary (one opt-in live test excepted). Locations are injectable for that reason.
 - In the TUI, text from a model, a tool or a stored session is sanitised of control characters first (`sanitize` in internal/tui).
-- API keys are referenced by environment variable name only; they never appear in logs, errors, events, session files or the bash tool's child environment.
+- API keys are referenced by environment variable name only; they never appear in logs, errors, events, session files or the bash tool's child environment. OAuth tokens of subscription providers live only in the credential store and are never written elsewhere.
 - Minimal by intent: no speculative options, plugin points or abstractions without a second user.
 - Keep it small: every addition must justify its size; prefer deleting code to adding options.
 
 ## Packages
-- cmd/agent-cli: entry point, flags, subcommands (`run`, `agents`, `sessions`, `doctor`, `version`), chat start-up
+- cmd/agent-cli: entry point, flags, subcommands (`run`, `agents`, `sessions`, `doctor`, `login`, `logout`, `version`), chat start-up
 - internal/agent: run loop, definitions, snapshot loader, subagents, Claude Code bridge glue
 - internal/claudecode: starts the `claude` CLI, its environment and stream-json parser
 - internal/claudecodetest: fake `claude` executable for tests
@@ -28,8 +28,10 @@ Only mise runs the toolchain: `mise run fmt`, `mise run lint`, `mise run test` (
 - internal/llm: streaming Chat Completions client and SSE parser
 - internal/llmtest: fake Chat Completions server for tests
 - internal/mcp: minimal MCP server over HTTP that serves tools to the bridge
+- internal/oauth: provider independent browser sign-in: PKCE, loopback callback, token requests, credential stores (macOS keychain, files)
 - internal/session: stored chat sessions
 - internal/skill: skill discovery
+- internal/subscription: subscription provider descriptions (ChatGPT), login, logout and the refreshing token source
 - internal/tool: read, write, edit, bash, outline, image, webfetch, output reduction, registry
 - internal/tui: inline Bubble Tea chat, reducer, rendering
 

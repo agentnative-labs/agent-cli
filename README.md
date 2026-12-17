@@ -71,7 +71,10 @@ agent-cli doctor                                         # check config, keys an
 | `agent-cli login` | sign in to a ChatGPT plan provider in the browser (preview), see [ChatGPT plan](docs/guide/configuration.md#chatgpt-plan) |
 | `agent-cli models` | list the models the providers offer now, to update `models` and `context`, see [Listing models](docs/guide/configuration.md#listing-models) |
 | `agent-cli logout` | sign out of it and remove the stored tokens |
+| `agent-cli completion` | print a zsh or bash completion script, see [Shell completion](docs/guide/chat.md#shell-completion) |
 | `agent-cli version` | print the version |
+
+Shell completion, in zsh after `compinit`: `if [ -x "$HOME/.local/bin/agent-cli" ]; then source <("$HOME/.local/bin/agent-cli" completion zsh); fi`; in bash: `if [ -x "$HOME/.local/bin/agent-cli" ]; then eval "$("$HOME/.local/bin/agent-cli" completion bash)"; fi`
 
 ## Documentation
 

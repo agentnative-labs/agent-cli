@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -65,9 +64,7 @@ func doctorCommand(args []string, stdout, stderr io.Writer) int {
 
 // doctorWith only reports: whatever it finds, the exit code stays 0 so nothing here gates the CLI.
 func doctorWith(args []string, stdout, stderr io.Writer, look lookups) int {
-	fs := flag.NewFlagSet(cmdDoctor, flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	cwdFlag := fs.String(flagCwd, "", flagCwdHelp)
+	fs, cwdFlag := newCwdFlagSet(cmdDoctor, stderr)
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}

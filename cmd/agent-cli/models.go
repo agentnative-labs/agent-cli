@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"io"
 	"maps"
@@ -32,9 +31,7 @@ func modelsCommand(args []string, stdout, stderr io.Writer) int {
 // modelsWith always asks the providers; nothing is cached or written to the config.
 // color decides whether the output is coloured; nil means plain.
 func modelsWith(args []string, stdout, stderr io.Writer, s signin, color func(io.Writer) bool) int {
-	fs := flag.NewFlagSet(cmdModels, flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	fs.Usage = func() { _, _ = fmt.Fprint(stderr, usage) }
+	fs := newUsageFlagSet(cmdModels, stderr, true)
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}

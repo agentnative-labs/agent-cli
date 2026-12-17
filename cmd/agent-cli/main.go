@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"maps"
@@ -66,6 +65,7 @@ Usage:
   agent-cli login [PROVIDER]    sign in to a subscription provider (type chatgpt) in the browser
   agent-cli logout [PROVIDER]   sign out of it and remove the stored tokens
   agent-cli models [PROVIDER] [FILTER]   list the models the providers offer now (FILTER: part of an id or name)
+  agent-cli completion zsh|bash   print a shell completion script (load it with source <(agent-cli completion zsh))
   agent-cli version
 `
 
@@ -94,6 +94,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return logoutCommand(args[1:], stdout, stderr)
 	case cmdModels:
 		return modelsCommand(args[1:], stdout, stderr)
+	case cmdCompletion:
+		return completionCommand(args[1:], stdout, stderr)
+	case cmdComplete:
+		return completeCommand(args[1:], stdout)
 	case cmdVersion:
 		_, _ = fmt.Fprintln(stdout, version)
 		return exitOK
@@ -104,13 +108,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 }
 
 func runCommand(args []string, stdin io.Reader, stdout, stderr io.Writer, s signin) int {
-	fs := flag.NewFlagSet(cmdRun, flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	agentName := fs.String(flagAgent, "", flagAgentHelp)
-	model := fs.String(flagModel, "", flagModelHelp)
-	jsonOut := fs.Bool(flagJSON, false, flagJSONHelp)
-	cwdFlag := fs.String(flagCwd, "", flagCwdHelp)
-	profile := fs.String(flagProfile, "", flagProfileHelp)
+	fs, f := newRunFlagSet(stderr)
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
@@ -129,14 +127,14 @@ func runCommand(args []string, stdin io.Reader, stdout, stderr io.Writer, s sign
 		return exitUsage
 	}
 
-	e, err := load(*cwdFlag, *profile)
+	e, err := load(*f.cwd, *f.profile)
 	if err != nil {
 		return fail(err)
 	}
 	for _, w := range e.warnings {
 		printWarning(stderr, w)
 	}
-	def, err := primaryAgent(e.snap, *agentName)
+	def, err := primaryAgent(e.snap, *f.agent)
 	if err != nil {
 		return fail(err)
 	}
@@ -145,8 +143,8 @@ func runCommand(args []string, stdin io.Reader, stdout, stderr io.Writer, s sign
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 
-	params := e.params(def, *model)
-	params.Conversation, params.Prompt, params.Sink = &agent.Conversation{}, prompt, newSink(*jsonOut, stdout, stderr)
+	params := e.params(def, *f.model)
+	params.Conversation, params.Prompt, params.Sink = &agent.Conversation{}, prompt, newSink(*f.json, stdout, stderr)
 	if sources, _, err := s.subscriptions(); err == nil {
 		params.Subscriptions = sources
 	}
@@ -180,9 +178,7 @@ func newRegistry(cwd string, cfg *config.Config) *tool.Registry {
 }
 
 func agentsCommand(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet(cmdAgents, flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	cwdFlag := fs.String(flagCwd, "", flagCwdHelp)
+	fs, cwdFlag := newCwdFlagSet(cmdAgents, stderr)
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}

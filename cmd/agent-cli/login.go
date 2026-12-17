@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"maps"
@@ -163,9 +162,7 @@ func loginCommand(args []string, stdout, stderr io.Writer) int {
 }
 
 func loginWith(args []string, stdout, stderr io.Writer, s signin) int {
-	fs := flag.NewFlagSet(cmdLogin, flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	fs.Usage = func() { _, _ = fmt.Fprint(stderr, usage) }
+	fs := newUsageFlagSet(cmdLogin, stderr, true)
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
@@ -218,8 +215,7 @@ func logoutCommand(args []string, stdout, stderr io.Writer) int {
 }
 
 func logoutWith(args []string, stdout, stderr io.Writer, s signin) int {
-	fs := flag.NewFlagSet(cmdLogout, flag.ContinueOnError)
-	fs.SetOutput(stderr)
+	fs := newUsageFlagSet(cmdLogout, stderr, false)
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}

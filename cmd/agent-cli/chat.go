@@ -59,8 +59,7 @@ func (f *chatFlags) validate() string {
 	return ""
 }
 
-// parseChat reads the flags and the initial prompt; ok is false after a usage error was printed.
-func parseChat(args []string, stderr io.Writer) (f chatFlags, ok bool) {
+func newChatFlagSet(f *chatFlags, stderr io.Writer) *flag.FlagSet {
 	fs := flag.NewFlagSet(cmdChat, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&f.agent, flagAgent, "", flagAgentHelp)
@@ -71,6 +70,12 @@ func parseChat(args []string, stderr io.Writer) (f chatFlags, ok bool) {
 	fs.BoolVar(&f.cont, flagContinueShort, false, flagContinueHelp)
 	fs.StringVar(&f.resume, flagResume, "", flagResumeHelp)
 	fs.StringVar(&f.id, flagSessionID, "", flagSessionIDHelp)
+	return fs
+}
+
+// parseChat reads the flags and the initial prompt; ok is false after a usage error was printed.
+func parseChat(args []string, stderr io.Writer) (f chatFlags, ok bool) {
+	fs := newChatFlagSet(&f, stderr)
 	if err := fs.Parse(args); err != nil {
 		return f, false
 	}

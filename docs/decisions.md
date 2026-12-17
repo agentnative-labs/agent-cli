@@ -178,6 +178,10 @@ D75. A `chatgpt` model is requested with a token source per request, taken from 
 
 D76. `agent-cli models` fetches the provider model lists live on every call and never caches them or writes the config, because the point is to see what changed today and the owner edits `models` and `context` by hand. The `openai` type asks `GET {base_url}/models` with the key and headers of a request (Chat Completions defines no such endpoint, so a server without it is reported for that provider only); a sign-in provider reuses `subscription.Models`; `claude-code` has no list. Checks against the config run only on a successfully fetched list, so a failed fetch never makes every entry look removed.
 
+## Shell completion
+
+D77. Shell completion for zsh and bash is generated from one Go table of subcommands, flags and value kinds, so a flag is declared once and a test compares the table with the real `flag.FlagSet`s; no completion library is added (D1). Values that depend on the machine (agents, model aliases, profiles, sessions, providers) come from the binary itself through a hidden `__complete` subcommand that is quiet on any failure, because it runs on every Tab and an error text would land in the user's prompt. It reads local files only and never asks a provider for its models, since a network round trip on Tab is slower than typing; the model completion offers aliases and `provider/` prefixes instead. The scripts call the command word the user typed and register only the name `agent-cli`.
+
 ## Process
 
 D31. Size figures quoted while building (per-task line budgets, a 5,000 line total) were planning estimates, not rules. The enforced limits are the lint limits only (400 lines per file, 80 per non-test function). Code: `.golangci.yml`.

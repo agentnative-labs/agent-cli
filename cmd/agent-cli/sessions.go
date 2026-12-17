@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"io"
 	"strings"
@@ -22,10 +21,7 @@ const (
 
 // sessionsCommand lists stored sessions, newest first.
 func sessionsCommand(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet(cmdSessions, flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	all := fs.Bool(flagAll, false, flagAllHelp)
-	cwdFlag := fs.String(flagCwd, "", flagCwdHelp)
+	fs, all, cwdFlag := newSessionsFlagSet(stderr)
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}

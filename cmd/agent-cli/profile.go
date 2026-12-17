@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -20,9 +19,7 @@ const (
 
 // profileCommand shows the profiles, or stores or clears this machine's active one.
 func profileCommand(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet(cmdProfile, flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	clear := fs.Bool(flagClear, false, flagClearHelp)
+	fs, clear := newProfileFlagSet(stderr)
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}

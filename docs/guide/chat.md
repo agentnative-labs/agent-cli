@@ -8,6 +8,7 @@ How to run agent-cli: command line usage for the chat and headless `run`, the ch
 - [Long pastes](#long-pastes)
 - [Slash commands](#slash-commands)
 - [Sessions](#sessions)
+- [Shell completion](#shell-completion)
 
 ## Usage
 
@@ -27,6 +28,7 @@ agent-cli run --profile gateway "..."   # this process only
 agent-cli agents              # active profile, loaded agents (model as written and resolved), skills and load warnings
 agent-cli profile [NAME | --clear]   # show the profiles, or store or clear this machine's choice
 agent-cli models [PROVIDER] [FILTER]   # live model lists of the providers
+agent-cli completion zsh|bash   # print a shell completion script, see Shell completion
 agent-cli version
 ```
 
@@ -154,6 +156,28 @@ do it
 ## Sessions
 
 Each chat is a session stored as `$XDG_STATE_HOME/agent-cli/sessions/<id>.json` (default `~/.local/state/agent-cli/sessions/`), with a random UUID as id. The file holds the directory, agent, last model reference, timestamps, a title (the first message), the last usage, the messages and, once a turn ran on a `claude-code` provider, the Claude Code session it continues (older files without it load as before); the system prompt is not stored but rebuilt from the current agent definition on resume. It is written atomically after every turn, also a failed or cancelled one, and not at all for an empty conversation (except with an explicit `--session-id`, which writes the empty file at start); a failed save is a warning line. A session created with `--session-id` carries `"caller_id": true`. `--continue` resumes the most recently updated session of the current directory that has messages (after `--cwd`, symlinks resolved; `sessions` still lists empty ones), `--resume ID` any session by id or unique prefix. A resumed session uses its own agent unless `--agent` is given; `--model` still applies. A session from another directory continues in the current one, with a notice. A session file that is corrupt or has an unknown version is skipped by `sessions` and `--continue` with one warning line per file; `--resume` fails only when the id it resolves is that file. `agent-cli sessions` prints `id  updated  agent  messages  title`, newest first; `--all` adds the directory. Headless `run` never reads or writes sessions.
+
+## Shell completion
+
+`agent-cli completion zsh` and `agent-cli completion bash` print a completion script. Load it from the shell's startup file; the guard keeps a missing binary silent.
+
+```sh
+# ~/.zshrc, after compinit has run
+if [ -x "$HOME/.local/bin/agent-cli" ]; then source <("$HOME/.local/bin/agent-cli" completion zsh); fi
+
+# ~/.bashrc (bash 3.2 and later; the bash-completion package is not needed)
+if [ -x "$HOME/.local/bin/agent-cli" ]; then eval "$("$HOME/.local/bin/agent-cli" completion bash)"; fi
+```
+
+Bash uses `eval`, not `source <(...)`: bash before 4 (macOS `/bin/bash` is 3.2) reads nothing from a process substitution there and reports no error. With `agent-cli` on the PATH, `source <(agent-cli completion zsh)` and `eval "$(agent-cli completion bash)"` do the same. In zsh `compinit` must run before the source line; without it the script defines its functions and registers nothing, silently. The scripts register the command name `agent-cli` only, and call the binary you typed (a path outside the PATH works) to look up values.
+
+What completes:
+
+- subcommands in the first position, and the flags of the bare chat invocation or of a subcommand when the word starts with a dash (shown as `--name`, one letter as `-c`; a value after `-name` is completed too)
+- values: agent names (`--agent`), model aliases and `provider/` prefixes (`--model`, continue typing the id; the models of a provider are not looked up), profiles (`--profile`, `agent-cli profile`), session ids of the current directory, at most the 50 newest (`--resume`; zsh lists them newest first, bash sorts them by name), provider names (`agent-cli models`), sign-in providers (`login`, `logout`), directories (`--cwd`) and the shell names of `completion`
+- a `--cwd` on the line is passed on, so agents and sessions are those of that directory, and a `--profile` is passed on, so model aliases and agents follow that profile (an unknown profile is ignored); quotes, backslashes and a leading `~` in these values and in the typed command word are resolved first
+
+Values come from the local config, agent files and session files only: no network, no keychain, no guard. A broken or missing config simply completes nothing. The `-flag=value` form is not completed.
 
 ---
 

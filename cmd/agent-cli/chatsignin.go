@@ -59,7 +59,7 @@ func (c chatSignin) target(name string) (target, error) {
 	if err != nil {
 		return target{}, err
 	}
-	return target{name: name, desc: desc, store: c.s.store(c.stateDir), stateDir: c.stateDir}, nil
+	return target{name: name, desc: desc, store: c.s.store(c.stateDir), stateDir: c.stateDir, provider: cfg.Providers[name]}, nil
 }
 
 // login forgets the cached source only after a sign-in that stored new tokens.

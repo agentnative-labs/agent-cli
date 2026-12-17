@@ -22,7 +22,7 @@ _agent_cli_arg_kind() {
 }
 
 _agent_cli_flags() {
-  _agent_cli_words=
+  _agent_cli_flagwords=
   case "$1" in
 @@FLAG_WORDS@@  esac
 }
@@ -73,19 +73,19 @@ _agent_cli_unquote() {
 _agent_cli_dynamic() {
   local kind=$1 cur=$2 bin dir= profile= i out line
   local -a names args
-  _agent_cli_unquote "${COMP_WORDS[0]}"
+  _agent_cli_unquote "${_agent_cli_words[0]}"
   bin=$_agent_cli_unq
   i=1
-  while [ "$i" -lt "$COMP_CWORD" ]; do
-    case ${COMP_WORDS[i]} in
+  while [ "$i" -lt "$_agent_cli_cword" ]; do
+    case ${_agent_cli_words[i]} in
       --@@FLAG_CWD@@|-@@FLAG_CWD@@)
-        if [ $((i + 1)) -lt "$COMP_CWORD" ]; then
-          _agent_cli_unquote "${COMP_WORDS[i+1]}"
+        if [ $((i + 1)) -lt "$_agent_cli_cword" ]; then
+          _agent_cli_unquote "${_agent_cli_words[i+1]}"
           dir=$_agent_cli_unq
         fi ;;
       --@@FLAG_PROFILE@@|-@@FLAG_PROFILE@@)
-        if [ $((i + 1)) -lt "$COMP_CWORD" ]; then
-          _agent_cli_unquote "${COMP_WORDS[i+1]}"
+        if [ $((i + 1)) -lt "$_agent_cli_cword" ]; then
+          _agent_cli_unquote "${_agent_cli_words[i+1]}"
           profile=$_agent_cli_unq
         fi ;;
     esac
@@ -125,28 +125,28 @@ _agent_cli_values() {
   esac
 }
 
-_agent_cli_complete() {
-  local cur=${COMP_WORDS[COMP_CWORD]} cmd=@@CHAT_KEY@@ start=1 i w pos=0
+_agent_cli_reply() {
+  local cur=${_agent_cli_words[_agent_cli_cword]} cmd=@@CHAT_KEY@@ start=1 i w pos=0
   COMPREPLY=()
-  if [ "$COMP_CWORD" -eq 1 ]; then
+  if [ "$_agent_cli_cword" -eq 1 ]; then
     case $cur in
       -*) ;;
       *) _agent_cli_add "$cur" @@COMMANDS@@; return 0 ;;
     esac
   fi
-  case ${COMP_WORDS[1]} in
+  case ${_agent_cli_words[1]} in
     -*) ;;
-    *) cmd=${COMP_WORDS[1]}; start=2 ;;
+    *) cmd=${_agent_cli_words[1]}; start=2 ;;
   esac
   i=$start
-  while [ "$i" -lt "$COMP_CWORD" ]; do
-    w=${COMP_WORDS[i]}
+  while [ "$i" -lt "$_agent_cli_cword" ]; do
+    w=${_agent_cli_words[i]}
     case $w in
       --) return 0 ;;
       -*)
         _agent_cli_flag_kind "$cmd" "$w"
         if [ -n "$_agent_cli_kind" ]; then
-          if [ $((i + 1)) -eq "$COMP_CWORD" ]; then
+          if [ $((i + 1)) -eq "$_agent_cli_cword" ]; then
             _agent_cli_values "$_agent_cli_kind" "$cur"
             return 0
           fi
@@ -159,7 +159,7 @@ _agent_cli_complete() {
   case $cur in
     -*)
       _agent_cli_flags "$cmd"
-      _agent_cli_add "$cur" $_agent_cli_words ;;
+      _agent_cli_add "$cur" $_agent_cli_flagwords ;;
     *)
       if [ "$pos" -eq 0 ]; then
         _agent_cli_arg_kind "$cmd"
@@ -172,6 +172,59 @@ _agent_cli_complete() {
       */) if type compopt >/dev/null 2>&1; then compopt -o nospace; fi ;;
     esac
   fi
+  return 0
+}
+
+# bash splits the word under the cursor at every character of COMP_WORDBREAKS, so the model id
+# p/x:free arrives as p/x, : and free. _agent_cli_split joins words that touch in COMP_LINE
+# around a colon again, and _agent_cli_ltrim_colon removes the typed part up to the last colon
+# from each reply, because bash replaces only the text after it.
+_agent_cli_split() {
+  local i w rest lead start pos=0 n=0 prevcolon=
+  local -a joined
+  _agent_cli_words=("${COMP_WORDS[@]}")
+  _agent_cli_cword=$COMP_CWORD
+  case $COMP_WORDBREAKS in *:*) ;; *) return 0 ;; esac
+  case $COMP_LINE in *:*) ;; *) return 0 ;; esac
+  joined=()
+  for ((i = 0; i < ${#COMP_WORDS[@]}; i++)); do
+    w=${COMP_WORDS[i]}
+    rest=${COMP_LINE:pos}
+    lead=${rest%%[![:space:]]*}
+    start=$((pos + ${#lead}))
+    if [ "${COMP_LINE:start:${#w}}" != "$w" ]; then
+      _agent_cli_cword=$COMP_CWORD
+      return 0
+    fi
+    if [ "$n" -gt 0 ] && [ "$start" -eq "$pos" ] && [ -n "$w" ] && { [ -n "$prevcolon" ] || [ -z "${w//:/}" ]; }; then
+      joined[n-1]=${joined[n-1]}$w
+    else
+      joined[n]=$w
+      n=$((n + 1))
+    fi
+    if [ "$i" -eq "$COMP_CWORD" ]; then _agent_cli_cword=$((n - 1)); fi
+    prevcolon=
+    if [ -n "$w" ] && [ -z "${w//:/}" ]; then prevcolon=1; fi
+    pos=$((start + ${#w}))
+  done
+  _agent_cli_words=("${joined[@]}")
+}
+
+# _agent_cli_ltrim_colon CUR
+_agent_cli_ltrim_colon() {
+  local prefix i
+  case $1 in *:*) ;; *) return 0 ;; esac
+  case $COMP_WORDBREAKS in *:*) ;; *) return 0 ;; esac
+  prefix=${1%"${1##*:}"}
+  for ((i = 0; i < ${#COMPREPLY[@]}; i++)); do
+    COMPREPLY[i]=${COMPREPLY[i]#"$prefix"}
+  done
+}
+
+_agent_cli_complete() {
+  _agent_cli_split
+  _agent_cli_reply
+  _agent_cli_ltrim_colon "${_agent_cli_words[_agent_cli_cword]}"
   return 0
 }
 

@@ -67,7 +67,7 @@ func bashFlagWords() string {
 		for _, f := range s.flags {
 			words = append(words, flagWord(f.name))
 		}
-		fmt.Fprintf(&b, "    \"%s\") _agent_cli_words=\"%s\" ;;\n", specKey(s), strings.Join(words, " "))
+		fmt.Fprintf(&b, "    \"%s\") _agent_cli_flagwords=\"%s\" ;;\n", specKey(s), strings.Join(words, " "))
 	}
 	return b.String()
 }

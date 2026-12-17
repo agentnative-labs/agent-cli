@@ -61,6 +61,8 @@ The `image_model` key selects the model the opt-in `image` tool uses; see [Image
 
 Each line is the reference as written in the config, the window in tokens, the display name when it differs from the id, and the `models` aliases that point at it. After the list, entries of the config for that provider that it does not offer (`models`, `default_model`, `image_model`, `context` keys) are marked `not offered`, and a `context` value that differs from the provider's figure is shown as `configured N, provider says M`. A provider that could not be asked (no key, HTTP error, bad body) is reported and the others still print. Exit code 1 only when every provider failed. Nothing is cached or written to the config.
 
+Every complete list that was fetched is also stored, whatever `FILTER` is, in `$XDG_STATE_HOME/agent-cli/models/<provider>.json` (default `~/.local/state/agent-cli/models/`, directory mode 0700, file mode 0600). `agent-cli login` and `/login` store the list they print after a sign-in. Nothing else refreshes it and it never expires; run `agent-cli models` again when models change. It feeds [shell completion](chat.md#shell-completion) and the [unknown model warning](chat.md#unknown-model-warning). A file holds the provider name and type, the `base_url` without user info, query or fragment, the fetch time and each model's id, name and window, and no key, token or header; it is ignored when the provider is gone or its type or `base_url` changed, and when it is unreadable. A provider name with characters other than letters, digits, `.`, `_` and `-` is not stored. A failed fetch leaves the old file; a write failure prints one warning on stderr.
+
 ```
 $ agent-cli models openrouter sonnet
 openrouter (openai)

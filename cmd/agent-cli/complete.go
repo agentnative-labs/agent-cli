@@ -112,9 +112,7 @@ func configCandidates(kind valueKind, cfg *config.Config) []candidate {
 			}
 			out = append(out, candidate{alias, target})
 		}
-		for _, name := range slices.Sorted(maps.Keys(cfg.Providers)) {
-			out = append(out, candidate{name + refSeparator, providerNote})
-		}
+		out = append(out, providerCandidates(cfg)...)
 	case kindProfile:
 		for _, name := range cfg.ProfileNames() {
 			c := candidate{name: name}

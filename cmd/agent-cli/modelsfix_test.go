@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/semiherdogan/agent-cli/internal/config"
 	"github.com/semiherdogan/agent-cli/internal/subscription"
@@ -34,7 +35,7 @@ func TestModelsTransportErrorOmitsURLCredentials(t *testing.T) {
 	cfg := fmt.Sprintf("default_model: dead/x\nproviders:\n  dead:\n    base_url: http://%s:%s@%s/v1?key=%s\n", leakUser, leakUser, addr, leakQuery)
 	var out, errOut bytes.Buffer
 	doctorEnv(t, cfg)
-	code := modelsWith(nil, &out, &errOut, signin{http: http.DefaultClient, describe: subscription.Lookup}, nil)
+	code := modelsWith(nil, &out, &errOut, signin{http: http.DefaultClient, now: time.Now, describe: subscription.Lookup}, nil)
 	got := out.String() + errOut.String()
 	if code != exitError || !strings.Contains(got, "error: models request failed") {
 		t.Fatalf("exit %d: %s", code, got)
@@ -59,7 +60,7 @@ func TestModelsRefusesCrossHostRedirect(t *testing.T) {
 	cfg := fmt.Sprintf("default_model: fine/x\nproviders:\n  moved:\n    base_url: %s\n    headers:\n      X-Api-Key: DISTINCT-HEADER-VALUE\n  fine:\n    base_url: %s\n", moved.URL, fine.URL)
 	var out, errOut bytes.Buffer
 	doctorEnv(t, cfg)
-	code := modelsWith(nil, &out, &errOut, signin{http: http.DefaultClient, describe: subscription.Lookup}, nil)
+	code := modelsWith(nil, &out, &errOut, signin{http: http.DefaultClient, now: time.Now, describe: subscription.Lookup}, nil)
 	got := out.String() + errOut.String()
 	host := strings.TrimPrefix(target.URL, "http://")
 	if code != exitOK || !strings.Contains(got, "moved (openai)\n  error: models request failed: redirect to another host refused: "+host) {
@@ -82,7 +83,7 @@ func TestModelsStatusIsCheckedBeforeBody(t *testing.T) {
 	cfg := fmt.Sprintf("default_model: big/x\nproviders:\n  big:\n    base_url: %s\n", srv.URL)
 	var out, errOut bytes.Buffer
 	doctorEnv(t, cfg)
-	modelsWith(nil, &out, &errOut, signin{http: srv.Client(), describe: subscription.Lookup}, nil)
+	modelsWith(nil, &out, &errOut, signin{http: srv.Client(), now: time.Now, describe: subscription.Lookup}, nil)
 	if !strings.Contains(out.String(), "error: models request answered HTTP 502\n") {
 		t.Fatalf("got %q", out.String())
 	}

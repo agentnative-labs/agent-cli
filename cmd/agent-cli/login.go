@@ -67,6 +67,7 @@ type target struct {
 	desc     subscription.Provider
 	store    oauth.Store
 	stateDir string
+	provider config.Provider
 }
 
 // usageError marks a resolution failure that is a usage problem (exit 2).
@@ -140,7 +141,7 @@ func loadTarget(args []string, stderr io.Writer, s signin) (target, error) {
 	if err != nil {
 		return target{}, err
 	}
-	return target{name: name, desc: desc, store: s.store(stateDir), stateDir: stateDir}, nil
+	return target{name: name, desc: desc, store: s.store(stateDir), stateDir: stateDir, provider: cfg.Providers[name]}, nil
 }
 
 // targetFailure prints err and returns the exit code for it.
@@ -203,6 +204,7 @@ func login(ctx context.Context, s signin, t target, stdout, stderr io.Writer) er
 		printWarning(stderr, "could not list the models: "+err.Error())
 		return nil
 	}
+	storeSigninModels(t, models, s)
 	_, _ = fmt.Fprintln(stdout, "Models (write them as shown in the config):")
 	for _, m := range models {
 		_, _ = fmt.Fprintf(stdout, "  %s/%s  %s\n", t.name, oauth.Clean(m.Slug), oauth.Clean(m.DisplayName))

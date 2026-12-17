@@ -158,6 +158,9 @@ func newChatWith(f chatFlags, stderr io.Writer, s signin) (agent.RunParams, tui.
 	if err != nil {
 		return agent.RunParams{}, opts, err
 	}
+	if w := e.modelNotice(def, f.model); w != "" {
+		warnings = append(warnings, w)
+	}
 	if f.idGiven {
 		// The host relies on the file existing, so a failed write fails the start.
 		if err := store.Create(sess); errors.Is(err, session.ErrExists) {

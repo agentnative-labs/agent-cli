@@ -131,9 +131,7 @@ func runCommand(args []string, stdin io.Reader, stdout, stderr io.Writer, s sign
 	if err != nil {
 		return fail(err)
 	}
-	for _, w := range e.warnings {
-		printWarning(stderr, w)
-	}
+	printStartWarnings(stderr, e, *f.agent, *f.model)
 	def, err := primaryAgent(e.snap, *f.agent)
 	if err != nil {
 		return fail(err)

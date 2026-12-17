@@ -28,7 +28,8 @@ func modelsCommand(args []string, stdout, stderr io.Writer) int {
 	return modelsWith(args, stdout, stderr, realSignin(), detectColor)
 }
 
-// modelsWith always asks the providers; nothing is cached or written to the config.
+// modelsWith always asks the providers and then stores each complete list for completion and
+// the start-up check; the config is never written.
 // color decides whether the output is coloured; nil means plain.
 func modelsWith(args []string, stdout, stderr io.Writer, s signin, color func(io.Writer) bool) int {
 	fs := newUsageFlagSet(cmdModels, stderr, true)
@@ -65,6 +66,7 @@ func modelsWith(args []string, stdout, stderr io.Writer, s signin, color func(io
 			_, _ = fmt.Fprintln(stdout)
 		}
 		printListing(stdout, useColor, cfg, l, filter)
+		storeListing(stderr, cfg, stateDir, stateErr, l, s)
 		if l.listed() {
 			succeeded++
 		}

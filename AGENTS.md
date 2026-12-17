@@ -28,6 +28,7 @@ Only mise runs the toolchain: `mise run fmt`, `mise run lint`, `mise run test` (
 - internal/llm: streaming Chat Completions client and SSE parser
 - internal/llmtest: fake Chat Completions server for tests
 - internal/mcp: minimal MCP server over HTTP that serves tools to the bridge
+- internal/modelcache: on-disk cache of the provider model lists that `models` fetched, read by completion and the start-up check
 - internal/oauth: provider independent browser sign-in: PKCE, loopback callback, token requests, credential stores (macOS keychain, files)
 - internal/session: stored chat sessions
 - internal/skill: skill discovery

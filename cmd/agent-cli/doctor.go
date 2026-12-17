@@ -10,6 +10,7 @@ import (
 
 	"github.com/semiherdogan/agent-cli/internal/claudecode"
 	"github.com/semiherdogan/agent-cli/internal/config"
+	"github.com/semiherdogan/agent-cli/internal/subscription"
 	"github.com/semiherdogan/agent-cli/internal/tool"
 )
 
@@ -29,12 +30,18 @@ type lookups struct {
 	browser func() (name, path string, ok bool)
 	path    func(command string) (string, error)
 	claude  func(command string) (string, error)
+	// account reads the stored sign-in of a provider name; tests avoid the keychain with it.
+	account func(stateDir, name string) (subscription.Account, error)
 	// color decides whether the report is coloured; nil means plain.
 	color func(w io.Writer) bool
 }
 
 func realLookups() lookups {
-	return lookups{ctags: tool.FindCtags, browser: tool.FindBrowser, path: exec.LookPath, claude: claudecode.FindBinary, color: detectColor}
+	return lookups{ctags: tool.FindCtags, browser: tool.FindBrowser, path: exec.LookPath, claude: claudecode.FindBinary, account: storedAccount, color: detectColor}
+}
+
+func storedAccount(stateDir, name string) (subscription.Account, error) {
+	return subscription.AccountOf(realSignin().store(stateDir), name)
 }
 
 type check struct{ status, item, detail string }

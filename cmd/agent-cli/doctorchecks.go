@@ -7,7 +7,12 @@ import (
 	"strings"
 
 	"github.com/semiherdogan/agent-cli/internal/config"
+	"github.com/semiherdogan/agent-cli/internal/oauth"
+	"github.com/semiherdogan/agent-cli/internal/subscription"
 )
+
+// expiryLayout shows a token expiry in local time to the minute.
+const expiryLayout = "2006-01-02 15:04 MST"
 
 // Only variable names are ever put into a report, never their values.
 func checkProviders(r *report, cfg *config.Config, look lookups) {
@@ -18,6 +23,10 @@ func checkProviders(r *report, cfg *config.Config, look lookups) {
 			checkClaude(r, item, p, look)
 			continue
 		}
+		if _, ok := subscription.Lookup(p.Type); ok {
+			checkSignin(r, item, name, look)
+			continue
+		}
 		if p.APIKeyEnv == "" {
 			r.add(statusOK, item, "no key configured (needed for requests to this provider)")
 		} else {
@@ -26,6 +35,26 @@ func checkProviders(r *report, cfg *config.Config, look lookups) {
 		for _, v := range headerVars(p) {
 			checkVar(r, item, v, "header variable")
 		}
+	}
+}
+
+// checkSignin reports the stored sign-in without its tokens; not being signed in is a
+// missing item like an unset key, only an unreadable store is a problem.
+func checkSignin(r *report, item, name string, look lookups) {
+	stateDir, err := config.StateDir()
+	var acct subscription.Account
+	if err == nil {
+		acct, err = look.account(stateDir, name)
+	}
+	switch {
+	case err != nil:
+		r.add(statusProblem, item, "sign-in unreadable: %s (needed for requests to this provider)", oneLine(err))
+	case !acct.SignedIn:
+		r.add(statusMissing, item, "not signed in (run agent-cli login %s)", name)
+	case acct.Expiry.IsZero():
+		r.add(statusOK, item, "signed in as %s, token expiry unknown", oauth.Clean(acct.Email))
+	default:
+		r.add(statusOK, item, "signed in as %s, token valid until %s", oauth.Clean(acct.Email), acct.Expiry.Local().Format(expiryLayout))
 	}
 }
 

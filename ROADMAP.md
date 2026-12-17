@@ -15,7 +15,8 @@ Slices in order.
 9. Queued messages on the Claude Code bridge: stdin stays open for the chat's primary, queued messages are written to the running process, and enter on an empty input interrupts it (D62 to D65). Done.
 10. `/agent NAME` switches the chat's primary agent between turns (D67). Done.
 11. `/skill:NAME [MESSAGE]` attaches a skill to one chat message, hidden skills included (D69). Done.
-12. Subscription sign-in, slice 1: `chatgpt` provider type, browser sign-in with `login` and `logout`, tokens in the keychain or a 0600 file, refreshing token source (D73). In progress; model requests through the Responses API are the next slice.
+12. Subscription sign-in, slice 1: `chatgpt` provider type, browser sign-in with `login` and `logout`, tokens in the keychain or a 0600 file, refreshing token source (D73). Done.
+13. Subscription sign-in, slice 2: `chatgpt` model requests through the Responses API with a per-request token source from a per-process cache, `/login` and `/logout` in the chat, sign-in state in `doctor` (D74, D75). Done.
 
 The benchmark slice (cold start, overhead before first request byte, guard overhead per bash call, render cost per streamed token) is no longer in this list: the owner runs the comparison against pi himself.
 
@@ -28,6 +29,7 @@ The benchmark slice (cold start, overhead before first request byte, guard overh
 - Session retention. Stored sessions are never deleted today.
 - Web fetch is done: the opt-in `webfetch` tool reads a page with a plain request and falls back to lightpanda or a headless Chromium family browser (D70).
 - `agent-cli doctor` is done: it reports what the features need outside the binary and never blocks the CLI.
+- `agent-cli models` is done: it lists the live models of the providers and flags config entries they no longer offer or whose `context` differs (D76).
 - Path checks for the file tools in agent-guard (today only shell commands are guarded; the per-agent tool list is the only control for write and edit).
 - Import agent-guard as a library instead of spawning it per bash call, if the measured spawn overhead matters.
 - Outline is done: the default `outline` tool lists one file's symbols with line ranges through the optional external Universal Ctags, with nothing indexed or cached (D71).

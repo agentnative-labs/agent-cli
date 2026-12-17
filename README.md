@@ -47,6 +47,7 @@ agent-cli doctor                                         # check config, keys an
 
 - [Providers, profiles and machine-local config](docs/guide/configuration.md#config-file): any Chat Completions endpoint, role aliases that switch every agent with one command.
 - [Claude Code provider](docs/guide/configuration.md#claude-code-provider): run agents through the installed Claude Code CLI.
+- [ChatGPT plan](docs/guide/configuration.md#chatgpt-plan) (preview): sign in with `agent-cli login` or `/login` and use the plan's models instead of an API key.
 - [Chat keys and slash commands](docs/guide/chat.md#chat-tui): inline chat with an agent list, `/agent`, `/profile` and `/skill:NAME`.
 - [Queued messages](docs/guide/chat.md#chat-tui): type while a turn runs; enter on an empty input sends them now.
 - [Agents and subagents](docs/guide/agents.md#agents): Markdown agent files and the `agent` tool for delegation.
@@ -68,6 +69,7 @@ agent-cli doctor                                         # check config, keys an
 | `agent-cli profile` | show, store or clear this machine's profile, see [Profiles](docs/guide/configuration.md#profiles) |
 | `agent-cli doctor` | what features need outside the binary, see [Doctor](docs/guide/tools.md#doctor) |
 | `agent-cli login` | sign in to a ChatGPT plan provider in the browser (preview), see [ChatGPT plan](docs/guide/configuration.md#chatgpt-plan) |
+| `agent-cli models` | list the models the providers offer now, to update `models` and `context`, see [Listing models](docs/guide/configuration.md#listing-models) |
 | `agent-cli logout` | sign out of it and remove the stored tokens |
 | `agent-cli version` | print the version |
 

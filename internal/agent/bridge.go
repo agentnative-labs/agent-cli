@@ -39,13 +39,8 @@ var bridgeKinds = map[claudecode.EventKind]EventKind{
 // type. It runs after the snapshot is loaded, so reloads and model overrides apply.
 func (r *run) dispatch(ctx context.Context) (string, error) {
 	if r.Definition.Err == nil {
-		if m, err := r.Config.ResolveModel(r.modelRef()); err == nil {
-			switch m.Provider.Type {
-			case config.ProviderClaudeCode:
-				return r.bridge(ctx, m)
-			case config.ProviderChatGPT:
-				return "", fmt.Errorf("provider type %s is not usable for requests yet", config.ProviderChatGPT)
-			}
+		if m, err := r.Config.ResolveModel(r.modelRef()); err == nil && m.Provider.Type == config.ProviderClaudeCode {
+			return r.bridge(ctx, m)
 		}
 	}
 	return r.loop(ctx)

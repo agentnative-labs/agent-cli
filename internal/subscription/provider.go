@@ -61,6 +61,8 @@ type Provider struct {
 type Model struct {
 	Slug        string
 	DisplayName string
+	// ContextWindow is in tokens; 0 when the service does not say.
+	ContextWindow int
 }
 
 // Lookup returns the description for a config provider type.

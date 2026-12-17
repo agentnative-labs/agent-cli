@@ -19,7 +19,7 @@ const (
 	helpEmpty    = " on empty input"
 	helpNewline  = "newline"
 	helpAttach   = "attach an image from the clipboard"
-	helpCancel   = "cancel the running turn (from the input); queued messages return to it"
+	helpCancel   = "cancel the running turn or a waiting sign-in (from the input); queued messages return to it"
 	helpCtrlC    = "cancel the running turn, or quit when idle"
 	helpCtrlD    = "quit when the input is empty"
 	helpList     = "agent list"
@@ -49,6 +49,8 @@ var commandTable = []slashCommand{
 	{commandAgent, helpAgentArg, helpAgent},
 	{commandProfile, helpProfileArg, helpProfile},
 	{commandSkill, helpSkillArg, helpSkill},
+	{commandLogin, helpSigninArg, helpLogin},
+	{commandLogout, helpSigninArg, helpLogout},
 	{commandQuit, "", helpQuit},
 }
 

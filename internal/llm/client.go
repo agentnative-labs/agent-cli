@@ -59,15 +59,8 @@ type streamOptions struct {
 	IncludeUsage bool `json:"include_usage"`
 }
 
-type retryPolicy struct {
-	retry bool
-	after time.Duration
-}
-
-// Stream sends one streaming completion request. Retries happen only before any
-// response byte reached onDelta.
-func (c *Client) Stream(ctx context.Context, req Request, onDelta func(Delta)) (Response, error) {
-	body, err := json.Marshal(apiRequest{
+func encodeChat(req Request) ([]byte, error) {
+	return json.Marshal(apiRequest{
 		Model:           req.Model,
 		Messages:        wireMessages(req.Messages),
 		Tools:           req.Tools,
@@ -75,14 +68,43 @@ func (c *Client) Stream(ctx context.Context, req Request, onDelta func(Delta)) (
 		StreamOptions:   streamOptions{IncludeUsage: true},
 		ReasoningEffort: req.Effort,
 	})
+}
+
+type retryPolicy struct {
+	retry bool
+	after time.Duration
+	// refresh asks for one token refresh and an extra attempt outside the retry budget.
+	refresh bool
+}
+
+// Stream sends one streaming completion request. Retries happen only before any
+// response byte reached onDelta.
+func (c *Client) Stream(ctx context.Context, req Request, onDelta func(Delta)) (Response, error) {
+	p, err := protocolFor(req.Endpoint.Protocol)
+	if err != nil {
+		return Response{}, err
+	}
+	body, err := p.encode(req)
 	if err != nil {
 		return Response{}, fmt.Errorf("encode request: %w", err)
 	}
+	b := &bearer{auth: req.Endpoint.Auth, key: req.Endpoint.APIKey}
 	var lastErr error
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
-		resp, policy, err := c.attempt(ctx, req, body, onDelta)
+		token, err := b.token(ctx)
+		if err != nil {
+			return Response{}, err
+		}
+		resp, policy, err := c.attempt(ctx, req, p, body, token, onDelta)
 		if err == nil {
 			return resp, nil
+		}
+		if policy.refresh {
+			if err := b.refresh(ctx, token); err != nil {
+				return Response{}, err
+			}
+			attempt--
+			continue
 		}
 		if !policy.retry || attempt == maxAttempts {
 			return Response{}, err
@@ -98,7 +120,7 @@ func (c *Client) Stream(ctx context.Context, req Request, onDelta func(Delta)) (
 	return Response{}, lastErr
 }
 
-func (c *Client) attempt(ctx context.Context, req Request, body []byte, onDelta func(Delta)) (Response, retryPolicy, error) {
+func (c *Client) attempt(ctx context.Context, req Request, p protocol, body []byte, token string, onDelta func(Delta)) (Response, retryPolicy, error) {
 	parent := ctx
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -109,14 +131,14 @@ func (c *Client) attempt(ctx context.Context, req Request, body []byte, onDelta 
 		activity = func() { timer.Reset(req.IdleTimeout) }
 	}
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(req.Endpoint.BaseURL, "/")+"/chat/completions", bytes.NewReader(body))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(req.Endpoint.BaseURL, "/")+p.path, bytes.NewReader(body))
 	if err != nil {
 		return Response{}, retryPolicy{}, fmt.Errorf("build request: %w", err)
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "text/event-stream")
-	if req.Endpoint.APIKey != "" {
-		httpReq.Header.Set("Authorization", "Bearer "+req.Endpoint.APIKey)
+	if token != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+token)
 	}
 	for k, v := range req.Endpoint.Headers {
 		httpReq.Header.Set(k, v)
@@ -133,13 +155,16 @@ func (c *Client) attempt(ctx context.Context, req Request, body []byte, onDelta 
 
 	if res.StatusCode != http.StatusOK {
 		snippet, _ := io.ReadAll(io.LimitReader(res.Body, maxErrorBodySize))
-		err := fmt.Errorf("provider returned HTTP %d: %s", res.StatusCode, strings.TrimSpace(string(snippet)))
-		retry := res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= http.StatusInternalServerError
-		return Response{}, retryPolicy{retry: retry, after: parseRetryAfter(res.Header.Get("Retry-After"))}, err
+		err := p.statusError(res.StatusCode, snippet)
+		if res.StatusCode == http.StatusUnauthorized && req.Endpoint.Auth != nil {
+			return Response{}, retryPolicy{refresh: true}, err
+		}
+		after := parseRetryAfter(res.Header.Get("Retry-After"))
+		return Response{}, retryPolicy{retry: p.retryStatus(res.StatusCode, after), after: after}, err
 	}
 
 	r := &activityReader{r: res.Body, onRead: activity, onFirst: func() { onDelta(Delta{Kind: DeltaFirstByte}) }}
-	resp, err := parseStream(bufio.NewReader(r), onDelta)
+	resp, err := p.parse(bufio.NewReader(r), onDelta)
 	if err != nil {
 		if cause := failureCause(ctx, parent); cause != nil {
 			return Response{}, retryPolicy{}, cause

@@ -90,8 +90,12 @@ func TestLoginUsageErrors(t *testing.T) {
 	if code := loginWith([]string{"a", "b"}, &out, &errOut, f.signin(state, nil)); code != exitUsage {
 		t.Fatalf("two names: exit %d", code)
 	}
-	if code := loginWith([]string{"--probe", "f", "plan"}, &out, &errOut, f.signin(state, nil)); code != exitUsage {
-		t.Fatalf("probe without model: exit %d", code)
+	// The development probe is gone with all its flags.
+	for _, flag := range []string{"--probe", "--probe-model", "--probe-effort", "--probe-followup"} {
+		errOut.Reset()
+		if code := loginWith([]string{flag, "x", "plan"}, &out, &errOut, f.signin(state, nil)); code != exitUsage || !strings.Contains(errOut.String(), "flag provided but not defined") {
+			t.Fatalf("%s: exit %d %q", flag, code, errOut.String())
+		}
 	}
 	if strings.Contains(usage, "probe") {
 		t.Fatal("the probe is in the usage text")
@@ -159,14 +163,5 @@ func TestSigninRedaction(t *testing.T) {
 			}
 			assertNoSecrets(t, out.String(), errOut.String())
 		})
-	}
-}
-
-func TestRunChatGPTNotUsableYet(t *testing.T) {
-	signinEnv(t, oneChatGPT)
-	var out, errOut bytes.Buffer
-	code := run([]string{cmdRun, "--model", "plan/gpt-5.5", "--cwd", t.TempDir(), "hi"}, strings.NewReader(""), &out, &errOut)
-	if code != exitError || !strings.Contains(errOut.String(), "provider type chatgpt is not usable for requests yet") {
-		t.Fatalf("exit %d stderr %q", code, errOut.String())
 	}
 }

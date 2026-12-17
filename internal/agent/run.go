@@ -61,6 +61,8 @@ type RunParams struct {
 	Interactive bool
 	// Inbox, when set, delivers messages to the running primary; subagents never get one.
 	Inbox *Inbox
+	// Subscriptions resolves providers that sign in; nil makes their models fail. Subagents inherit it.
+	Subscriptions Subscriptions
 
 	// depth is the number of ancestor runs; the primary agent has none.
 	depth int
@@ -123,7 +125,7 @@ func (r *run) loop(ctx context.Context) (string, error) {
 	conv.Messages = append(conv.Messages, llm.Message{Role: llm.RoleUser, Content: r.Prompt, Images: r.Images})
 	// Images are shown during their turn only; this also covers a failed request, so a
 	// backend that rejects images cannot leave the conversation unusable.
-	defer func() { conv.Messages = llm.WithoutImages(conv.Messages) }()
+	defer func() { conv.Messages = dropTurnState(conv.Messages) }()
 
 	steps := r.Config.Limits.MaxSteps
 	for step := 1; step <= steps; step++ {
@@ -221,12 +223,12 @@ func (r *run) request() (llm.Request, error) {
 	if err != nil {
 		return llm.Request{}, err
 	}
-	key, err := model.Provider.APIKey()
+	ep, err := r.endpoint(model)
 	if err != nil {
-		return llm.Request{}, fmt.Errorf("provider %s: %w", model.ProviderName, err)
+		return llm.Request{}, err
 	}
 	req := llm.Request{
-		Endpoint:    llm.Endpoint{BaseURL: model.Provider.BaseURL, APIKey: key, Headers: model.Provider.ExpandedHeaders()},
+		Endpoint:    ep,
 		Model:       model.ID,
 		Effort:      r.Definition.Effort,
 		IdleTimeout: r.Config.Limits.StreamIdleTimeout,

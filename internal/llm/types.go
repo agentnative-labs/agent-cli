@@ -1,9 +1,16 @@
-// Package llm is a streaming Chat Completions client on net/http.
+// Package llm is a streaming client for the Chat Completions and Responses APIs on net/http.
 package llm
 
 import (
+	"context"
 	"encoding/json"
 	"time"
+)
+
+const (
+	// ProtocolChatCompletions is the zero value, so endpoints that never set a protocol keep it.
+	ProtocolChatCompletions = ""
+	ProtocolResponses       = "responses"
 )
 
 const (
@@ -30,6 +37,10 @@ type Message struct {
 	// Synthetic marks the user message the loop adds to carry tool images; it is not
 	// the user's own text and WithoutImages removes it.
 	Synthetic bool `json:"-"`
+	// Reasoning holds the Responses API reasoning items of an assistant message, as
+	// received without their ids. Memory only, like Images: encrypted reasoning never
+	// reaches a session file.
+	Reasoning []json.RawMessage `json:"-"`
 }
 
 type ToolCall struct {
@@ -65,6 +76,17 @@ type Endpoint struct {
 	BaseURL string
 	APIKey  string
 	Headers map[string]string
+	// Protocol selects the wire protocol: ProtocolChatCompletions or ProtocolResponses.
+	Protocol string
+	// Auth, when set, replaces APIKey with a token fetched for every HTTP attempt.
+	Auth Auth
+}
+
+// Auth hands out bearer tokens of a signed-in provider. ForceRefresh is called after
+// the provider refused rejected with HTTP 401.
+type Auth interface {
+	Token(ctx context.Context) (string, error)
+	ForceRefresh(ctx context.Context, rejected string) (string, error)
 }
 
 type Request struct {

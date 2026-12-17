@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net/http"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -127,6 +129,31 @@ func TestLoginCancelledStoresNothing(t *testing.T) {
 	}
 	if store.saves != 0 {
 		t.Fatal("stored after cancellation")
+	}
+}
+
+// A first sign-in finished by another process during the browser wait keeps its client id
+// and tokens when this one then fails at the exchange.
+func TestLoginKeepsConcurrentFirstSignIn(t *testing.T) {
+	f := newFakeAuth(t)
+	f.tokenStatus, f.tokenBody = http.StatusBadRequest, `{"error":"invalid_grant"}`
+	store := newMemStore()
+	other := Record{ClientID: "oaiapp_other", HostID: "host-other", AccessToken: "other-access", RefreshToken: "other-refresh"}
+	env := f.env(&bytes.Buffer{})
+	env.Open = func(u string) error {
+		if err := saveRecord(store, "plan", other); err != nil {
+			t.Error(err)
+		}
+		return f.open(u)
+	}
+	if _, err := Login(context.Background(), f.provider(), store, "plan", env); err == nil {
+		t.Fatal("login succeeded")
+	}
+	if got := store.record(t, "plan"); !reflect.DeepEqual(got, other) {
+		t.Fatalf("record %+v", got)
+	}
+	if form := f.form(0); form.Get("client_id") != issuedClient {
+		t.Fatalf("exchange used client id %q", form.Get("client_id"))
 	}
 }
 

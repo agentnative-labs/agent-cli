@@ -6,15 +6,21 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/semiherdogan/agent-cli/internal/llm"
 	"github.com/semiherdogan/agent-cli/internal/oauth"
 )
 
 var (
 	// ErrNotSignedIn means no usable sign-in is stored for the provider.
-	ErrNotSignedIn = errors.New("not signed in; run agent-cli login")
+	ErrNotSignedIn = errors.New("not signed in")
 	// ErrSignInAgain means the server ended the sign-in (revoked, expired or reused refresh token).
-	ErrSignInAgain = errors.New("the sign-in has ended; run agent-cli login to sign in again")
+	ErrSignInAgain = errors.New("the sign-in has ended")
 )
+
+// signInError names the provider and adds the advice every sign-in failure shares.
+func signInError(name string, err error) error {
+	return fmt.Errorf("provider %s: %w; %s", name, err, llm.SignInHint(name))
+}
 
 // Record is what is stored per provider name; the store sees it as one opaque blob.
 type Record struct {

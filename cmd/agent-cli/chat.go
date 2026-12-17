@@ -115,6 +115,10 @@ func chatCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 // newChat prepares a new or resumed chat. A resumed session keeps its agent unless
 // --agent is given and moves to the current directory. Without a session, skip warnings go to stderr.
 func newChat(f chatFlags, stderr io.Writer) (agent.RunParams, tui.Options, error) {
+	return newChatWith(f, stderr, realSignin())
+}
+
+func newChatWith(f chatFlags, stderr io.Writer, s signin) (agent.RunParams, tui.Options, error) {
 	var opts tui.Options
 	e, err := load(f.cwd, f.profile)
 	if err != nil {
@@ -168,6 +172,7 @@ func newChat(f chatFlags, stderr io.Writer) (agent.RunParams, tui.Options, error
 	opts.Meter = tui.Meter{Usage: sess.Usage, Model: ref, Window: cfg.ContextWindow(ref), Profile: cfg.Active}
 	params := e.params(def, f.model)
 	params.Conversation = &agent.Conversation{Messages: agent.RepairHistory(sess.Messages), ClaudeCode: sess.ClaudeCode}
+	withSignin(&params, &opts, s, e.loader)
 	return params, opts, nil
 }
 

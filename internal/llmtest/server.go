@@ -1,4 +1,4 @@
-// Package llmtest is an in-process fake Chat Completions server for tests.
+// Package llmtest is an in-process fake Chat Completions and Responses server for tests.
 package llmtest
 
 import (
@@ -30,6 +30,7 @@ type Request struct {
 	StreamOptions   map[string]bool     `json:"stream_options"`
 	ReasoningEffort *string             `json:"reasoning_effort"`
 	Header          http.Header         `json:"-"`
+	Path            string              `json:"-"`
 	// Keys are the top-level JSON keys of the body, to tell an omitted field from an empty one.
 	Keys map[string]json.RawMessage `json:"-"`
 }
@@ -131,6 +132,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		s.t.Errorf("llmtest: bad request body: %v", err)
 	}
 	req.Header = r.Header.Clone()
+	req.Path = r.URL.Path
 	s.mu.Lock()
 	s.requests = append(s.requests, req)
 	script := &s.script

@@ -15,8 +15,15 @@ type LogoutResult struct {
 }
 
 // Logout revokes the refresh token and rewrites the record without access and refresh
-// tokens, keeping the client id, host id and ID token for the next sign-in.
+// tokens, keeping the client id, host id and ID token for the next sign-in. It holds the
+// record lock throughout, so a refresh running elsewhere finishes first and its rotated
+// token is the one revoked, and no refresh can save tokens over the signed-out record.
 func Logout(ctx context.Context, p Provider, store oauth.Store, name string, env Env) (LogoutResult, error) {
+	unlock, err := lockRecord(ctx, env.LockDir, name)
+	if err != nil {
+		return LogoutResult{}, err
+	}
+	defer unlock()
 	rec, found, err := loadRecord(store, name)
 	if err != nil || !found || rec.RefreshToken == "" {
 		return LogoutResult{}, err

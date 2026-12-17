@@ -53,8 +53,13 @@ func realSignin() signin {
 	}
 }
 
-func (s signin) env(out io.Writer) subscription.Env {
-	return subscription.Env{Out: out, Open: s.open, HTTP: s.http, Now: s.now, Timeout: s.timeout}
+func (s signin) env(out io.Writer, stateDir string) subscription.Env {
+	return subscription.Env{Out: out, Open: s.open, HTTP: s.http, Now: s.now, Timeout: s.timeout, LockDir: stateDir}
+}
+
+// sources is the process's token source cache over the same store and lock directory as login.
+func (s signin) sources(stateDir string) *subscription.Sources {
+	return &subscription.Sources{Store: s.store(stateDir), LockDir: stateDir, HTTP: s.http, Now: s.now, Describe: s.describe}
 }
 
 // target is the resolved provider of a login or logout.
@@ -72,12 +77,7 @@ func (e usageError) Error() string { return e.msg }
 
 // resolveTarget picks the provider named by arg, or the only one of a subscription type.
 func resolveTarget(cfg *config.Config, arg string, describe func(string) (subscription.Provider, bool)) (string, subscription.Provider, error) {
-	var candidates []string
-	for _, name := range slices.Sorted(maps.Keys(cfg.Providers)) {
-		if _, ok := describe(cfg.Providers[name].Type); ok {
-			candidates = append(candidates, name)
-		}
-	}
+	candidates := signinProviders(cfg, describe)
 	if arg != "" {
 		p, ok := cfg.Providers[arg]
 		if !ok {
@@ -97,6 +97,17 @@ func resolveTarget(cfg *config.Config, arg string, describe func(string) (subscr
 		return candidates[0], desc, nil
 	}
 	return "", subscription.Provider{}, usageError{"several providers can sign in; name one: " + strings.Join(candidates, ", ")}
+}
+
+// signinProviders are the sorted names of the providers whose type has a sign-in.
+func signinProviders(cfg *config.Config, describe func(string) (subscription.Provider, bool)) []string {
+	var names []string
+	for _, name := range slices.Sorted(maps.Keys(cfg.Providers)) {
+		if _, ok := describe(cfg.Providers[name].Type); ok {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 func listOrNone(names []string) string {
@@ -155,12 +166,8 @@ func loginWith(args []string, stdout, stderr io.Writer, s signin) int {
 	fs := flag.NewFlagSet(cmdLogin, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() { _, _ = fmt.Fprint(stderr, usage) }
-	pf := probeFlags(fs)
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
-	}
-	if pf.file != "" && pf.model == "" {
-		return targetFailure(stderr, usageError{"--probe needs --probe-model"})
 	}
 	t, err := loadTarget(fs.Args(), stderr, s)
 	if err != nil {
@@ -168,12 +175,7 @@ func loginWith(args []string, stdout, stderr io.Writer, s signin) int {
 	}
 	ctx, stop := signalContext()
 	defer stop()
-	if pf.file != "" {
-		err = runProbe(ctx, s, t, pf, stdout)
-	} else {
-		err = login(ctx, s, t, stdout, stderr)
-	}
-	return finishSignin(stderr, err)
+	return finishSignin(stderr, login(ctx, s, t, stdout, stderr))
 }
 
 func finishSignin(stderr io.Writer, err error) int {
@@ -188,7 +190,7 @@ func finishSignin(stderr io.Writer, err error) int {
 }
 
 func login(ctx context.Context, s signin, t target, stdout, stderr io.Writer) error {
-	acct, err := subscription.Login(ctx, t.desc, t.store, t.name, s.env(stdout))
+	acct, err := subscription.Login(ctx, t.desc, t.store, t.name, s.env(stdout, t.stateDir))
 	if err != nil {
 		return err
 	}
@@ -227,17 +229,21 @@ func logoutWith(args []string, stdout, stderr io.Writer, s signin) int {
 	}
 	ctx, stop := signalContext()
 	defer stop()
-	res, err := subscription.Logout(ctx, t.desc, t.store, t.name, s.env(stdout))
+	return finishSignin(stderr, logout(ctx, s, t, stdout, stderr))
+}
+
+func logout(ctx context.Context, s signin, t target, stdout, stderr io.Writer) error {
+	res, err := subscription.Logout(ctx, t.desc, t.store, t.name, s.env(stdout, t.stateDir))
 	if err != nil {
-		return finishSignin(stderr, err)
+		return err
 	}
 	if !res.WasSignedIn {
 		_, _ = fmt.Fprintf(stdout, "%s: not signed in\n", t.name)
-		return exitOK
+		return nil
 	}
 	if res.RevokeErr != nil {
 		printWarning(stderr, "could not revoke the sign-in at "+t.desc.Title+": "+res.RevokeErr.Error())
 	}
 	_, _ = fmt.Fprintf(stdout, "%s: signed out\n", t.name)
-	return exitOK
+	return nil
 }

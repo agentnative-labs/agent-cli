@@ -9,7 +9,12 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/semiherdogan/agent-cli/internal/llm"
 )
+
+// The llm client takes a Source as its Auth without importing this package.
+var _ llm.Auth = (*Source)(nil)
 
 // signedIn returns a store holding a record whose access token expires at expiry.
 func signedIn(t *testing.T, expiry time.Time) *memStore {
@@ -26,7 +31,7 @@ func signedIn(t *testing.T, expiry time.Time) *memStore {
 
 func newSource(t *testing.T, f *fakeAuth, store *memStore) *Source {
 	return &Source{Provider: f.provider(), Store: store, Name: "plan", HTTP: f.srv.Client(),
-		Now: func() time.Time { return testNow }, LockDir: t.TempDir()}
+		Now: func() time.Time { return testNow }, LockDir: f.lockDir}
 }
 
 func TestSourceFreshTokenNoRefresh(t *testing.T) {
@@ -88,7 +93,7 @@ func TestSourceGrantGone(t *testing.T) {
 			f.tokenStatus, f.tokenBody = http.StatusBadRequest, `{"error":"`+code+`"}`
 			store := signedIn(t, testNow.Add(-time.Hour))
 			_, err := newSource(t, f, store).Token(context.Background())
-			if !errors.Is(err, ErrSignInAgain) || !strings.Contains(err.Error(), "sign in again") {
+			if !errors.Is(err, ErrSignInAgain) || !strings.Contains(err.Error(), "/login plan in chat or agent-cli login plan") {
 				t.Fatalf("err %v", err)
 			}
 			rec := store.record(t, "plan")

@@ -78,6 +78,9 @@ func (m *Model) argNames(command string) []completion {
 		skills, _ := m.loadSkills()
 		return skillCompletions(skills)
 	}
+	if command == commandLogin || command == commandLogout {
+		return nameCompletions(command, m.signinNames(), nil)
+	}
 	l := m.params.Loader
 	if l == nil || command != commandAgent && command != commandProfile {
 		return nil

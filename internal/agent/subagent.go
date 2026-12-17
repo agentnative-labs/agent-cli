@@ -85,21 +85,22 @@ func (r *run) runSubagent(ctx context.Context, callID string, args json.RawMessa
 		return tool.Result{Text: fmt.Sprintf("subagent depth limit of %d reached; do the task yourself", maxDepth), IsError: true}
 	}
 	text, err := Run(ctx, RunParams{
-		Definition:   r.Catalog.Agents[a.Agent],
-		Conversation: &Conversation{},
-		Prompt:       a.Prompt,
-		Label:        tool.Label(a.Description, a.Prompt),
-		CallID:       callID,
-		Tools:        r.Tools,
-		Config:       r.Config,
-		Client:       r.Client,
-		Sink:         r.Sink,
-		ParentRunID:  r.id,
-		Cwd:          r.Cwd,
-		Model:        a.Model,
-		Catalog:      r.Catalog,
-		Loader:       r.Loader,
-		depth:        r.depth + 1,
+		Definition:    r.Catalog.Agents[a.Agent],
+		Conversation:  &Conversation{},
+		Prompt:        a.Prompt,
+		Label:         tool.Label(a.Description, a.Prompt),
+		CallID:        callID,
+		Tools:         r.Tools,
+		Config:        r.Config,
+		Client:        r.Client,
+		Sink:          r.Sink,
+		ParentRunID:   r.id,
+		Cwd:           r.Cwd,
+		Model:         a.Model,
+		Catalog:       r.Catalog,
+		Loader:        r.Loader,
+		Subscriptions: r.Subscriptions,
+		depth:         r.depth + 1,
 	})
 	if err != nil {
 		return tool.Result{Text: fmt.Sprintf("subagent %s failed: %v", a.Agent, err), IsError: true}

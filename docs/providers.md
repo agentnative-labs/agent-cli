@@ -1,6 +1,6 @@
 # Providers
 
-Two provider types exist (`config.ProviderOpenAI`, `config.ProviderClaudeCode`). User configuration is in [guide/configuration.md](guide/configuration.md); rationale is in [decisions.md](decisions.md) (D2, D22 to D30, D62 to D65).
+Three provider types exist (`config.ProviderOpenAI`, `config.ProviderClaudeCode`, `config.ProviderChatGPT`). User configuration is in [guide/configuration.md](guide/configuration.md); rationale is in [decisions.md](decisions.md) (D2, D22 to D30, D62 to D65, D74).
 
 ## OpenAI-compatible client (`internal/llm`)
 
@@ -21,6 +21,42 @@ Timeouts: no overall HTTP timeout. `limits.stream_idle_timeout` (default 180 s) 
 Truncated output: `finish_reason: length` ends the run with `ErrOutputCutOff` (see architecture.md, step 7).
 
 Images (D32 to D36): a message without images is sent with a plain string `content`, exactly as before. A message with images (`Message.Images`) is sent with a parts array: a `text` part with the content when it is not empty, then per image a `text` part with its label and an `image_url` part whose `url` is `data:<mime>;base64,...`. `tool` messages always carry text only, because a backend may silently drop images in them; the images of one assistant turn's tool results follow all its tool messages in one user message, labelled `Image from <tool> <file name>:` per image. That message and all image data are dropped from the conversation when the turn ends or a request fails. Images the user attaches in the TUI (D37 to D42) are carried by the user message itself: its parts array is the text part (with the path lines) followed by one `image_url` part per image, without labels.
+
+## Responses protocol (`internal/llm`, D74)
+
+`Endpoint.Protocol = ProtocolResponses` selects it; the zero value is Chat Completions, which is unchanged. A provider of type `chatgpt` uses it: `internal/agent` gets the endpoint from `RunParams.Subscriptions` (`subscription.Sources`, D75), with `BaseURL` from the provider description, no key and no headers. The attempt loop, retries, idle timeout and first byte delta are shared (`protocol.go`); the stream reader (`readEvents`) is shared too.
+
+Auth: with `Endpoint.Auth` set (`*subscription.Source` satisfies `llm.Auth`), `Token` is called for every HTTP attempt and replaces `APIKey`. A `Token` error is returned without any request. HTTP 401 calls `ForceRefresh(ctx, rejected)` once and makes one extra attempt outside the retry budget with the token it returns; a `ForceRefresh` error is returned as is; a second 401 is `ErrSignInRefused` ("the sign-in was refused (HTTP 401)"); it names no provider, so the run loop adds `SignInHint` (the `/login` hint). Errors never contain a token.
+
+Request (`encodeResponses`): `POST <base_url>/responses`, same headers as Chat Completions. Body: `model`, `stream: true`, `store: false`, `include: ["reasoning.encrypted_content"]`, `instructions`, `input`, `tools` (omitted when empty), `reasoning: {effort, summary: "auto"}` only when the agent sets `effort`. No item `id` is ever sent.
+
+| Message | Sent as |
+| --- | --- |
+| system | contents joined with a blank line into `instructions` |
+| user | `{role: user, content: [...]}`: an `input_text` part with the text (omitted when empty and images follow), then per image an `input_text` label part (when set) and `{type: input_image, image_url: <data URL>}` |
+| assistant | its reasoning items when after the last non-synthetic user message (as received, without `id`); `{type: message, role: assistant, content: [{type: output_text, text}]}` when the text is not empty; one `{type: function_call, call_id, name, arguments}` per tool call |
+| tool | `{type: function_call_output, call_id, output}` |
+| tool definition | `{type: function, name, description, parameters, strict: false}` |
+
+Stream (`parseResponses`; no `[DONE]`, the `event:` lines are ignored and the `type` field of the data is used):
+
+| Event | Effect |
+| --- | --- |
+| `response.output_text.delta` | text delta |
+| `response.reasoning_summary_text.delta` | reasoning delta |
+| `response.output_item.done`, `function_call` | tool call (`call_id`, `name`, `arguments`, empty arguments become `{}`), in output order |
+| `response.output_item.done`, `reasoning` | kept in `Message.Reasoning` without its `id` |
+| `response.output_item.done`, `message` | when no text delta came for that item, its `output_text` text as one text delta; deltas without an `item_id` count for the message item that completes next |
+| `response.completed` | usage (`input_tokens`, `output_tokens`, `total_tokens` to prompt, completion, total); finish `tool_calls` when a call exists, else `stop` |
+| `response.incomplete` | finish `length`, keeping text, calls and usage |
+| `response.failed`, `error` | error with only the server's code (or type) and message, control characters removed, at most 300 characters each |
+| anything else | ignored |
+
+A stream that ends without `response.completed` or `response.incomplete` is `ErrTruncated`, retried only when no byte had arrived (the Chat Completions rule). HTTP errors show `error.code` (or `error.type`) and `error.message` of a JSON body, cleaned and bounded, else the body snippet. A 429 is retried only with a `Retry-After` header (up to 60 s); 5xx as for Chat Completions.
+
+Measured live in December 2026 against `https://api.openai.com/v1/responses` with a ChatGPT sign-in (a temporary development request, since removed; two runs on two models, each with a follow-up request): all request fields above were accepted (HTTP 200). Events seen: `response.created`, `response.in_progress`, `response.output_item.added` and `.done`, `response.function_call_arguments.delta` and `.done`, `response.content_part.added` and `.done`, `response.output_text.delta` (fields `item_id`, `output_index`, `content_index`, `delta`, `logprobs`, `obfuscation`, `safety_buffering`), `response.output_text.done`, `response.metadata`, `response.completed`. A reasoning item is `{type: reasoning, id, summary: [], content: [], encrypted_content}`; with effort `medium` and `summary: auto` its summary stayed empty and no summary event came. A follow-up replaying the reasoning and function call items without `id`, then the `function_call_output`, was accepted. One follow-up answer had an empty message without any text delta. Message items carry `phase` (`final_answer`), which is not sent back. Usage also carries `input_tokens_details` and `output_tokens_details.reasoning_tokens`, which are not read.
+
+Not observed yet: reasoning summary deltas, `response.incomplete`, `response.failed`, the `error` event and HTTP error bodies; their handling follows OpenAI's documentation.
 
 ## Observed gateway behaviour
 

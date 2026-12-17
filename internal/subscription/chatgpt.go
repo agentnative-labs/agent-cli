@@ -75,6 +75,8 @@ func decodeChatGPTModels(body []byte) ([]Model, error) {
 			Slug        string `json:"slug"`
 			DisplayName string `json:"display_name"`
 			Visibility  string `json:"visibility"`
+			// A response without the field leaves the window unknown.
+			ContextWindow int `json:"context_window"`
 		} `json:"models"`
 	}
 	if err := json.Unmarshal(body, &r); err != nil {
@@ -83,7 +85,7 @@ func decodeChatGPTModels(body []byte) ([]Model, error) {
 	var out []Model
 	for _, m := range r.Models {
 		if m.Visibility == chatGPTModelListed && m.Slug != "" {
-			out = append(out, Model{Slug: m.Slug, DisplayName: m.DisplayName})
+			out = append(out, Model{Slug: m.Slug, DisplayName: m.DisplayName, ContextWindow: m.ContextWindow})
 		}
 	}
 	return out, nil

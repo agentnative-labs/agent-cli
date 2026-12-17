@@ -20,7 +20,7 @@ import (
 	"github.com/semiherdogan/agent-cli/internal/subscription"
 )
 
-// Distinctive fake secrets: none of them may appear in output, errors or probe files.
+// Distinctive fake secrets: none of them may appear in output, errors, events or transcript lines.
 const (
 	fakeAccessToken  = "at-DISTINCT-access-4f9e2b"
 	fakeRefreshToken = "rt-DISTINCT-refresh-8d1c7a"
@@ -40,6 +40,7 @@ type fakeAuthServer struct {
 	tokenStatus int
 	tokenBody   string
 	modelsFail  bool
+	modelsBody  string
 	// responses are the answers of the Responses endpoint in order; requests records the bodies.
 	responses []string
 	requests  [][]byte
@@ -78,6 +79,10 @@ func (f *fakeAuthServer) models(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)
 		return
 	}
+	if f.modelsBody != "" {
+		_, _ = io.WriteString(w, f.modelsBody)
+		return
+	}
 	_, _ = io.WriteString(w, `{"models":[{"slug":"gpt-5.5","display_name":"GPT-5.5","visibility":"list"}]}`)
 }
 
@@ -93,8 +98,6 @@ func (f *fakeAuthServer) respond(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Set-Cookie", "session="+fakeAccessToken)
-	w.Header().Set("X-Request-Id", "req-1")
 	_, _ = io.WriteString(w, answer)
 }
 

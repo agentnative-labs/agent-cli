@@ -49,6 +49,25 @@ A provider's `type` is `openai` (the default, any Chat Completions endpoint; `ba
 
 The `image_model` key selects the model the opt-in `image` tool uses; see [Image generation](tools.md#image-generation).
 
+### Listing models
+
+`agent-cli models [PROVIDER] [FILTER]` asks the providers what they offer right now, so you can update `models` and `context` when models come and go. Without arguments it lists every provider in name order; `PROVIDER` limits it to one (an unknown name is a usage error that lists the names); `FILTER` keeps the models whose id or display name contains it, ignoring case.
+
+- An `openai` provider is asked `GET {base_url}/models` with the key and headers a request uses. The window comes from `context_length` or `context_window` when the server sends one (OpenRouter does), and the name from `name`.
+- A sign-in provider (`chatgpt`) is asked with its stored sign-in, refreshed when needed; without one it shows the `agent-cli login` hint. The window shows when the response carries a `context_window`.
+- A `claude-code` provider has no list; one line says its `--model` values (sonnet, opus, haiku) are passed through.
+
+Each line is the reference as written in the config, the window in tokens, the display name when it differs from the id, and the `models` aliases that point at it. After the list, entries of the config for that provider that it does not offer (`models`, `default_model`, `image_model`, `context` keys) are marked `not offered`, and a `context` value that differs from the provider's figure is shown as `configured N, provider says M`. A provider that could not be asked (no key, HTTP error, bad body) is reported and the others still print. Exit code 1 only when every provider failed. Nothing is cached or written to the config.
+
+```
+$ agent-cli models openrouter sonnet
+openrouter (openai)
+  openrouter/anthropic/claude-sonnet-4  200000  Anthropic: Claude Sonnet 4  sonnet
+  1 of 312 models shown
+  not offered: models.old = openrouter/anthropic/claude-2
+  context.openrouter/anthropic/claude-sonnet-4: configured 100000, provider says 200000
+```
+
 ## Claude Code provider
 
 A provider of type `claude-code` runs each agent run through the Claude Code CLI installed on the machine.
@@ -83,20 +102,26 @@ Terms: the official binary runs unmodified with the user's own login. agent-cli 
 
 ## ChatGPT plan
 
-Preview: a provider of type `chatgpt` signs in with OpenAI's "Sign in with ChatGPT" flow so model requests use the ChatGPT plan's allowance instead of an API key. Only the sign-in exists so far; **model requests through this provider are not wired yet**, and a run with one of its models fails with `provider type chatgpt is not usable for requests yet`. The flow follows OpenAI's documentation and has not been exercised against the live service.
+Preview: a provider of type `chatgpt` signs in with OpenAI's "Sign in with ChatGPT" flow, and its models are requested through OpenAI's Responses API with the ChatGPT plan's allowance instead of an API key. Usage counts against the plan's limits; see them at https://chatgpt.com/settings/usage.
 
 ```yaml
 providers:
   chatgpt:
     type: chatgpt                  # no other keys: base_url, api_key_env, headers, command and append_system_prompt are a load error
+models:
+  luna: chatgpt/gpt-5.6-luna       # chatgpt/<slug>, with a slug from the list login prints
 ```
 
+Sign in once with `agent-cli login`, or with `/login` in the chat, then use `luna` (or `chatgpt/<slug>`) like any other model. An agent's `effort` is passed to the provider as written (`low`, `medium`, `high` and so on, whatever the model accepts), and `limits.stream_idle_timeout` applies as for other providers. A plan usage limit answers HTTP 429; it is retried only when the provider says when.
+
 - `agent-cli login [PROVIDER]` prints `Continue with ChatGPT` and the authorization URL, opens it in the browser (`open` on macOS, `xdg-open` elsewhere; when that fails, open the printed URL yourself) and waits up to 5 minutes for the browser to come back to `http://127.0.0.1:<port>/auth/callback`. Ctrl-C ends it and stores nothing. On success it prints the account's email, a note that requests through this provider use the plan's allowance, `Manage usage: https://chatgpt.com/settings/usage`, and the models the plan offers, each written as `<provider>/<slug>` for use in the config. PROVIDER is the provider's name in the config; it may be left out when exactly one provider has a sign-in type.
-- `agent-cli logout [PROVIDER]` revokes the refresh token at OpenAI (a failure is a warning; the local tokens are removed anyway) and removes the access and refresh tokens. Not being signed in is not an error.
+- `/login [PROVIDER]` in the chat does the same, printing the same lines into the transcript; Esc cancels the wait and stores nothing. See [Chat](chat.md#slash-commands).
+- `agent-cli logout [PROVIDER]` (or `/logout` in the chat) revokes the refresh token at OpenAI (a failure is a warning; the local tokens are removed anyway) and removes the access and refresh tokens. Not being signed in is not an error.
 - What is stored, per provider name: the client id OpenAI issued at the first sign-in, a random id for this installation, the account's subject and email, the ID token, the access and refresh tokens, their expiry and the granted scopes. On macOS this is the default keychain, normally the login keychain (generic password items of service `agent-cli-signin`, written through `/usr/bin/security` with the values on its standard input, never on its command line); elsewhere `$XDG_STATE_HOME/agent-cli/credentials/<provider>` (else `~/.local/state/...`), directory 0700, file 0600. The tokens are written nowhere else: not in the config, sessions, events or logs.
 - A locked keychain, or one that may not ask for access ("User interaction is not allowed", typical over SSH), is an error that says so; there is no fallback to a file.
 - An agent with the `bash` tool can run `security find-generic-password -s agent-cli-signin -w` like any other program and read the tokens, unless agent-guard denies `security`. Keep such a rule in the guard.
-- Wherever a token is used (today only the model list after `login`), an access token is refreshed shortly before it expires; when OpenAI reports the sign-in as ended (revoked, expired or reused refresh token) the tokens are removed and the error says to run `agent-cli login` again.
+- An access token is refreshed shortly before it expires, once per process even when several agents run at once, and a sign-in, sign-out or refresh in another agent-cli process is never overwritten. When the sign-in is missing, or OpenAI reports it as ended (revoked, expired or reused refresh token; the tokens are then removed) or refuses a fresh token, the turn ends with `sign in with /login <provider> in chat or agent-cli login <provider>`.
+- `agent-cli doctor` shows per provider `signed in as <email>, token valid until <time>`, or `not signed in`.
 
 ## Profiles
 

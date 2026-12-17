@@ -118,6 +118,7 @@ type Model struct {
 	printing int // prints issued and not yet acknowledged
 	queue    queueState
 	menu     menuState
+	signin   signinState
 }
 
 // Run starts the chat on the given terminal. params is the template for every turn;
@@ -148,6 +149,7 @@ func (m *Model) program(in io.Reader, out io.Writer) *tea.Program {
 // shutdown cancels, awaits and saves a turn still running after a signal quit skipped finishTurn.
 func (m *Model) shutdown() error {
 	m.cancelTurn()
+	m.cancelLogin()
 	m.guard.closeAndWait()
 	if !m.running || m.recorder == nil {
 		return nil
@@ -180,6 +182,7 @@ func newModel(ctx context.Context, params agent.RunParams, opts Options, clock f
 		profile:  colorprofile.TrueColor,
 		attach:   attachState{clip: opts.Clipboard, dir: opts.ImageDir, timeout: attachTimeout},
 		full:     newFullView(defaultWidth),
+		signin:   signinState{providers: opts.SigninProviders, login: opts.Login, logout: opts.Logout},
 	}
 	if m.params.Conversation == nil {
 		m.params.Conversation = &agent.Conversation{}
@@ -232,7 +235,12 @@ func (m *Model) Init() tea.Cmd {
 
 // Update recomputes the completion menu after every message, since many paths change the input.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	next, cmd := m.update(msg)
+	next, cmd := tea.Model(m), tea.Cmd(nil)
+	if c, ok := m.signinUpdate(msg); ok {
+		cmd = c
+	} else {
+		next, cmd = m.update(msg)
+	}
 	m.syncMenu()
 	return next, cmd
 }
@@ -377,6 +385,7 @@ func (m *Model) cancelTurn() {
 
 // quit waits for a running turn to return before the program exits.
 func (m *Model) quit() tea.Cmd {
+	m.cancelLogin()
 	if !m.running {
 		return tea.Quit
 	}

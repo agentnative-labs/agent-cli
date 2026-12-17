@@ -18,7 +18,7 @@ Only mise runs the toolchain: `mise run fmt`, `mise run lint`, `mise run test` (
 - Keep it small: every addition must justify its size; prefer deleting code to adding options.
 
 ## Packages
-- cmd/agent-cli: entry point, flags, subcommands (`run`, `agents`, `sessions`, `doctor`, `login`, `logout`, `version`), chat start-up
+- cmd/agent-cli: entry point, flags, subcommands (`run`, `agents`, `sessions`, `doctor`, `login`, `logout`, `models`, `version`), chat start-up
 - internal/agent: run loop, definitions, snapshot loader, subagents, Claude Code bridge glue
 - internal/claudecode: starts the `claude` CLI, its environment and stream-json parser
 - internal/claudecodetest: fake `claude` executable for tests
@@ -31,7 +31,7 @@ Only mise runs the toolchain: `mise run fmt`, `mise run lint`, `mise run test` (
 - internal/oauth: provider independent browser sign-in: PKCE, loopback callback, token requests, credential stores (macOS keychain, files)
 - internal/session: stored chat sessions
 - internal/skill: skill discovery
-- internal/subscription: subscription provider descriptions (ChatGPT), login, logout and the refreshing token source
+- internal/subscription: subscription provider descriptions (ChatGPT), login, logout, the refreshing token source and its per-process cache
 - internal/tool: read, write, edit, bash, outline, image, webfetch, output reduction, registry
 - internal/tui: inline Bubble Tea chat, reducer, rendering
 

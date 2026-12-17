@@ -13,7 +13,14 @@ const (
 	lockDirMode  = 0o700
 	lockFileMode = 0o600
 	lockPoll     = 50 * time.Millisecond
+	lockSuffix   = ".lock"
 )
+
+// lockRecord serialises every write of the record stored under name: refreshes, sign-ins
+// and sign-outs, in this process and in others.
+func lockRecord(ctx context.Context, dir, name string) (unlock func(), err error) {
+	return lockFile(ctx, filepath.Join(dir, name+lockSuffix))
+}
 
 // lockFile takes an exclusive advisory lock on path, polling so ctx can end the wait.
 // flock locks belong to the open file, so two opens in one process exclude each other too.

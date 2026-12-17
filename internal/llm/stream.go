@@ -50,10 +50,23 @@ type streamState struct {
 	onDelta  func(Delta)
 }
 
-// parseStream reads SSE events until [DONE] or EOF. ReadString is used instead
-// of a Scanner so data lines of any length are accepted.
+// parseStream reads Chat Completions events until [DONE] or EOF.
 func parseStream(r *bufio.Reader, onDelta func(Delta)) (Response, error) {
 	st := &streamState{onDelta: onDelta}
+	done, err := readEvents(r, st.handle)
+	if err != nil {
+		return Response{}, err
+	}
+	if !done && !st.finished {
+		return Response{}, ErrTruncated
+	}
+	return st.response(), nil
+}
+
+// readEvents passes the data of each SSE event to handle until handle reports the end
+// (done) or the body ends. ReadString is used instead of a Scanner so data lines of
+// any length are accepted.
+func readEvents(r *bufio.Reader, handle func(payload string) (bool, error)) (done bool, err error) {
 	var data []string
 	dispatch := func() (bool, error) {
 		if len(data) == 0 {
@@ -61,36 +74,25 @@ func parseStream(r *bufio.Reader, onDelta func(Delta)) (Response, error) {
 		}
 		payload := strings.Join(data, "\n")
 		data = data[:0]
-		return st.handle(payload)
+		return handle(payload)
 	}
 	for {
 		line, readErr := r.ReadString('\n')
 		if readErr != nil && !errors.Is(readErr, io.EOF) {
-			return Response{}, readErr
+			return false, readErr
 		}
 		line = strings.TrimRight(line, "\r\n")
 		switch {
 		case line == "":
-			done, err := dispatch()
-			if err != nil {
-				return Response{}, err
-			}
-			if done {
-				return st.response(), nil
+			if done, err := dispatch(); err != nil || done {
+				return done, err
 			}
 		case strings.HasPrefix(line, sseCommentMark):
 		case strings.HasPrefix(line, sseDataField):
 			data = append(data, strings.TrimPrefix(line[len(sseDataField):], " "))
 		}
 		if readErr != nil {
-			done, err := dispatch()
-			if err != nil {
-				return Response{}, err
-			}
-			if !done && !st.finished {
-				return Response{}, ErrTruncated
-			}
-			return st.response(), nil
+			return dispatch()
 		}
 	}
 }

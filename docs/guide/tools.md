@@ -72,8 +72,10 @@ The `webfetch` tool takes `url` (only `http` and `https`) and an optional `rende
 ## Doctor
 
 ```sh
-agent-cli doctor [--cwd DIR]  # what features need outside the binary: config, key variables (names only), claude command, image_model, agent-guard, ctags, browser, agents and skills (status words are coloured on a terminal unless `NO_COLOR` is non-empty or `TERM=dumb`)
+agent-cli doctor [--cwd DIR]  # what features need outside the binary: config, key variables (names only), claude command, sign-in state of chatgpt providers, image_model, agent-guard, ctags, browser, agents and skills (status words are coloured on a terminal unless `NO_COLOR` is non-empty or `TERM=dumb`)
 ```
+
+A provider of a sign-in type reports `signed in as <email>, token valid until <local time>` (ok; the access token is refreshed on use), `not signed in (run agent-cli login <name>)` (missing) or an unreadable credential store (problem). No token is printed.
 
 The other subcommands are listed under [Usage](chat.md#usage).
 

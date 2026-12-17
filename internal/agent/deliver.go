@@ -54,7 +54,7 @@ func (r *run) stream(ctx context.Context, req *llm.Request) (llm.Response, error
 		sctx, stop := r.withInterrupt(ctx)
 		resp, err := r.Client.Stream(sctx, *req, r.onDelta)
 		if !stop() || err == nil || ctx.Err() != nil {
-			return resp, err
+			return resp, r.adviseSignIn(err)
 		}
 		r.emit(Event{Kind: EventInterrupted})
 		r.deliver()

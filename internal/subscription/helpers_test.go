@@ -89,12 +89,17 @@ type fakeAuth struct {
 	tokenStatus int
 	tokenBody   string
 	revokeFails bool
-	// refreshGate, when set, is waited on inside each refresh.
+	// refreshGate, when set, is waited on inside each token request.
 	refreshGate chan struct{}
+	// lockDir is shared by the sign-ins and sources of one test, as the state directory is.
+	lockDir string
 }
 
+// loginSuffix marks the tokens of an authorization code exchange; refreshes count up instead.
+const loginSuffix = "login"
+
 func newFakeAuth(t *testing.T) *fakeAuth {
-	f := &fakeAuth{t: t, scope: strings.Join(chatGPTScopes, " ")}
+	f := &fakeAuth{t: t, scope: strings.Join(chatGPTScopes, " "), lockDir: t.TempDir()}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/token", f.token)
 	mux.HandleFunc("/revoke", f.revoke)
@@ -152,11 +157,11 @@ func (f *fakeAuth) token(w http.ResponseWriter, r *http.Request) {
 	if len(f.authorize) > 0 {
 		nonce = f.authorize[len(f.authorize)-1].Get("nonce")
 	}
+	n := loginSuffix
 	if r.PostForm.Get("grant_type") == "refresh_token" {
 		f.refreshes++
-		nonce = ""
+		nonce, n = "", fmt.Sprint(f.refreshes)
 	}
-	n := f.refreshes
 	f.mu.Unlock()
 	if gate != nil {
 		<-gate
@@ -166,7 +171,7 @@ func (f *fakeAuth) token(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, body)
 		return
 	}
-	resp := map[string]any{"access_token": fmt.Sprintf("%s-%d", fakeAccess, n), "refresh_token": fmt.Sprintf("%s-%d", fakeRefresh, n),
+	resp := map[string]any{"access_token": fakeAccess + "-" + n, "refresh_token": fakeRefresh + "-" + n,
 		"expires_in": 3600, "scope": f.scope, "id_token": f.idToken(nonce)}
 	_ = json.NewEncoder(w).Encode(resp)
 }
@@ -213,5 +218,5 @@ func (f *fakeAuth) open(authURL string) error {
 }
 
 func (f *fakeAuth) env(out io.Writer) Env {
-	return Env{Out: out, Open: f.open, HTTP: f.srv.Client(), Now: func() time.Time { return testNow }, Timeout: 5 * time.Second}
+	return Env{Out: out, Open: f.open, HTTP: f.srv.Client(), Now: func() time.Time { return testNow }, Timeout: 5 * time.Second, LockDir: f.lockDir}
 }

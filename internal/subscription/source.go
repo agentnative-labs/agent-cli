@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -17,8 +16,6 @@ const (
 	// RefreshMargin refreshes an access token this long before it expires, so a request
 	// started with it does not fail mid-flight.
 	RefreshMargin = 2 * time.Minute
-
-	lockSuffix = ".lock"
 )
 
 // grantGone are the refresh errors after which only a new sign-in helps.
@@ -64,7 +61,7 @@ func (s *Source) token(ctx context.Context, rejected string) (string, error) {
 	if s.usable(rejected) {
 		return s.rec.AccessToken, nil
 	}
-	unlock, err := lockFile(ctx, filepath.Join(s.LockDir, s.Name+lockSuffix))
+	unlock, err := lockRecord(ctx, s.LockDir, s.Name)
 	if err != nil {
 		return "", err
 	}
@@ -101,7 +98,7 @@ func (s *Source) usable(rejected string) bool {
 func (s *Source) refresh(ctx context.Context) (string, error) {
 	r := *s.rec
 	if r.RefreshToken == "" {
-		return "", fmt.Errorf("provider %s: %w %s", s.Name, ErrNotSignedIn, s.Name)
+		return "", signInError(s.Name, ErrNotSignedIn)
 	}
 	now := s.Now()
 	tok, err := oauth.Refresh(ctx, s.HTTP, s.Provider.TokenURL, r.ClientID, r.RefreshToken, s.Provider.tokenParams(), now)
@@ -112,7 +109,7 @@ func (s *Source) refresh(ctx context.Context) (string, error) {
 			return "", serr
 		}
 		s.rec = &out
-		return "", fmt.Errorf("provider %s: %w", s.Name, ErrSignInAgain)
+		return "", signInError(s.Name, ErrSignInAgain)
 	}
 	if err != nil {
 		return "", fmt.Errorf("provider %s: refresh the sign-in: %w", s.Name, err)

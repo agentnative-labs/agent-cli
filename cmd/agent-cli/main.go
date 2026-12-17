@@ -65,6 +65,7 @@ Usage:
   agent-cli doctor [--cwd DIR]   report what the features need outside the binary (keys, programs, agents)
   agent-cli login [PROVIDER]    sign in to a subscription provider (type chatgpt) in the browser
   agent-cli logout [PROVIDER]   sign out of it and remove the stored tokens
+  agent-cli models [PROVIDER] [FILTER]   list the models the providers offer now (FILTER: part of an id or name)
   agent-cli version
 `
 
@@ -78,7 +79,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	switch args[0] {
 	case cmdRun:
-		return runCommand(args[1:], stdin, stdout, stderr)
+		return runCommand(args[1:], stdin, stdout, stderr, realSignin())
 	case cmdAgents:
 		return agentsCommand(args[1:], stdout, stderr)
 	case cmdSessions:
@@ -91,6 +92,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return loginCommand(args[1:], stdout, stderr)
 	case cmdLogout:
 		return logoutCommand(args[1:], stdout, stderr)
+	case cmdModels:
+		return modelsCommand(args[1:], stdout, stderr)
 	case cmdVersion:
 		_, _ = fmt.Fprintln(stdout, version)
 		return exitOK
@@ -100,7 +103,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 }
 
-func runCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+func runCommand(args []string, stdin io.Reader, stdout, stderr io.Writer, s signin) int {
 	fs := flag.NewFlagSet(cmdRun, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	agentName := fs.String(flagAgent, "", flagAgentHelp)
@@ -144,6 +147,9 @@ func runCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	params := e.params(def, *model)
 	params.Conversation, params.Prompt, params.Sink = &agent.Conversation{}, prompt, newSink(*jsonOut, stdout, stderr)
+	if sources, _, err := s.subscriptions(); err == nil {
+		params.Subscriptions = sources
+	}
 	_, err = agent.Run(ctx, params)
 	switch {
 	case errors.Is(err, context.Canceled):

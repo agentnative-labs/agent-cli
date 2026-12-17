@@ -15,15 +15,30 @@ import (
 // slashCommands act on the chat, not on a message, so they never wait for an attachment.
 var slashCommands = []string{commandHelp, commandClear, commandQuit}
 
+// isCommand reports whether text runs as a chat command instead of being sent.
+func isCommand(text string) bool {
+	_, profile := profileArg(text)
+	_, switchAgent := agentArg(text)
+	return profile || switchAgent || isSigninCommand(text) || slices.Contains(slashCommands, text)
+}
+
 func (m *Model) submit() tea.Cmd {
 	text := strings.TrimSpace(m.input.Value())
 	// The text stays in the input; the initial prompt must stay the first message.
 	if m.replaying {
 		return nil
 	}
-	_, profile := profileArg(text)
-	_, switchAgent := agentArg(text)
-	command := profile || switchAgent || slices.Contains(slashCommands, text)
+	command := isCommand(text)
+	if refused := m.signinRefusal(text); refused != nil {
+		return m.printLines(refused)
+	}
+	// Checked here, not on the key, so a submit held for an attachment is refused too.
+	if !command && (text != "" || m.attach.busy > 0) {
+		if refused := m.signin.busyNotice(); refused != nil {
+			m.attach.submitWhenReady = false
+			return m.printLines(refused)
+		}
+	}
 	if m.running && (text == "" || command && text != commandHelp) {
 		// An empty enter sends the queued messages now; commands other than /help wait for the turn.
 		if text == "" {
@@ -89,6 +104,9 @@ func (m *Model) runCommand(text string) tea.Cmd {
 	}
 	if name, ok := agentArg(text); ok {
 		return m.printLines(m.agentLines(name))
+	}
+	if isSigninCommand(text) {
+		return m.signinCommand(text)
 	}
 	switch text {
 	case commandHelp:

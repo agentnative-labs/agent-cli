@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -85,6 +86,12 @@ type Options struct {
 	Clipboard clipboard.Reader
 	// ImageDir is where clipboard images are saved so the model can read them again.
 	ImageDir string
+	// The sign-in hooks behind /login and /logout, so this package knows no credential
+	// store; nil disables the commands. SigninProviders reads the current config on every
+	// call; Login calls out once per line, from its own goroutine.
+	SigninProviders func() []string
+	Login           func(ctx context.Context, provider string, out func(line string)) error
+	Logout          func(ctx context.Context, provider string) (string, error)
 }
 
 // contextMeter renders the used tokens of the latest request, against the window

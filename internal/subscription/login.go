@@ -1,6 +1,7 @@
 package subscription
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -35,6 +36,8 @@ type Env struct {
 	Now  func() time.Time
 	// Timeout bounds the wait for the browser.
 	Timeout time.Duration
+	// LockDir holds the record lock files, the same directory Source uses.
+	LockDir string
 }
 
 // signIn is the state of one sign-in attempt.
@@ -76,7 +79,7 @@ func Login(ctx context.Context, p Provider, store oauth.Store, name string, env 
 		return Account{}, err
 	}
 	// The issued client id is kept even if the exchange fails, so a retry reuses it.
-	if err := saveRecord(store, name, s.rec); err != nil {
+	if _, err := s.save(ctx, store, name, env.LockDir, false); err != nil {
 		return Account{}, err
 	}
 	code := values.Get(oauth.ParamCode)
@@ -91,10 +94,38 @@ func Login(ctx context.Context, p Provider, store oauth.Store, name string, env 
 	if err := s.accept(tok, now); err != nil {
 		return Account{}, err
 	}
-	if err := saveRecord(store, name, s.rec); err != nil {
+	saved, err := s.save(ctx, store, name, env.LockDir, true)
+	if err != nil {
 		return Account{}, err
 	}
-	return s.rec.account(), nil
+	return saved.account(), nil
+}
+
+// save writes this sign-in under the record lock onto the record as stored now, not as
+// read before the browser wait: a refresh of the old grant holding the lock finishes
+// first and is then replaced, instead of overwriting the new grant afterwards. The lock
+// is never held while waiting for the browser.
+func (s *signIn) save(ctx context.Context, store oauth.Store, name, lockDir string, withTokens bool) (Record, error) {
+	unlock, err := lockRecord(ctx, lockDir, name)
+	if err != nil {
+		return Record{}, err
+	}
+	defer unlock()
+	cur, _, err := loadRecord(store, name)
+	if err != nil {
+		return Record{}, err
+	}
+	out := cur
+	if withTokens {
+		out = s.rec
+	} else if cur.ClientID != "" {
+		// Another sign-in may have stored its own client id and tokens meanwhile; pairing
+		// them with this id would break them if this login fails. Success writes both.
+		return cur, nil
+	}
+	// The new tokens belong to this client id; a host id is made once per name.
+	out.ClientID, out.HostID = s.rec.ClientID, cmp.Or(cur.HostID, s.rec.HostID)
+	return out, saveRecord(store, name, out)
 }
 
 func (s *signIn) authorizeURL() string {

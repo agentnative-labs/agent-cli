@@ -182,6 +182,10 @@ D76. `agent-cli models` fetches the provider model lists live on every call and 
 
 D77. Shell completion for zsh and bash is generated from one Go table of subcommands, flags and value kinds, so a flag is declared once and a test compares the table with the real `flag.FlagSet`s; no completion library is added (D1). Values that depend on the machine (agents, model aliases, profiles, sessions, providers) come from the binary itself through a hidden `__complete` subcommand that is quiet on any failure, because it runs on every Tab and an error text would land in the user's prompt. It reads local files only and never asks a provider for its models, since a network round trip on Tab is slower than typing; the model completion offers aliases and `provider/` prefixes instead. The scripts call the command word the user typed and register only the name `agent-cli`.
 
+## Request credentials
+
+D78. The HTTP clients that send a provider key or `headers:` (the chat client, `agent-cli models` for API key providers) refuse a redirect to another host or scheme (`llm.RefuseCrossHostRedirect`), and their errors drop the `*url.Error` wrapper (`llm.WithoutURL`). Go drops `Authorization` on a cross-host redirect but forwards custom headers such as `X-Api-Key`, and a `url.Error` quotes the whole URL, so a credential in a `base_url` (user info, query) would otherwise reach a redirect target or the transcript. The refusal is `llm.ErrCrossHostRedirect`, not retried, and names only the target host. The image client already refuses every redirect and only needed the error unwrap; the OAuth and subscription clients send no config headers to fixed endpoints and are unchanged.
+
 ## Process
 
 D31. Size figures quoted while building (per-task line budgets, a 5,000 line total) were planning estimates, not rules. The enforced limits are the lint limits only (400 lines per file, 80 per non-test function). Code: `.golangci.yml`.

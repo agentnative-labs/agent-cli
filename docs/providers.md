@@ -6,6 +6,8 @@ Three provider types exist (`config.ProviderOpenAI`, `config.ProviderClaudeCode`
 
 Request (`Client.Stream`, `attempt`): `POST <base_url>/chat/completions` (trailing slash trimmed) with `Content-Type: application/json`, `Accept: text/event-stream`, `Authorization: Bearer <key>` only when the provider has `api_key_env`, then the provider's expanded `headers` (applied last, so they can override). Body: `model`, `messages`, `tools` (omitted when empty), `stream: true`, `stream_options.include_usage: true`, `reasoning_effort` (only when the agent sets `effort`). `parallel_tool_calls` is not sent; the system prompt carries a hint to batch independent calls instead. The API key is read from the environment per request (`Provider.APIKey`).
 
+Transport errors never carry the request URL (`llm.WithoutURL`), because a `base_url` may hold a credential in its user info or query. A redirect to another host or scheme is refused (`llm.RefuseCrossHostRedirect`, `ErrCrossHostRedirect`, not retried, only the target host is named) because Go forwards custom headers such as `X-Api-Key` across hosts; same host redirects follow Go's limit of 10. `agent-cli models` applies the same rules to API key providers.
+
 Tolerated in a stream (`parseStream`, `toolCalls.add`):
 - SSE comment lines, CRLF line endings, `data:` with or without a space, multi-line data, data lines of any length.
 - A stream that ends without `[DONE]` is complete if a non-empty `finish_reason` was seen; EOF without one is `ErrTruncated`.

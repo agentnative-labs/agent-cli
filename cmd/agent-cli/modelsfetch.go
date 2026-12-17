@@ -6,12 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/semiherdogan/agent-cli/internal/config"
+	"github.com/semiherdogan/agent-cli/internal/llm"
 	"github.com/semiherdogan/agent-cli/internal/oauth"
 	"github.com/semiherdogan/agent-cli/internal/subscription"
 )
@@ -95,7 +95,7 @@ func (s signin) apiModels(ctx context.Context, p config.Provider) ([]liveModel, 
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(p.BaseURL, "/")+modelsPath, nil)
 	if err != nil {
-		return nil, errors.New("base_url is not a valid URL")
+		return nil, llm.ErrInvalidBaseURL
 	}
 	req.Header.Set(headerAccept, mimeJSON)
 	if key != "" {
@@ -104,14 +104,12 @@ func (s signin) apiModels(ctx context.Context, p config.Provider) ([]liveModel, 
 	for k, v := range p.ExpandedHeaders() {
 		req.Header.Set(k, v)
 	}
-	resp, err := s.http.Do(req)
+	// A copy, so the shared client of the sign-in flows keeps its own redirect policy.
+	client := *s.http
+	client.CheckRedirect = llm.RefuseCrossHostRedirect
+	resp, err := client.Do(req)
 	if err != nil {
-		// url.Error quotes the whole request URL, credentials included; only the reason is kept.
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return nil, fmt.Errorf("models request failed: %w", err)
+		return nil, fmt.Errorf("models request failed: %w", llm.WithoutURL(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {

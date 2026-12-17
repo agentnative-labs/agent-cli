@@ -43,7 +43,7 @@ type Client struct {
 // NewClient has no overall timeout because streams are long; callers bound
 // requests with the context and Request.IdleTimeout.
 func NewClient() *Client {
-	return &Client{http: &http.Client{Transport: sharedTransport}, baseBackoff: baseBackoff}
+	return &Client{http: &http.Client{Transport: sharedTransport, CheckRedirect: RefuseCrossHostRedirect}, baseBackoff: baseBackoff}
 }
 
 type apiRequest struct {
@@ -133,7 +133,7 @@ func (c *Client) attempt(ctx context.Context, req Request, p protocol, body []by
 
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(req.Endpoint.BaseURL, "/")+p.path, bytes.NewReader(body))
 	if err != nil {
-		return Response{}, retryPolicy{}, fmt.Errorf("build request: %w", err)
+		return Response{}, retryPolicy{}, ErrInvalidBaseURL
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "text/event-stream")
@@ -149,7 +149,7 @@ func (c *Client) attempt(ctx context.Context, req Request, p protocol, body []by
 		if cause := failureCause(ctx, parent); cause != nil {
 			return Response{}, retryPolicy{}, cause
 		}
-		return Response{}, retryPolicy{retry: true}, fmt.Errorf("provider request failed: %w", err)
+		return Response{}, retryPolicy{retry: !errors.Is(err, ErrCrossHostRedirect)}, fmt.Errorf("provider request failed: %w", WithoutURL(err))
 	}
 	defer func() { _ = res.Body.Close() }()
 

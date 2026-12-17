@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/semiherdogan/agent-cli/internal/config"
@@ -40,6 +41,35 @@ func TestModelsTransportErrorOmitsURLCredentials(t *testing.T) {
 	}
 	if strings.Contains(got, leakUser) || strings.Contains(got, leakQuery) {
 		t.Fatalf("URL credentials leaked: %s", got)
+	}
+}
+
+func TestModelsRefusesCrossHostRedirect(t *testing.T) {
+	var reached atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached.Add(1) }))
+	t.Cleanup(target.Close)
+	moved := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+"/models?token=REDIRQUERY", http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(moved.Close)
+	fine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"data":[{"id":"listed-model"}]}`)
+	}))
+	t.Cleanup(fine.Close)
+	cfg := fmt.Sprintf("default_model: fine/x\nproviders:\n  moved:\n    base_url: %s\n    headers:\n      X-Api-Key: DISTINCT-HEADER-VALUE\n  fine:\n    base_url: %s\n", moved.URL, fine.URL)
+	var out, errOut bytes.Buffer
+	doctorEnv(t, cfg)
+	code := modelsWith(nil, &out, &errOut, signin{http: http.DefaultClient, describe: subscription.Lookup}, nil)
+	got := out.String() + errOut.String()
+	host := strings.TrimPrefix(target.URL, "http://")
+	if code != exitOK || !strings.Contains(got, "moved (openai)\n  error: models request failed: redirect to another host refused: "+host) {
+		t.Fatalf("exit %d: %s", code, got)
+	}
+	if !strings.Contains(got, "listed-model") {
+		t.Fatalf("the other provider is not listed: %s", got)
+	}
+	if reached.Load() != 0 || strings.Contains(got, "REDIRQUERY") || strings.Contains(got, "DISTINCT-HEADER-VALUE") {
+		t.Fatalf("redirect followed or leaked (%d requests): %s", reached.Load(), got)
 	}
 }
 

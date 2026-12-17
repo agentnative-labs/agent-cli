@@ -47,6 +47,8 @@ A model reference is looked up as an alias of the active profile, then of `model
 
 A provider's `type` is `openai` (the default, any Chat Completions endpoint; `base_url` is required), `claude-code` or `chatgpt` (both below).
 
+A redirect to another host or scheme (including http to https on the same host) is refused with `redirect to another host refused`, so `base_url` must be the final address. Error texts never include the request URL.
+
 The `image_model` key selects the model the opt-in `image` tool uses; see [Image generation](tools.md#image-generation).
 
 ### Listing models

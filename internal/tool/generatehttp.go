@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"unicode"
@@ -33,6 +34,10 @@ const (
 	truncatedMark       = "..."
 	redacted            = "[redacted]"
 )
+
+// errInvalidBaseURL stands in for the *url.Error of a malformed base_url, which quotes the raw URL with its credentials.
+// It repeats llm.ErrInvalidBaseURL because tool does not import llm.
+var errInvalidBaseURL = errors.New("base_url is not a valid URL")
 
 // imageClient refuses redirects: provider headers can hold secrets and must not follow to another host.
 var imageClient = &http.Client{
@@ -100,7 +105,7 @@ func (t Generate) send(ctx context.Context, key string, headers map[string]strin
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(t.BaseURL, "/")+imagesPath, bytes.NewReader(payload))
 	if err != nil {
-		return imageResponse{}, err
+		return imageResponse{}, errInvalidBaseURL
 	}
 	req.Header.Set(headerContentType, contentTypeJSON)
 	if key != "" {
@@ -111,6 +116,11 @@ func (t Generate) send(ctx context.Context, key string, headers map[string]strin
 	}
 	resp, err := imageClient.Do(req)
 	if err != nil {
+		// url.Error quotes the whole request URL, credentials included; only the reason is kept.
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
 		return imageResponse{}, err
 	}
 	defer func() { _ = resp.Body.Close() }()

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -135,6 +136,30 @@ func TestGenerateRefusesRedirect(t *testing.T) {
 			}
 			assertNoFile(t, filepath.Join(dir, "a.png"))
 		})
+	}
+}
+
+func TestGenerateTransportErrorOmitsURLCredentials(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	_ = ln.Close()
+	g := newImageServer(t, noCall(t)).tool(t.TempDir())
+	g.BaseURL = "http://DISTINCTUSER:DISTINCTUSER@" + addr + "/v1?key=DISTINCTQUERY"
+	res := run(t, g, args{ArgPrompt: "p", ArgPath: "a.png"})
+	if !res.IsError || strings.Contains(res.Text, "DISTINCTUSER") || strings.Contains(res.Text, "DISTINCTQUERY") {
+		t.Fatalf("result = %q", res.Text)
+	}
+}
+
+func TestGenerateMalformedBaseURLOmitsSecrets(t *testing.T) {
+	g := newImageServer(t, noCall(t)).tool(t.TempDir())
+	g.BaseURL = "https://user:SECRET@host:bad/v1?key=SECRET2"
+	res := run(t, g, args{ArgPrompt: "p", ArgPath: "a.png"})
+	if !res.IsError || !strings.Contains(res.Text, "base_url is not a valid URL") || strings.Contains(res.Text, "SECRET") {
+		t.Fatalf("result = %q", res.Text)
 	}
 }
 

@@ -19,7 +19,7 @@ var slashCommands = []string{commandHelp, commandClear, commandQuit}
 func isCommand(text string) bool {
 	_, profile := profileArg(text)
 	_, switchAgent := agentArg(text)
-	return profile || switchAgent || isSigninCommand(text) || slices.Contains(slashCommands, text)
+	return profile || switchAgent || isSigninCommand(text) || isModelCommand(text) || slices.Contains(slashCommands, text)
 }
 
 func (m *Model) submit() tea.Cmd {
@@ -104,6 +104,9 @@ func (m *Model) runCommand(text string) tea.Cmd {
 	}
 	if name, ok := agentArg(text); ok {
 		return m.printLines(m.agentLines(name))
+	}
+	if arg, ok := modelArg(text); ok {
+		return m.printLines(m.modelLines(arg))
 	}
 	if isSigninCommand(text) {
 		return m.signinCommand(text)

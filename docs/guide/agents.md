@@ -30,6 +30,7 @@ You review code changes. Report findings ordered by severity.
 - `image` is never part of the default: an agent gets it only when its `tools` list names it, because every call costs provider credits. The same holds for `webfetch`, because it gives the agent network access.
 - On a name collision the user definition wins and a warning is recorded. File tools are not guarded, so a cloned repository must not be able to replace the owner's agents. A project file named `default` cannot replace the embedded `default` agent; a user file can.
 - A bad model reference is a warning at load; using that agent is an error.
+- The primary agent's model is, in order: the chat override (`--model`, or `/model REF` in the chat), the agent's `model`, then `default_model`. Subagents ignore the override: they use their own `model`, or the per-call `model` of the `agent` tool.
 - A file whose frontmatter is not valid YAML (typically an unquoted colon in `description`) is skipped with a warning naming the YAML error; quote such values.
 
 ## Subagents

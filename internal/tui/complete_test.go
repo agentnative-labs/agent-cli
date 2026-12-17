@@ -196,7 +196,7 @@ func TestCompletionMenuViewPlacement(t *testing.T) {
 	h.send(tea.WindowSizeMsg{Width: width, Height: 20})
 	h.typeText("/")
 	lines := viewLines(h)
-	n := len(commandTable)
+	n := min(len(commandTable), menuMaxRows)
 	if !allRule(lines[0], width) || !allRule(lines[2], width) || lines[1] != promptPrefix+"/" || len(lines) != 4+n {
 		t.Fatalf("view %q", lines)
 	}

@@ -19,6 +19,7 @@ Slices in order.
 13. Subscription sign-in, slice 2: `chatgpt` model requests through the Responses API with a per-request token source from a per-process cache, `/login` and `/logout` in the chat, sign-in state in `doctor` (D74, D75). Done.
 14. Shell completion for zsh and bash, generated from one table, values from a hidden quiet `__complete` subcommand (D77). Done.
 15. Model cache: `agent-cli models` stores the lists for full-id completion and a start-up warning about an unknown model id (D79). Done.
+16. `/model [REF|default]` shows or changes the primary agent's model for the running chat, with completion and the unknown model warning (D80). Done.
 
 The benchmark slice (cold start, overhead before first request byte, guard overhead per bash call, render cost per streamed token) is no longer in this list: the owner runs the comparison against pi himself.
 

@@ -33,19 +33,29 @@ type candidate struct{ name, desc string }
 // local files: no network, no keychain, no guard.
 func completeCommand(args []string, stdout io.Writer) int {
 	var out strings.Builder
-	for _, c := range completeCandidates(args) {
-		name := cleanCandidate(c.name, "")
-		if name == "" {
-			continue
-		}
-		out.WriteString(name)
-		if desc := cleanCandidate(c.desc, " "); desc != "" {
-			out.WriteString(candidateSep + truncateRunes(desc, maxCandidateDesc))
+	for _, c := range shellCandidates(completeCandidates(args)) {
+		out.WriteString(c.name)
+		if c.desc != "" {
+			out.WriteString(candidateSep + c.desc)
 		}
 		out.WriteString("\n")
 	}
 	_, _ = io.WriteString(stdout, out.String())
 	return exitOK
+}
+
+// shellCandidates cleans the candidates as the shell scripts receive them and drops the empty
+// ones; the chat's /model menu uses it too, so both lists are the same.
+func shellCandidates(in []candidate) []candidate {
+	out := make([]candidate, 0, len(in))
+	for _, c := range in {
+		name := cleanCandidate(c.name, "")
+		if name == "" {
+			continue
+		}
+		out = append(out, candidate{name, truncateRunes(cleanCandidate(c.desc, " "), maxCandidateDesc)})
+	}
+	return out
 }
 
 // cleanCandidate drops control characters and whitespace, joining the pieces with sep.

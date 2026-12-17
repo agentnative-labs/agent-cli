@@ -119,6 +119,7 @@ type Model struct {
 	queue    queueState
 	menu     menuState
 	signin   signinState
+	models   modelHooks
 }
 
 // Run starts the chat on the given terminal. params is the template for every turn;
@@ -183,6 +184,7 @@ func newModel(ctx context.Context, params agent.RunParams, opts Options, clock f
 		attach:   attachState{clip: opts.Clipboard, dir: opts.ImageDir, timeout: attachTimeout},
 		full:     newFullView(defaultWidth),
 		signin:   signinState{providers: opts.SigninProviders, login: opts.Login, logout: opts.Logout},
+		models:   modelHooks{warning: opts.ModelWarning, candidates: opts.ModelCandidates},
 	}
 	if m.params.Conversation == nil {
 		m.params.Conversation = &agent.Conversation{}
@@ -199,14 +201,12 @@ func newModel(ctx context.Context, params agent.RunParams, opts Options, clock f
 	m.reducer.SetDirs(params.Cwd, loaderHome(params))
 	m.reducer.meter = opts.Meter
 	m.reducer.meter.Profile = sanitize(opts.Meter.Profile)
-	m.params.Sink = m.events.push
-	m.params.Interactive = true
+	m.params.Sink, m.params.Interactive = m.events.push, true
 
 	ta := textarea.New()
 	ta.ShowLineNumbers = false
 	ta.DynamicHeight = true
-	ta.MinHeight = inputMinRows
-	ta.MaxHeight = inputMaxRows
+	ta.MinHeight, ta.MaxHeight = inputMinRows, inputMaxRows
 	ta.MaxContentHeight = inputMaxContentRows
 	ta.KeyMap.InsertNewline = key.NewBinding(key.WithKeys(keyCtrlJ, keyShiftEnter))
 	styles := ta.Styles()

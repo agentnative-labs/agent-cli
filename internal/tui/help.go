@@ -47,6 +47,7 @@ var commandTable = []slashCommand{
 	{commandHelp, "", helpShowHelp},
 	{commandClear, "", helpClear},
 	{commandAgent, helpAgentArg, helpAgent},
+	{commandModel, helpModelArg, helpModel},
 	{commandProfile, helpProfileArg, helpProfile},
 	{commandSkill, helpSkillArg, helpSkill},
 	{commandLogin, helpSigninArg, helpLogin},

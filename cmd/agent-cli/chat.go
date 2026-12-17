@@ -181,6 +181,7 @@ func newChatWith(f chatFlags, stderr io.Writer, s signin) (agent.RunParams, tui.
 	params := e.params(def, f.model)
 	params.Conversation = &agent.Conversation{Messages: agent.RepairHistory(sess.Messages), ClaudeCode: sess.ClaudeCode}
 	withSignin(&params, &opts, s, e.loader)
+	withModelHooks(&opts, e.loader)
 	return params, opts, nil
 }
 

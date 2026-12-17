@@ -92,7 +92,15 @@ type Options struct {
 	SigninProviders func() []string
 	Login           func(ctx context.Context, provider string, out func(line string)) error
 	Logout          func(ctx context.Context, provider string) (string, error)
+	// ModelWarning returns the text to show after /model REF changed the model, or "" for
+	// nothing; nil skips the check. ModelCandidates lists the references /model completes,
+	// read when the menu opens; nil offers only the reset word.
+	ModelWarning    func(ref string) string
+	ModelCandidates func() []ModelCandidate
 }
+
+// ModelCandidate is one reference the /model menu offers, with an optional description.
+type ModelCandidate struct{ Value, Desc string }
 
 // contextMeter renders the used tokens of the latest request, against the window
 // when it is known; it is empty before any usage arrived.

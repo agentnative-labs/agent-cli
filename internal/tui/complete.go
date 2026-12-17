@@ -78,6 +78,9 @@ func (m *Model) argNames(command string) []completion {
 		skills, _ := m.loadSkills()
 		return skillCompletions(skills)
 	}
+	if command == commandModel {
+		return m.modelCompletions()
+	}
 	if command == commandLogin || command == commandLogout {
 		return nameCompletions(command, m.signinNames(), nil)
 	}
@@ -153,7 +156,7 @@ func (m *Model) menuKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		m.complete(true)
 	case keyEnter:
 		// A selection the user moved to wins over input that would run as typed.
-		if m.menu.moved || !m.menu.exact() {
+		if m.menu.moved || !m.menu.exact() && !m.menu.typedModelRef() {
 			m.complete(false)
 		}
 		return m.submit(), true

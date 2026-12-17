@@ -114,9 +114,10 @@ func isSigninCommand(text string) bool {
 
 func notice(text string) []string { return []string{dim.Render(sanitize(text))} }
 
-// signinRefusal is the notice for a sign-in command that cannot run now, else nil.
+// signinRefusal is the notice for a sign-in or /model command that cannot run now, else nil:
+// a model change must not race a turn, and a login or logout works with the current config.
 func (m *Model) signinRefusal(text string) []string {
-	if !isSigninCommand(text) {
+	if !isSigninCommand(text) && !isModelCommand(text) {
 		return nil
 	}
 	if m.running {

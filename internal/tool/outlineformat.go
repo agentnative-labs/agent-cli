@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -13,7 +14,7 @@ import (
 )
 
 const (
-	outlineMaxSymbols   = 400
+	outlineMaxLines     = 400
 	outlineMaxSignature = 200
 	outlineIndent       = "  "
 	outlineScopeSep     = "."
@@ -48,13 +49,27 @@ type ctagsTag struct {
 
 // excludedKinds are noise for navigation: scaffolding, imports and members that are not code to open.
 var excludedKinds = map[string]bool{
-	"package": true, "namespace": true, "import": true, "parameter": true, "local": true,
+	"package": true, "namespace": true, kindImport: true, "parameter": true, "local": true,
 	"field": true, "property": true, "enumerator": true, "label": true, "externvar": true, "header": true,
 }
 
-// excludedLangKinds are kinds that are noise in one language only: PHP reports `use` imports as
-// "alias", while in TypeScript an alias is a type declaration worth listing.
-var excludedLangKinds = map[[2]string]bool{{"PHP", "alias"}: true}
+const (
+	kindImport = "import"
+	goLanguage = "Go"
+)
+
+// importKinds are the import entries ctags reports per language; they are not navigation targets.
+// Each language reports only some imports (aliased ones), the rest are not tags at all. A word is
+// language specific when it means a real declaration elsewhere: a TypeScript alias is a type.
+// Go: packageName is an import alias. Python: namespace is `import x as y`, unknown is
+// `from m import x as y`. PHP: alias is a `use` item. TypeScript, JavaScript and Rust report none.
+var importKinds = map[[2]string]bool{
+	{goLanguage, "packageName"}: true, {"Python", "namespace"}: true, {"Python", "unknown"}: true, {"PHP", "alias"}: true,
+}
+
+func isImportTag(t ctagsTag) bool {
+	return t.Kind == kindImport || importKinds[[2]string{t.Language, t.Kind}]
+}
 
 // transparentKinds are excluded containers whose children still count as top level.
 var transparentKinds = map[string]bool{"package": true, "namespace": true}
@@ -92,7 +107,7 @@ func parseCtagsTags(out []byte) []ctagsTag {
 
 // outlineText formats the header, the symbols and the notes for path as given.
 func outlineText(path string, lines int, tags []ctagsTag, cut int) string {
-	symbols := outlineLines(tags, lines)
+	listed := outlineLines(tags, lines)
 	lang := outlineUnknownLang
 	for _, t := range tags {
 		if l := cleanField(t.Language, 0); l != "" {
@@ -101,16 +116,21 @@ func outlineText(path string, lines int, tags []ctagsTag, cut int) string {
 		}
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, outlineHeader, path, lang, lines, len(symbols))
-	if len(symbols) == 0 {
+	fmt.Fprintf(&b, outlineHeader, path, lang, lines, len(listed))
+	if len(listed) == 0 {
 		return b.String() + "\n" + outlineNone
 	}
-	estimated := false
-	for _, s := range symbols[:min(len(symbols), outlineMaxSymbols)] {
-		b.WriteString("\n" + formatTag(s))
-		estimated = estimated || (s.estimated && s.end > 0)
+	entries := outlineEntries(listed)
+	estimated, extra := false, 0
+	for i, e := range entries {
+		if i >= outlineMaxLines {
+			extra += e.symbols
+			continue
+		}
+		b.WriteString("\n" + e.text)
+		estimated = estimated || e.estimated
 	}
-	if extra := len(symbols) - outlineMaxSymbols; extra > 0 {
+	if extra > 0 {
 		fmt.Fprintf(&b, "\n"+outlineMore, extra)
 	}
 	if cut > 0 {
@@ -143,7 +163,11 @@ func outlineLines(tags []ctagsTag, total int) []listedTag {
 	listedAt := make([]int, len(tags))
 	latest := map[string]int{}
 	var listed []listedTag
+	var imports []int
 	for i, t := range tags {
+		if isImportTag(t) {
+			imports = append(imports, t.Line)
+		}
 		placed[i] = placeTag(tags, placed, latest, t)
 		latest[scopeKey(t.Kind, t.Name)] = i
 		if placed[i].kept {
@@ -155,15 +179,17 @@ func outlineLines(tags []ctagsTag, total int) []listedTag {
 			listed = append(listed, listedTag{tag: t, place: placed[i], parent: parent})
 		}
 	}
-	estimateEnds(listed, total)
+	estimateEnds(listed, imports, total)
 	return listed
 }
 
 // estimateEnds gives a symbol without an end line from ctags the line before the next listed
 // symbol at the same or a shallower depth, or the last line of the file. A walk from the end keeps,
 // per depth, the start of the nearest following symbol that is at most that deep. A second walk,
-// parents first, caps an estimate by its enclosing symbol (see parentLimit).
-func estimateEnds(listed []listedTag, total int) {
+// parents first, caps an estimate by its enclosing symbol (see parentLimit). Dropped imports are
+// not listed, so the next listed symbol is always a real one, but they still stop an estimate:
+// a symbol before an import ends on the line before the first import (imports are sorted lines).
+func estimateEnds(listed []listedTag, imports []int, total int) {
 	maxDepth := 0
 	for _, l := range listed {
 		maxDepth = max(maxDepth, l.place.depth)
@@ -178,6 +204,9 @@ func estimateEnds(listed []listedTag, total int) {
 			l.last = l.tag.End
 		} else {
 			l.last, l.estimated = max(next[l.place.depth]-1, l.tag.Line), true
+			if k := sort.SearchInts(imports, l.tag.Line+1); k < len(imports) {
+				l.last = max(l.tag.Line, min(l.last, imports[k]-1))
+			}
 		}
 		for d := l.place.depth; d <= maxDepth; d++ {
 			next[d] = l.tag.Line
@@ -208,7 +237,7 @@ func parentLimit(p listedTag, start int) int {
 func scopeKey(kind, name string) string { return kind + "\x00" + name }
 
 func skippedTag(t ctagsTag) bool {
-	return t.Line <= 0 || t.Name == "" || excludedKinds[t.Kind] || excludedLangKinds[[2]string{t.Language, t.Kind}] || strings.HasPrefix(t.Name, ctagsAnonPrefix) ||
+	return t.Line <= 0 || t.Name == "" || excludedKinds[t.Kind] || isImportTag(t) || strings.HasPrefix(t.Name, ctagsAnonPrefix) ||
 		localScopeKinds[t.ScopeKind] || (t.Kind == fieldKind && t.ScopeKind == fieldScopeKind)
 }
 
@@ -266,17 +295,30 @@ func formatTag(l listedTag) string {
 	t, p := l.tag, l.place
 	name := cleanField(t.Name, 0)
 	if p.qualified {
-		name = cleanField(t.Scope, 0) + outlineScopeSep + name
+		// Every Go scope starts with the package name, which is the same for the whole file.
+		scope := t.Scope
+		if t.Language == goLanguage {
+			if _, rest, found := strings.Cut(scope, outlineScopeSep); found {
+				scope = rest
+			}
+		}
+		if scope != "" {
+			name = cleanField(scope, 0) + outlineScopeSep + name
+		}
 	}
-	span := strconv.Itoa(t.Line)
-	switch {
-	case l.end > 0 && l.estimated:
-		span += "-" + outlineEstimateMark + strconv.Itoa(l.end)
-	case l.end > 0:
-		span += "-" + strconv.Itoa(l.end)
-	}
-	return span + "  " + strings.Repeat(outlineIndent, p.depth) + cleanField(t.Kind, 0) + " " + name +
+	return spanText(t.Line, l.end, l.estimated) + "  " + strings.Repeat(outlineIndent, p.depth) + cleanField(t.Kind, 0) + " " + name +
 		cleanField(t.Signature, outlineMaxSignature)
+}
+
+// spanText prints a range; an end that is not past the start is one number.
+func spanText(start, end int, estimated bool) string {
+	switch {
+	case end <= start:
+		return strconv.Itoa(start)
+	case estimated:
+		return strconv.Itoa(start) + "-" + outlineEstimateMark + strconv.Itoa(end)
+	}
+	return strconv.Itoa(start) + "-" + strconv.Itoa(end)
 }
 
 // cleanField strips control characters and invalid UTF-8 from text that comes from file content

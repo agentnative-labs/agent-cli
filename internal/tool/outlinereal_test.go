@@ -19,14 +19,14 @@ type realCase struct {
 
 var realCases = []realCase{
 	{"a.go", "Go", fixture(
-		"package main", "", `import "fmt"`, "", "const Max = 3", "", "var count int", "",
+		"package main", "", `import str "strings"`, "", "const Max = 3", "const Min = 1", "", "var count int", "",
 		"type Server struct {", "\tName string", "}", "",
 		"type Doer interface {", "\tDo(x int) error", "}", "",
-		"func (s *Server) Start(a int, b string) error {", "\tvar local int", "\tfmt.Println(local)", "\treturn nil", "}", "",
+		"func (s *Server) Start(a int, b string) error {", "\tvar local int", "\tprintln(local, str.ToLower(\"\"))", "\treturn nil", "}", "",
 		"func main() {", "}",
 	), []string{
-		"5-~6  const Max", "7-~8  var count", "9-11  struct Server", "13-15  interface Doer", "14    methodSpec Do(x int)",
-		"17-21  func main.Server.Start(a int, b string)", "23-24  func main()",
+		"5-~7  const (2): Max, Min", "8-~9  var count", "10-12  struct Server", "14-16  interface Doer", "15    methodSpec Do(x int)",
+		"18-22  func Server.Start(a int, b string)", "24-25  func main()",
 	}},
 	{"a.ts", "TypeScript", fixture(
 		`import { x } from "y";`, "interface Foo {", "  bar(): void;", "}", "export class Greeter {", `  name: string = "a";`,
@@ -49,7 +49,7 @@ var realCases = []realCase{
 		"9-~12    function m($a, $b = 1)", "13-~14  function top($z)",
 	}},
 	{"a.py", "Python", fixture(
-		"import os", "", "X = 1", "", "class A:", "    y = 2", "    def m(self, a):", "        z = 1", "        return z", "",
+		"import os", "from a import c as d", "X = 1", "", "class A:", "    y = 2", "    def m(self, a):", "        z = 1", "        return z", "",
 		"    class Inner:", "        def q(self):", "            pass", "", "def top(a, b=1):", "    pass",
 	), []string{
 		"3-~4  variable X", "5-13  class A", "7-9    member m(self, a)", "11-13    class Inner", "12-13      member q(self)",

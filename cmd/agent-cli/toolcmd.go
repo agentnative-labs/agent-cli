@@ -96,9 +96,9 @@ func runTool(ctx context.Context, te toolEnv, name string, args []string, stdout
 		_, _ = io.WriteString(stderr, withNewline(res.Text))
 		return exitError
 	}
-	// Text goes out untouched: it is what the model gets.
+	// Only the terminal copy gets a final newline (zsh shows `%` without one); the model's text is unchanged.
 	text := res.Text
-	if res.Image != nil && text != "" {
+	if text != "" {
 		text = withNewline(text)
 	}
 	_, _ = io.WriteString(stdout, text)

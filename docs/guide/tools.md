@@ -56,7 +56,9 @@ The `outline` tool takes `path` and lists the functions, classes, methods, struc
 
 - It needs Universal Ctags with JSON output (`brew install universal-ctags` on macOS, the `universal-ctags` package on Linux). The old BSD `ctags` that macOS ships is not usable and is detected and skipped. Without a usable program the tool returns an error that says what is missing and to read the file directly; the CLI itself works normally.
 - Nothing is indexed, cached or written: every call runs ctags on that one file (`--options=NONE`, so no ctags configuration is read) and reads its output. The program is looked for until a search finishes (at most 10 seconds, and it ends when the call is cancelled), then the answer is kept for the process.
-- The file must be a regular file of at most 2 MiB; ctags ends after 10 seconds. Output lines are `<start>-<end>  <kind> <name><signature>` in source order, nested symbols indented under their scope. Where ctags gives no end line (for example TypeScript, JavaScript, PHP and Rust) the end is estimated as the line before the next symbol at the same or a shallower level, or the last line of the file, and printed with a tilde (`12-~40`), but never past the end of the symbol it is nested in (one line before a real parent end, which is the closing line); a symbol that lies outside its scope's real range, such as a Go method after its struct, is not nested and prints flat with the scope as a prefix (`main.Server.Start`); a note says that `~` ranges end where the next symbol starts and may include blank lines or comments after the symbol, and a symbol whose estimate does not pass its start shows only the start. `agent-cli doctor` shows whether ctags is found. At most 400 symbols are listed, with a note for the rest.
+- The file must be a regular file of at most 2 MiB; ctags ends after 10 seconds. Output lines are `<start>-<end>  <kind> <name><signature>` in source order, nested symbols indented under their scope. Where ctags gives no end line (for example TypeScript, JavaScript, PHP and Rust) the end is estimated as the line before the next symbol at the same or a shallower level, or the last line of the file, and printed with a tilde (`12-~40`), but never past the end of the symbol it is nested in (one line before a real parent end, which is the closing line); a symbol that lies outside its scope's real range, such as a Go method after its struct, is not nested and prints flat with the scope as a prefix (`Server.Start`; in Go the package name is left out, in other languages the scope is kept as reported); a note says that `~` ranges end where the next symbol starts and may include blank lines or comments after the symbol, and a symbol whose estimate does not pass its start shows only the start. `agent-cli doctor` shows whether ctags is found. At most 400 lines are listed (a grouped run is one line), with a note that counts the hidden symbols.
+- Import entries are not listed (Go import aliases, Python `import x as y` and `from m import x as y`, PHP `use` items; TypeScript, JavaScript and Rust report none). A symbol just before a reported import ends on the line before it. A range whose start and end are the same line prints as one number (`47  struct tickMsg`).
+- Consecutive constants or variables of the same kind and scope (not fields or properties) are one line when there are two or more: `27-~46  const (17): keyEnter, keyEsc, keyCtrlC, keyCtrlD, keyCtrlJ, keyShiftEnter, ...` (first start to last end, at most 6 names). The header still counts symbols, not lines.
 - Line numbers describe the file as it is at that moment; after editing the file, call `outline` again before relying on them. A file with no symbols (unknown language, empty, plain text) is not an error.
 
 ## Web fetch
@@ -75,7 +77,7 @@ Every tool call of every agent, subagents included, is appended to `tool-usage.t
 
 ## Running a tool by hand
 
-`agent-cli tool` runs one tool directly and prints exactly the text the model would get:
+`agent-cli tool` runs one tool directly and prints exactly the text the model would get (a final newline is added when the text has none, so the shell prompt starts on a new line):
 
 ```sh
 agent-cli tool                                  # list tools + usage counts
@@ -86,10 +88,10 @@ agent-cli tool read --offset 40 --limit 20 README.md
 agent-cli tool outline --help                   # parameters of one tool
 ```
 
-- Flags come from the tool's schema: every parameter is `--NAME`, booleans take no value, integers and enum values are checked. Positional arguments fill the required parameters in order (`outline PATH`, `webfetch URL`, `bash COMMAND`), skipping those given as flags. Flags go before the positionals. A missing or extra argument is a usage error (exit 2).
+- Flags come from the tool's schema: every parameter is `--NAME`, booleans take no value, integers and enum values are checked. Positional arguments fill the required parameters in order (`outline PATH`, `webfetch URL`, `bash COMMAND`), skipping those given as flags. Flags go before the positionals, and a `--` ends the flags so a positional can start with a dash (`tool bash -- "-x"`). A missing or extra argument is a usage error (exit 2).
 - The call goes through the same validation and panic recovery as an agent's call. A tool error prints to stderr and exits 1. An image result prints its text and then `[image: MEDIA-TYPE, N bytes]` instead of the data.
 - `--agent NAME` (before the tool name, with `--cwd` and `--profile`) is the agent name the call runs as; it decides the agent-guard policy of `bash`. The default is the config's `default_agent`, as in a chat. The agent's own `tools` list is not enforced, and these calls are not written to the usage log.
-- Without a tool name the command lists every tool with its calls, errors and top three agents from the [usage log](#usage-log), and the first line of its description. Tools seen only in the log (such as `agent`) follow the registry tools. The `agent` tool cannot be run by hand.
+- Without a tool name the command lists every tool with its calls, errors and top three agents from the [usage log](#usage-log), and the first sentence of its description (cut to 60 characters). Tools seen only in the log (such as `agent`) follow the registry tools. The `agent` tool cannot be run by hand.
 - The tool name completes in the shell scripts.
 
 ## Doctor

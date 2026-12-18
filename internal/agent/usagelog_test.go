@@ -5,7 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/semiherdogan/agent-cli/internal/claudecodetest"
 	"github.com/semiherdogan/agent-cli/internal/llmtest"
+	"github.com/semiherdogan/agent-cli/internal/tool"
 	"github.com/semiherdogan/agent-cli/internal/toollog"
 )
 
@@ -20,7 +22,7 @@ func TestToolCallIsRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := s.Tools[probeName]
-	if len(s.Tools) != 1 || p.Calls != 1 || p.Errors != 0 || p.Agents["tester"] != 1 {
+	if len(s.Tools) != 1 || p.Calls != 1 || p.Errors != 0 || p.Agents[h.params.Definition.Name] != 1 {
 		t.Fatalf("%+v", s.Tools)
 	}
 }
@@ -40,7 +42,26 @@ func TestSubagentToolCallIsRecorded(t *testing.T) {
 	if p := s.Tools[probeName]; p == nil || p.Agents["alpha"] != 1 || p.Calls != 1 {
 		t.Fatalf("probe %+v", s.Tools)
 	}
-	if a := s.Tools["agent"]; a == nil || a.Agents[parentName] != 1 {
+	if a := s.Tools[tool.AgentName]; a == nil || a.Agents[parentName] != 1 {
 		t.Fatalf("agent %+v", s.Tools)
+	}
+}
+
+func TestBridgedToolCallIsRecorded(t *testing.T) {
+	h := newBridgeHarness(t, "")
+	h.params.ToolLog = toollog.New(filepath.Join(t.TempDir(), "state"))
+	h.params.Prompt = script(
+		claudecodetest.Turn{Calls: []claudecodetest.Call{ccCall(probeName, probeArgs{ID: "b1"})}},
+		claudecodetest.Turn{Text: "done"},
+	)
+	if text, err := h.run(context.Background()); err != nil || text != "done" {
+		t.Fatalf("%q %v", text, err)
+	}
+	s, err := toollog.Read(h.params.ToolLog.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := s.Tools[probeName]; p == nil || p.Calls != 1 || p.Agents[h.params.Definition.Name] != 1 {
+		t.Fatalf("%+v", s.Tools)
 	}
 }

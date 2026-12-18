@@ -200,6 +200,8 @@ D82. `agent-cli tool NAME ...` runs a tool by hand so the owner sees the exact t
 
 D31. Size figures quoted while building (per-task line budgets, a 5,000 line total) were planning estimates, not rules. The enforced limits are the lint limits only (400 lines per file, 80 per non-test function). Code: `.golangci.yml`.
 
+D83. The `outline` output is shortened for navigation (extends D71): import entries are dropped, because they are not targets and their estimated ranges swallowed the import block (a symbol before a reported import ends before it); runs of two or more constants or variables of the same kind and scope are one line with a count and at most 6 names, because a file with a long `const` block cost dozens of lines; and the Go package qualifier is dropped from scoped names, because it is the same for the whole file. Ranges are estimated before grouping. The cap of 400 counts printed lines, so a group is one line; the note counts the hidden symbols. Code: `internal/tool/outlineformat.go`, `outlinegroup.go`.
+
 ## Deferred
 
 - Codex CLI bridge (see D30).

@@ -9,6 +9,21 @@ import (
 	"github.com/semiherdogan/agent-cli/internal/toollog"
 )
 
+func TestShortDescription(t *testing.T) {
+	long := strings.Repeat("é", listDescRunes+5)
+	cases := []struct{ in, want string }{
+		{"Reads a file. More text here.\nSecond line.", "Reads a file."},
+		{"No period at all\nnext", "No period at all"},
+		{long, strings.Repeat("é", listDescRunes-len(ellipsis)) + ellipsis},
+		{strings.Repeat("a", listDescRunes), strings.Repeat("a", listDescRunes)},
+	}
+	for _, c := range cases {
+		if got := shortDescription(c.in); got != c.want {
+			t.Errorf("%q: got %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
 func listT(t *testing.T, te toolEnv) string {
 	t.Helper()
 	var out, errOut bytes.Buffer

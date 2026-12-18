@@ -70,7 +70,7 @@ func sentArgs(t *testing.T, ft *fakeTool) map[string]any {
 func TestToolPositionalAndFlagMapping(t *testing.T) {
 	te, ft := newFakeEnv(t, tool.Result{Text: "out"})
 	code, stdout, stderr := runToolT(t, te, fakeToolName, "--limit", "20", "--all", "--mode=fast", "a.txt", "b")
-	if code != exitOK || stdout != "out" || stderr != "" {
+	if code != exitOK || stdout != "out\n" || stderr != "" {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 	got := sentArgs(t, ft)
@@ -88,6 +88,16 @@ func TestToolFlagSkipsItsPositional(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
 	if got := sentArgs(t, ft); got["path"] != "p" || got["extra"] != "x" {
+		t.Fatalf("args %v", got)
+	}
+}
+
+func TestToolDoubleDashStartsPositionals(t *testing.T) {
+	te, ft := newFakeEnv(t, tool.Result{Text: "out"})
+	if code, _, stderr := runToolT(t, te, fakeToolName, "--limit", "3", "--", "-x", "--y"); code != exitOK {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	if got := sentArgs(t, ft); got["path"] != "-x" || got["extra"] != "--y" || got["limit"] != float64(3) {
 		t.Fatalf("args %v", got)
 	}
 }
@@ -120,6 +130,15 @@ func TestToolErrorResultGoesToStderr(t *testing.T) {
 	code, stdout, stderr := runToolT(t, te, fakeToolName, "a", "b")
 	if code != exitError || stdout != "" || stderr != "boom\n" {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+}
+
+func TestToolTextEndsWithOneNewline(t *testing.T) {
+	for text, want := range map[string]string{"out": "out\n", "out\n": "out\n", "": ""} {
+		te, _ := newFakeEnv(t, tool.Result{Text: text})
+		if code, stdout, _ := runToolT(t, te, fakeToolName, "a", "b"); code != exitOK || stdout != want {
+			t.Errorf("text %q: exit %d, stdout %q, want %q", text, code, stdout, want)
+		}
 	}
 }
 

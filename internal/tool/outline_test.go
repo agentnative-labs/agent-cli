@@ -157,8 +157,8 @@ func TestOutlineTextOfGoSymbols(t *testing.T) {
 		// Do is capped one line before its parent's real end, which leaves only its start line.
 		"14    methodSpec Do(x int)",
 		// Start lies after Server's real end, so it is flat with its scope as a prefix.
-		"17-21  func main.Server.Start(a int, b string)",
-		"23-23  func main.Other.Z()",
+		"17-21  func Server.Start(a int, b string)",
+		"23  func Other.Z()",
 		outlineEstimateNote,
 		outlineStaleNote,
 	}, "\n")
@@ -203,21 +203,21 @@ func TestOutlineKeepsOnlyUsefulSymbols(t *testing.T) {
 
 func TestOutlineSymbolLimit(t *testing.T) {
 	var out strings.Builder
-	for i := 1; i <= outlineMaxSymbols+25; i++ {
+	for i := 1; i <= outlineMaxLines+25; i++ {
 		out.WriteString(tagLine("Go", "func", fmt.Sprintf("f%d", i), i, ""))
 	}
 	e := newFake(t, fakeCtags{out: out.String()})
 	res := e.run(t, e.source(t, "big.go", 500))
 	lines := strings.Split(res.Text, "\n")
 	// header, the maximum, the omitted note, the stale note; the estimated last symbol is not shown
-	if len(lines) != outlineMaxSymbols+3 || !strings.Contains(lines[0], "425 symbols") {
+	if len(lines) != outlineMaxLines+3 || !strings.Contains(lines[0], "425 symbols") {
 		t.Fatalf("%d lines, header %q", len(lines), lines[0])
 	}
 	if got, want := lines[len(lines)-2], fmt.Sprintf(outlineMore, 25); got != want {
 		t.Fatalf("note %q want %q", got, want)
 	}
-	if lines[outlineMaxSymbols] != fmt.Sprintf("%d  func f%d", outlineMaxSymbols, outlineMaxSymbols) {
-		t.Fatalf("last symbol %q", lines[outlineMaxSymbols])
+	if lines[outlineMaxLines] != fmt.Sprintf("%d  func f%d", outlineMaxLines, outlineMaxLines) {
+		t.Fatalf("last symbol %q", lines[outlineMaxLines])
 	}
 }
 

@@ -81,8 +81,13 @@ func TestOutlineEstimateIsCappedByParentWithEstimatedEnd(t *testing.T) {
 
 func TestOutlineChildAfterItsScopesRealEndIsFlatWithPrefix(t *testing.T) {
 	out := tagLine("Go", "struct", "S", 1, `, "end": 3`) +
-		tagLine("Go", "func", "Start", 5, scoped("S", "struct")+`, "end": 7`)
+		tagLine("Go", "func", "Start", 5, scoped("main.S", "struct")+`, "end": 7`)
 	requireLines(t, estimateText(t, 8, out), "1-3  struct S", "5-7  func S.Start")
+}
+
+func TestOutlineUnprefixedGoScopeIsKept(t *testing.T) {
+	out := tagLine("Go", "func", "Start", 3, scoped("Server", "struct")+`, "end": 4`)
+	requireLines(t, estimateText(t, 5, out), "3-4  func Server.Start")
 }
 
 func TestOutlineOutOfOrderTagsGiveTheSameOutput(t *testing.T) {

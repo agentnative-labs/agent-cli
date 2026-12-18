@@ -17,8 +17,12 @@ const (
 	toolTopAgents       = 3
 	toolUsageDateLayout = "2006-01-02"
 	tabPad              = 2
-	requiredLabel       = "required"
-	optionalLabel       = "optional"
+	// listDescRunes keeps list rows on one line without asking the terminal for its width.
+	listDescRunes = 60
+	sentenceEnd   = ". "
+	ellipsis      = "..."
+	requiredLabel = "required"
+	optionalLabel = "optional"
 )
 
 // listTools prints one line per registry tool with its usage counts, then the tools that
@@ -50,7 +54,7 @@ func listTools(te toolEnv, stdout, stderr io.Writer) int {
 	for _, name := range names {
 		var desc string
 		if t, ok := te.reg.Get(name); ok {
-			desc, _, _ = strings.Cut(t.Description(), "\n")
+			desc = shortDescription(t.Description())
 		}
 		st := sum.Tools[name]
 		if st == nil {
@@ -60,6 +64,19 @@ func listTools(te toolEnv, stdout, stderr io.Writer) int {
 	}
 	_ = w.Flush()
 	return exitOK
+}
+
+// shortDescription is the first sentence of the first line, cut to listDescRunes runes.
+func shortDescription(full string) string {
+	line, _, _ := strings.Cut(full, "\n")
+	if i := strings.Index(line, sentenceEnd); i >= 0 {
+		line = line[:i+1]
+	}
+	r := []rune(line)
+	if len(r) > listDescRunes {
+		return string(r[:listDescRunes-len(ellipsis)]) + ellipsis
+	}
+	return line
 }
 
 // topAgents is "name count" pairs of the busiest agents, ties by name.

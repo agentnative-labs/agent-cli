@@ -12,6 +12,7 @@ const (
 	kindSession  valueKind = "sessions"
 	kindProvider valueKind = "providers"
 	kindSignin   valueKind = "signin-providers"
+	kindTool     valueKind = "tools"
 	// kindDir and kindShell are answered by the script itself.
 	kindDir   valueKind = "dir"
 	kindShell valueKind = "shells"
@@ -76,6 +77,11 @@ var commandSpecs = []cmdSpec{
 	{name: cmdProfile, help: "show or store the profile", flags: []flagSpec{
 		{flagClear, "remove the stored profile", kindNone},
 	}, arg: kindProfile},
+	{name: cmdTool, help: "run a tool by hand, or list the tools", flags: []flagSpec{
+		{flagAgent, "agent the call runs as", kindAgent},
+		{flagCwd, "working directory", kindDir},
+		{flagProfile, "model profile for this process", kindProfile},
+	}, arg: kindTool},
 	{name: cmdCompletion, help: "print a shell completion script", arg: kindShell},
 	{name: cmdVersion, help: "print the version"},
 }

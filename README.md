@@ -70,6 +70,7 @@ agent-cli doctor                                         # check config, keys an
 | `agent-cli doctor` | what features need outside the binary, see [Doctor](docs/guide/tools.md#doctor) |
 | `agent-cli login` | sign in to a ChatGPT plan provider in the browser (preview), see [ChatGPT plan](docs/guide/configuration.md#chatgpt-plan) |
 | `agent-cli models` | list the models the providers offer now, to update `models` and `context`, see [Listing models](docs/guide/configuration.md#listing-models) |
+| `agent-cli tool` | run a tool by hand and see what the model gets, or list tools with usage counts, see [Running a tool by hand](docs/guide/tools.md#running-a-tool-by-hand) |
 | `agent-cli logout` | sign out of it and remove the stored tokens |
 | `agent-cli completion` | print a zsh or bash completion script, see [Shell completion](docs/guide/chat.md#shell-completion) |
 | `agent-cli version` | print the version |

@@ -22,6 +22,7 @@ func realFlagSets() map[string]*flag.FlagSet {
 	doctorSet, _ := newCwdFlagSet(cmdDoctor, io.Discard)
 	sessionsSet, _, _ := newSessionsFlagSet(io.Discard)
 	profileSet, _ := newProfileFlagSet(io.Discard)
+	toolSet, _, _, _ := newToolFlagSet(io.Discard)
 	return map[string]*flag.FlagSet{
 		cmdChat:     newChatFlagSet(&chat, io.Discard),
 		cmdRun:      runSet,
@@ -29,6 +30,7 @@ func realFlagSets() map[string]*flag.FlagSet {
 		cmdDoctor:   doctorSet,
 		cmdSessions: sessionsSet,
 		cmdProfile:  profileSet,
+		cmdTool:     toolSet,
 		cmdLogin:    newUsageFlagSet(cmdLogin, io.Discard, true),
 		cmdLogout:   newUsageFlagSet(cmdLogout, io.Discard, false),
 		cmdModels:   newUsageFlagSet(cmdModels, io.Discard, true),
@@ -148,7 +150,7 @@ func TestCompletionTableCoversDispatch(t *testing.T) {
 }
 
 func TestCompletionTableKinds(t *testing.T) {
-	known := []valueKind{kindNone, kindAgent, kindModel, kindProfile, kindSession, kindDir, kindProvider, kindSignin, kindShell}
+	known := []valueKind{kindNone, kindAgent, kindModel, kindProfile, kindSession, kindDir, kindProvider, kindSignin, kindShell, kindTool}
 	for _, spec := range allSpecs() {
 		if !slices.Contains(known, spec.arg) {
 			t.Errorf("%s: unknown argument kind %q", spec.name, spec.arg)

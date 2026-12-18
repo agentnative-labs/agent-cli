@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -110,6 +112,11 @@ func NewRegistry(tools ...Tool) *Registry {
 func (r *Registry) Get(name string) (Tool, bool) {
 	t, ok := r.tools[name]
 	return t, ok
+}
+
+// Names lists the registered tools in alphabetical order.
+func (r *Registry) Names() []string {
+	return slices.Sorted(maps.Keys(r.tools))
 }
 
 // Run validates the arguments against the tool's schema before executing it and

@@ -27,7 +27,8 @@ func TestRunJSON(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, stderr.String())
 	}
 	assertEvents(t, stdout.Bytes())
-	if _, err := os.Stat(filepath.Join(os.Getenv("XDG_STATE_HOME"), "agent-cli")); !os.IsNotExist(err) {
+	// The usage log legitimately creates the state directory; only sessions must stay absent.
+	if _, err := os.Stat(filepath.Join(os.Getenv("XDG_STATE_HOME"), "agent-cli", "sessions")); !os.IsNotExist(err) {
 		t.Fatalf("run wrote session state: %v", err)
 	}
 }

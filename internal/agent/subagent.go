@@ -100,6 +100,7 @@ func (r *run) runSubagent(ctx context.Context, callID string, args json.RawMessa
 		Catalog:       r.Catalog,
 		Loader:        r.Loader,
 		Subscriptions: r.Subscriptions,
+		ToolLog:       r.ToolLog,
 		depth:         r.depth + 1,
 	})
 	if err != nil {

@@ -37,7 +37,7 @@ Dependencies point downward (clipboard uses tool; tui uses clipboard): tui and c
 9. On every return from `loop` (answer, error, cancellation, step limit) a deferred `llm.WithoutImages` drops image data and the synthetic image message from `Conversation.Messages`.
 10. `Run` emits `run_finished` (duration, error) and returns the final text.
 
-`runTool` is the shared executor: not-allowed tool, `runSubagent` for `agent`, else `Registry.Run` (schema validation, panic to error). It emits `tool_finished`; `emitToolStarted` is called by the caller.
+`runTool` is the shared executor: not-allowed tool, `runSubagent` for `agent`, else `Registry.Run` (schema validation, panic to error). It emits `tool_finished`; `emitToolStarted` is called by the caller. It also records allowed calls to the usage log (`recordUsage` in `usagelog.go`, `internal/toollog`; `RunParams.ToolLog`, inherited by subagents, nil records nothing).
 
 ## Life of a bridged run
 

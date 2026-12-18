@@ -69,6 +69,29 @@ The `webfetch` tool takes `url` (only `http` and `https`) and an optional `rende
 - A headless browser is used when `render` is true, when the status is 401, 403, 429 or 503, or when an HTML page of more than 2 KiB yields less than 200 bytes of text (a page built by JavaScript). A network or TLS error does not use one. The first browser found wins: `lightpanda` on PATH (`lightpanda fetch --dump markdown <url>`, its Markdown returned as is), then `chromium`, `chromium-browser`, `google-chrome`, `brave-browser`, `microsoft-edge` on PATH, then Brave, Google Chrome, Chromium and Microsoft Edge in `/Applications` (`--headless=new --dump-dom` with a fresh temporary profile, removed afterwards, so your profile, cookies and logins are never used; the DOM goes through the same HTML conversion). The browser runs in its own process group in a temporary directory, without the variables hidden from `bash` (lightpanda with `LIGHTPANDA_DISABLE_TELEMETRY=true`), and is stopped (SIGTERM, then SIGKILL after 1 second) after 45 seconds or on cancellation; whatever is left of its process group is killed when it exits. A URL's user and password are sent by the plain request but never given to the browser, and the result header, errors and the call summary shown in the chat (live and when a session is resumed) show the password as `xxxxx`; the stored session keeps the call's arguments as the model sent them. A browser that returns no text counts as a failure. Without a browser the plain result comes back with a note (with `render`, an error); when the browser fails, the plain result comes back with the reason.
 - The result starts with `<final URL> (HTTP <status>, <content type>, via http)`, or `<URL> (via <browser>)` for a rendered page, then a blank line and the text. Long text is capped like `bash` output (50 KB, head and tail kept, repeated lines collapsed, the full text in a spill file named in the notice); lines are not shortened.
 
+## Usage log
+
+Every tool call of every agent, subagents included, is appended to `tool-usage.tsv` in the state directory (`$XDG_STATE_HOME/agent-cli`, default `~/.local/state/agent-cli`). A line has four tab separated fields: UTC timestamp (RFC 3339), agent name, tool name, `ok` or `error`. It never holds arguments, paths, URLs or output. Calls an agent is not allowed to make are not recorded. The file is not rotated (a line is about 50 bytes); delete it to reset. Write errors are ignored.
+
+## Running a tool by hand
+
+`agent-cli tool` runs one tool directly and prints exactly the text the model would get:
+
+```sh
+agent-cli tool                                  # list tools + usage counts
+agent-cli tool outline internal/tui/model.go
+agent-cli tool webfetch https://example.com
+agent-cli tool webfetch --render https://example.com
+agent-cli tool read --offset 40 --limit 20 README.md
+agent-cli tool outline --help                   # parameters of one tool
+```
+
+- Flags come from the tool's schema: every parameter is `--NAME`, booleans take no value, integers and enum values are checked. Positional arguments fill the required parameters in order (`outline PATH`, `webfetch URL`, `bash COMMAND`), skipping those given as flags. Flags go before the positionals. A missing or extra argument is a usage error (exit 2).
+- The call goes through the same validation and panic recovery as an agent's call. A tool error prints to stderr and exits 1. An image result prints its text and then `[image: MEDIA-TYPE, N bytes]` instead of the data.
+- `--agent NAME` (before the tool name, with `--cwd` and `--profile`) is the agent name the call runs as; it decides the agent-guard policy of `bash`. The default is the config's `default_agent`, as in a chat. The agent's own `tools` list is not enforced, and these calls are not written to the usage log.
+- Without a tool name the command lists every tool with its calls, errors and top three agents from the [usage log](#usage-log), and the first line of its description. Tools seen only in the log (such as `agent`) follow the registry tools. The `agent` tool cannot be run by hand.
+- The tool name completes in the shell scripts.
+
 ## Doctor
 
 ```sh

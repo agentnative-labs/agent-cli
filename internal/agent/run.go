@@ -15,6 +15,7 @@ import (
 	"github.com/semiherdogan/agent-cli/internal/llm"
 	"github.com/semiherdogan/agent-cli/internal/session"
 	"github.com/semiherdogan/agent-cli/internal/tool"
+	"github.com/semiherdogan/agent-cli/internal/toollog"
 )
 
 const (
@@ -63,6 +64,8 @@ type RunParams struct {
 	Inbox *Inbox
 	// Subscriptions resolves providers that sign in; nil makes their models fail. Subagents inherit it.
 	Subscriptions Subscriptions
+	// ToolLog records every tool call; nil records nothing. Subagents inherit it.
+	ToolLog *toollog.Log
 
 	// depth is the number of ancestor runs; the primary agent has none.
 	depth int
@@ -352,6 +355,7 @@ func (r *run) runTool(ctx context.Context, c llm.ToolCall) tool.Result {
 		res = r.Tools.Run(ctx, name, tool.Call{Agent: r.Definition.Name, Args: args})
 	}
 	res = noteInterrupt(ctx, res)
+	r.recordUsage(name, res)
 	r.emitToolFinished(c, start, res)
 	return res
 }

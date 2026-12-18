@@ -84,6 +84,8 @@ func completeCandidates(args []string) []candidate {
 		return agentCandidates(*cwdFlag, *profileFlag)
 	case kindSession:
 		return sessionCandidates(*cwdFlag)
+	case kindTool:
+		return toolCandidates(*cwdFlag, *profileFlag)
 	case kindModel, kindProfile, kindProvider, kindSignin:
 		cfg, err := completeConfig(*profileFlag)
 		if err != nil {
@@ -159,6 +161,26 @@ func agentCandidates(cwdFlag, profile string) []candidate {
 	var out []candidate
 	for _, name := range cat.Usable() {
 		out = append(out, candidate{name, cat.Agents[name].Description})
+	}
+	return out
+}
+
+// toolCandidates lists the tools `agent-cli tool` can run, from the registry a load would build.
+func toolCandidates(cwdFlag, profile string) []candidate {
+	cwd, err := resolveCwd(cwdFlag)
+	if err != nil {
+		return nil
+	}
+	cfg, err := completeConfig(profile)
+	if err != nil {
+		return nil
+	}
+	reg := newRegistry(cwd, cfg)
+	var out []candidate
+	for _, name := range reg.Names() {
+		t, _ := reg.Get(name)
+		desc, _, _ := strings.Cut(t.Description(), "\n")
+		out = append(out, candidate{name, desc})
 	}
 	return out
 }

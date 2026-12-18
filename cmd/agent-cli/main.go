@@ -22,6 +22,7 @@ import (
 	"github.com/semiherdogan/agent-cli/internal/guard"
 	"github.com/semiherdogan/agent-cli/internal/llm"
 	"github.com/semiherdogan/agent-cli/internal/tool"
+	"github.com/semiherdogan/agent-cli/internal/toollog"
 )
 
 const (
@@ -65,6 +66,7 @@ Usage:
   agent-cli login [PROVIDER]    sign in to a subscription provider (type chatgpt) in the browser
   agent-cli logout [PROVIDER]   sign out of it and remove the stored tokens
   agent-cli models [PROVIDER] [FILTER]   list the models the providers offer now (FILTER: part of an id or name)
+  agent-cli tool [--agent NAME] [--cwd DIR] [--profile NAME] [TOOL [--help | FLAGS... ARGS...]]   run a tool by hand, or list the tools with their usage counts
   agent-cli completion zsh|bash   print a shell completion script (load it with source <(agent-cli completion zsh))
   agent-cli version
 `
@@ -94,6 +96,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return logoutCommand(args[1:], stdout, stderr)
 	case cmdModels:
 		return modelsCommand(args[1:], stdout, stderr)
+	case cmdTool:
+		return toolCommand(args[1:], stdout, stderr)
 	case cmdCompletion:
 		return completionCommand(args[1:], stdout, stderr)
 	case cmdComplete:
@@ -270,6 +274,7 @@ func (e *env) params(def agent.Definition, model string) agent.RunParams {
 		Model:      model,
 		Catalog:    e.snap.Catalog,
 		Loader:     e.loader,
+		ToolLog:    toollog.New(e.loader.StateDir),
 	}
 }
 

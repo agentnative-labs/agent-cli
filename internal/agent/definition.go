@@ -2,6 +2,7 @@
 package agent
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -136,20 +137,48 @@ func skillsCatalog(def Definition, cat *Catalog) string {
 // instructionDirs lists the directories whose AGENTS.md applies, from the git root
 // down to cwd; without a git root it is cwd alone, and nothing above the root is read.
 func instructionDirs(cwd string) []string {
+	root := gitRoot(cwd)
+	if root == "" {
+		return []string{cwd}
+	}
 	dirs := []string{cwd}
-	for dir := cwd; ; {
+	for dir := cwd; dir != root; {
+		dir = filepath.Dir(dir)
+		dirs = append(dirs, dir)
+	}
+	slices.Reverse(dirs)
+	return dirs
+}
+
+// gitRoot returns dir or its nearest ancestor holding a .git entry, empty without one.
+func gitRoot(dir string) string {
+	for {
 		// A .git file (worktree or submodule) counts as well as a directory.
 		if _, err := os.Lstat(filepath.Join(dir, gitEntry)); err == nil {
-			slices.Reverse(dirs)
-			return dirs
+			return dir
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return []string{cwd}
+			return ""
 		}
 		dir = parent
-		dirs = append(dirs, dir)
 	}
+}
+
+// ProjectRoot is the directory a per-project profile choice belongs to: the git root of
+// cwd with symlinks resolved, else the resolved cwd itself. An empty cwd has none.
+func ProjectRoot(cwd string) string {
+	if cwd == "" {
+		return ""
+	}
+	dir, err := filepath.Abs(cwd)
+	if err != nil {
+		dir = filepath.Clean(cwd)
+	}
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	return cmp.Or(gitRoot(dir), dir)
 }
 
 func appendFile(b *strings.Builder, label, path string) {

@@ -31,7 +31,8 @@ type Loader struct {
 	Profile string
 	// Home is the user's home directory; empty skips the user level.
 	Home string
-	Cwd  string
+	// Cwd also locates the project whose stored profile wins over the global one; empty skips it.
+	Cwd string
 	// NewTools builds the tool registry for a config; nil keeps the run's registry.
 	NewTools func(*config.Config) *tool.Registry
 
@@ -95,7 +96,7 @@ func (l *Loader) Load() (*Snapshot, []string, error) {
 func (l *Loader) Config() (*config.Config, error) {
 	cfg, err := config.Load(l.ConfigPath)
 	if err == nil {
-		err = cfg.SelectProfile(l.Profile, l.StateDir)
+		err = cfg.SelectProfile(l.Profile, l.StateDir, ProjectRoot(l.Cwd))
 	}
 	if err != nil {
 		return nil, err

@@ -60,7 +60,7 @@ Usage:
                                        interactive chat; needs a terminal; the prompt is sent as the next message, the first one in a new session
   agent-cli run [--agent NAME] [--model REF] [--profile NAME] [--json] [--cwd DIR] "prompt"   (prompt from stdin when omitted)
   agent-cli agents [--cwd DIR]
-  agent-cli profile [NAME | --clear]   show the profiles, or store the active one for this machine
+  agent-cli profile [--project] [NAME | --clear]   show the profiles, or store the active one for this machine (--project: for this project)
   agent-cli sessions [--all] [--cwd DIR]
   agent-cli doctor [--cwd DIR]   report what the features need outside the binary (keys, programs, agents)
   agent-cli login [PROVIDER]    sign in to a subscription provider (type chatgpt) in the browser

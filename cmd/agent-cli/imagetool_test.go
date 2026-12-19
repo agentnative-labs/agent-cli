@@ -38,7 +38,7 @@ func imageToolFor(t *testing.T, imageModel, profile string) tool.Generate {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cfg.SelectProfile(profile, t.TempDir()); err != nil {
+	if err := cfg.SelectProfile(profile, t.TempDir(), ""); err != nil {
 		t.Fatal(err)
 	}
 	return imageTool(t.TempDir(), cfg)

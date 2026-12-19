@@ -31,7 +31,7 @@ profiles:
 func selected(t *testing.T, src, flag, stateDir string) *Config {
 	t.Helper()
 	cfg := parse(t, src)
-	if err := cfg.SelectProfile(flag, stateDir); err != nil {
+	if err := cfg.SelectProfile(flag, stateDir, ""); err != nil {
 		t.Fatal(err)
 	}
 	return cfg
@@ -92,7 +92,7 @@ func TestProfileSourcePrecedence(t *testing.T) {
 		if source == SourceFlag {
 			flag = "zzz"
 		}
-		err := parse(t, profiled).SelectProfile(flag, state)
+		err := parse(t, profiled).SelectProfile(flag, state, "")
 		if want := `profile "zzz" (` + source + `) does not exist; available: claude, gateway`; err == nil || err.Error() != want {
 			t.Fatalf("%s: %v", source, err)
 		}

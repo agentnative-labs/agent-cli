@@ -19,19 +19,23 @@ const (
 	EnvProfile = "AGENT_CLI_PROFILE"
 
 	// Sources of the active profile, in order of precedence.
-	SourceFlag   = "flag"
-	SourceEnv    = "environment"
-	SourceState  = "state file"
-	SourceConfig = "config default"
-	SourceNone   = "none"
+	SourceFlag    = "flag"
+	SourceEnv     = "environment"
+	SourceProject = "project state"
+	SourceState   = "state file"
+	SourceConfig  = "config default"
+	SourceNone    = "none"
 
 	// profileStateFile holds the machine-local profile choice, one name on one line.
 	profileStateFile = "profile"
 	stateTempPattern = ".profile-*"
 	stateDirMode     = 0o700
+	sourceRequested  = "requested"
 	noProfiles       = "none"
 
 	errUnknownProfile = "profile %q (%s) does not exist; available: %s"
+	// staleStoredWarning names the stored file (and, for a project, its root) whose name is unknown.
+	staleStoredWarning = "profile %q in %s does not exist and is ignored; available: %s"
 )
 
 // StateDir returns $XDG_STATE_HOME/agent-cli, falling back to ~/.local/state.
@@ -115,10 +119,11 @@ func (c *Config) Pinned() bool {
 	return c.ActiveSource == SourceFlag || c.ActiveSource == SourceEnv
 }
 
-// SelectProfile sets the active profile from flag, else the environment, else the state
-// file in stateDir (empty skips it), else the config default. An unknown stored name is
-// only a warning, so a stale state file cannot stop the tool.
-func (c *Config) SelectProfile(flag, stateDir string) error {
+// SelectProfile sets the active profile from flag, else the environment, else the project
+// state of projectRoot, else the state file in stateDir, else the config default. An empty
+// stateDir skips both stored sources, an empty projectRoot the project one. An unknown
+// stored name is only a warning, so a stale state file cannot stop the tool.
+func (c *Config) SelectProfile(flag, stateDir, projectRoot string) error {
 	name, source := flag, SourceFlag
 	if name == "" {
 		name, source = os.Getenv(EnvProfile), SourceEnv
@@ -130,18 +135,13 @@ func (c *Config) SelectProfile(flag, stateDir string) error {
 		c.Active, c.ActiveSource = name, source
 		return nil
 	}
+	if stateDir != "" && projectRoot != "" && c.selectProject(stateDir, projectRoot) {
+		return nil
+	}
 	if stateDir != "" {
 		path := filepath.Join(stateDir, profileStateFile)
 		data, err := os.ReadFile(path)
-		name := strings.TrimSpace(string(data))
-		switch {
-		case err != nil && !errors.Is(err, fs.ErrNotExist):
-			c.Warnings = append(c.Warnings, err.Error())
-		case name == "":
-		case c.checkProfile(name, SourceState) != nil:
-			c.Warnings = append(c.Warnings, fmt.Sprintf("profile %q in %s does not exist and is ignored; available: %s", name, path, c.available()))
-		default:
-			c.Active, c.ActiveSource = name, SourceState
+		if c.selectStored(strings.TrimSpace(string(data)), err, SourceState, path, "") {
 			return nil
 		}
 	}
@@ -150,6 +150,22 @@ func (c *Config) SelectProfile(flag, stateDir string) error {
 		c.ActiveSource = SourceNone
 	}
 	return nil
+}
+
+// selectStored makes name, read from path with err, the active profile from source and
+// reports whether it did; suffix ends every warning it adds.
+func (c *Config) selectStored(name string, err error, source, path, suffix string) bool {
+	switch {
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		c.Warnings = append(c.Warnings, err.Error()+suffix)
+	case name == "":
+	case c.checkProfile(name, source) != nil:
+		c.Warnings = append(c.Warnings, fmt.Sprintf(staleStoredWarning, name, path+suffix, c.available()))
+	default:
+		c.Active, c.ActiveSource = name, source
+		return true
+	}
+	return false
 }
 
 // Aliases lists the aliases of the active profile and of models, sorted and deduplicated.
@@ -162,26 +178,38 @@ func (c *Config) Aliases() []string {
 // SwitchProfile checks name against the config at path and stores it in stateDir with an
 // atomic write, so every process that is not pinned uses it from its next agent run.
 func SwitchProfile(path, stateDir, name string) error {
+	if err := checkRequested(path, name); err != nil {
+		return err
+	}
+	return writeStateFile(filepath.Join(stateDir, profileStateFile), name+"\n")
+}
+
+// checkRequested checks name against the config at path.
+func checkRequested(path, name string) error {
 	cfg, err := Load(path)
 	if err != nil {
 		return err
 	}
-	if err := cfg.checkProfile(name, "requested"); err != nil {
+	return cfg.checkProfile(name, sourceRequested)
+}
+
+// writeStateFile replaces file with content through a temporary file in the same directory,
+// so a concurrent reader sees the old or the new content, never a partial one.
+func writeStateFile(file, content string) error {
+	dir := filepath.Dir(file)
+	if err := os.MkdirAll(dir, stateDirMode); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(stateDir, stateDirMode); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(stateDir, stateTempPattern)
+	f, err := os.CreateTemp(dir, stateTempPattern)
 	if err != nil {
 		return err
 	}
-	_, err = f.WriteString(name + "\n")
+	_, err = f.WriteString(content)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err == nil {
-		err = os.Rename(f.Name(), filepath.Join(stateDir, profileStateFile))
+		err = os.Rename(f.Name(), file)
 	}
 	if err != nil {
 		_ = os.Remove(f.Name())

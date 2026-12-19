@@ -87,7 +87,9 @@ func completeCandidates(args []string) []candidate {
 	case kindTool:
 		return toolCandidates(*cwdFlag, *profileFlag)
 	case kindModel, kindProfile, kindProvider, kindSignin:
-		cfg, err := completeConfig(*profileFlag)
+		// An unusable --cwd only loses the project's stored profile.
+		cwd, _ := resolveCwd(*cwdFlag)
+		cfg, err := completeConfig(cwd, *profileFlag)
 		if err != nil {
 			return nil
 		}
@@ -97,14 +99,15 @@ func completeCandidates(args []string) []candidate {
 }
 
 // completeConfig applies the profile typed on the line; an unknown one falls back to the
-// default selection, because the user may still be typing it.
-func completeConfig(profile string) (*config.Config, error) {
+// default selection, because the user may still be typing it. cwd selects the project's
+// stored profile.
+func completeConfig(cwd, profile string) (*config.Config, error) {
 	path, err := config.DefaultPath()
 	if err != nil {
 		return nil, err
 	}
 	stateDir, _ := config.StateDir()
-	l := agent.Loader{ConfigPath: path, StateDir: stateDir, Profile: profile}
+	l := agent.Loader{ConfigPath: path, StateDir: stateDir, Profile: profile, Cwd: cwd}
 	cfg, err := l.Config()
 	if err != nil && profile != "" {
 		l.Profile = ""
@@ -152,7 +155,7 @@ func agentCandidates(cwdFlag, profile string) []candidate {
 	if err != nil {
 		return nil
 	}
-	cfg, err := completeConfig(profile)
+	cfg, err := completeConfig(cwd, profile)
 	if err != nil {
 		return nil
 	}
@@ -171,7 +174,7 @@ func toolCandidates(cwdFlag, profile string) []candidate {
 	if err != nil {
 		return nil
 	}
-	cfg, err := completeConfig(profile)
+	cfg, err := completeConfig(cwd, profile)
 	if err != nil {
 		return nil
 	}

@@ -76,6 +76,7 @@ var commandSpecs = []cmdSpec{
 	{name: cmdModels, help: "list the models the providers offer", arg: kindProvider},
 	{name: cmdProfile, help: "show or store the profile", flags: []flagSpec{
 		{flagClear, "remove the stored profile", kindNone},
+		{flagProject, "store or clear the project profile", kindNone},
 	}, arg: kindProfile},
 	{name: cmdTool, help: "run a tool by hand, or list the tools", flags: []flagSpec{
 		{flagAgent, "agent the call runs as", kindAgent},

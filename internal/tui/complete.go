@@ -50,6 +50,10 @@ func (m *Model) completions(text string) []completion {
 	if rest, ok := strings.CutPrefix(text, commandSkill); ok && !strings.ContainsFunc(rest, unicode.IsSpace) {
 		word, arg, hasArg = commandSkill, rest, true
 	}
+	// The project form takes its names after the flag.
+	if rest, ok := strings.CutPrefix(text, commandProfileProject+argSep); ok {
+		word, arg = commandProfileProject, rest
+	}
 	if !hasArg {
 		m.menu.namesFor, m.menu.names = "", nil
 		var out []completion
@@ -85,10 +89,11 @@ func (m *Model) argNames(command string) []completion {
 		return nameCompletions(command, m.signinNames(), nil)
 	}
 	l := m.params.Loader
-	if l == nil || command != commandAgent && command != commandProfile {
+	isProfile := command == commandProfile || command == commandProfileProject
+	if l == nil || command != commandAgent && !isProfile {
 		return nil
 	}
-	if command == commandProfile {
+	if isProfile {
 		cfg, err := l.Config()
 		if err != nil {
 			return nil

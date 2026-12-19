@@ -87,6 +87,33 @@ func TestCompleteModelsFollowTheProfileOnTheLine(t *testing.T) {
 	wantLines(t, complete(t, string(kindModel), "--profile", "nope"), "fast\talpha/x", "smart\tbeta/m2", "alpha/\tprovider", "beta/\tprovider")
 }
 
+func TestCompleteModelsUseTheProjectProfileOfCwd(t *testing.T) {
+	other := completeEnv(t, completeConfigYAML)
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(base, "repo")
+	if err := os.MkdirAll(filepath.Join(root, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfgPath, err := config.DefaultPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stateDir, err := config.StateDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SwitchProjectProfile(cfgPath, stateDir, root, "home"); err != nil {
+		t.Fatal(err)
+	}
+	tail := []string{"smart\tbeta/m2", "alpha/\tprovider", "beta/\tprovider"}
+	wantLines(t, complete(t, string(kindModel), "--cwd", root), append([]string{"fast\talpha/y"}, tail...)...)
+	wantLines(t, complete(t, string(kindProfile), "--cwd", root), "home\tactive", "work")
+	wantLines(t, complete(t, string(kindModel), "--cwd", other), append([]string{"fast\talpha/x"}, tail...)...)
+}
+
 func TestCompleteAgents(t *testing.T) {
 	cwd := completeEnv(t, completeConfigYAML)
 	writeAgents(t, cwd, map[string]string{

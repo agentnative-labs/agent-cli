@@ -38,10 +38,17 @@ func newSessionsFlagSet(stderr io.Writer) (fs *flag.FlagSet, all *bool, cwd *str
 	return fs, fs.Bool(flagAll, false, flagAllHelp), fs.String(flagCwd, "", flagCwdHelp)
 }
 
-func newProfileFlagSet(stderr io.Writer) (*flag.FlagSet, *bool) {
+type profileFlags struct {
+	clear, project *bool
+}
+
+func newProfileFlagSet(stderr io.Writer) (*flag.FlagSet, profileFlags) {
 	fs := flag.NewFlagSet(cmdProfile, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	return fs, fs.Bool(flagClear, false, flagClearHelp)
+	return fs, profileFlags{
+		clear:   fs.Bool(flagClear, false, flagClearHelp),
+		project: fs.Bool(flagProject, false, flagProjectHelp),
+	}
 }
 
 // newUsageFlagSet is the flag set of the commands without flags; with printUsage a

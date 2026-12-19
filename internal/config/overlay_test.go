@@ -112,7 +112,7 @@ func TestOverlayMergeRules(t *testing.T) {
 	if p := cfg.Providers["public"]; p.BaseURL != "https://mirror.example/v1" || p.APIKeyEnv != "" || len(p.Headers) != 0 || p.Type != ProviderOpenAI {
 		t.Fatalf("public %+v", p)
 	}
-	if err := cfg.SelectProfile("", ""); err != nil {
+	if err := cfg.SelectProfile("", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if m, err := cfg.ResolveModel("primary"); err != nil || m.Provider.BaseURL != "https://gw.example/v1" {
@@ -128,7 +128,7 @@ func TestOverlayMissingOnAnotherMachine(t *testing.T) {
 	if cfg.LocalPath != "" {
 		t.Fatalf("local path %q", cfg.LocalPath)
 	}
-	if err := cfg.SelectProfile("", ""); err != nil {
+	if err := cfg.SelectProfile("", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := cfg.ResolveModel("primary"); err == nil || err.Error() != `model "primary": unknown provider "llm-gateway"` {

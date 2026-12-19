@@ -66,7 +66,7 @@ agent-cli doctor                                         # check config, keys an
 | `agent-cli run` | headless run with plain text or `--json` NDJSON output, see [Usage](docs/guide/chat.md#usage) |
 | `agent-cli agents` | active profile, loaded agents, skills and load warnings, see [Agents](docs/guide/agents.md#agents) |
 | `agent-cli sessions` | stored chats, see [Sessions](docs/guide/chat.md#sessions) |
-| `agent-cli profile` | show, store or clear this machine's profile, see [Profiles](docs/guide/configuration.md#profiles) |
+| `agent-cli profile` | show, store or clear this machine's or this project's profile, see [Profiles](docs/guide/configuration.md#profiles) |
 | `agent-cli doctor` | what features need outside the binary, see [Doctor](docs/guide/tools.md#doctor) |
 | `agent-cli login` | sign in to a ChatGPT plan provider in the browser (preview), see [ChatGPT plan](docs/guide/configuration.md#chatgpt-plan) |
 | `agent-cli models` | list the models the providers offer now, to update `models` and `context`, see [Listing models](docs/guide/configuration.md#listing-models) |

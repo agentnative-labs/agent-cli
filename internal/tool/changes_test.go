@@ -105,10 +105,32 @@ func TestChangesTooLargeAndPerPath(t *testing.T) {
 		t.Fatalf("review %+v", rev)
 	}
 	res = callChanges(t, c, "R", "./big.txt")
-	if res.IsError || !strings.Contains(res.Text, "was cut") || len(res.Text) > changesMaxOutput+200 {
+	if res.IsError || !strings.Contains(res.Text, "was cut") || !strings.Contains(res.Text, "/reviewed") || len(res.Text) > changesMaxOutput+300 {
 		t.Fatalf("big.txt: %d bytes", len(res.Text))
 	}
-	if rev, _ := c.Reviewed("R"); !rev.Complete {
+	// A cut diff was not seen in full, so the file stays missing.
+	if rev, _ := c.Reviewed("R"); rev.Complete || !slices.Equal(rev.Missing, []string{"big.txt"}) {
+		t.Fatalf("review %+v", rev)
+	}
+}
+
+func TestChangesListingCap(t *testing.T) {
+	c, root := newChanges(t, map[string]string{})
+	c.maxListed = 2
+	setBaseline(t, c)
+	writeProject(t, root, map[string]string{"a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n"})
+
+	res := callChanges(t, c, "R", "")
+	if res.IsError || !strings.Contains(res.Text, "(3 files)") || !strings.Contains(res.Text, "added b.txt\nand 1 more files;") ||
+		strings.Contains(res.Text, "c.txt") || strings.Contains(res.Text, "@@") {
+		t.Fatalf("listing:\n%s", res.Text)
+	}
+	for _, path := range []string{"a.txt", "b.txt", "c.txt"} {
+		if res := callChanges(t, c, "R", path); res.IsError || !strings.Contains(res.Text, "@@") {
+			t.Fatalf("%s: %s", path, res.Text)
+		}
+	}
+	if rev, _ := c.Reviewed("R"); rev.Complete || !slices.Equal(rev.Missing, []string{"c.txt"}) {
 		t.Fatalf("review %+v", rev)
 	}
 }

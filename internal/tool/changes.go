@@ -20,12 +20,16 @@ const (
 		"Every call in one run uses the same snapshot of the project."
 	changesPathDescription = "A changed file as listed, relative to the project root; returns its diff."
 
-	changesHeader     = "Changes since the last review (%d files):\n"
-	changesNone       = "No changes since the last review."
-	changesNewBase    = "No changes since the baseline was created: review tracking for this project started just now."
-	changesTooLarge   = "\nThe diff is too large to show at once; call changes with path for each file above."
-	changesUnchanged  = "%s has not changed since the last review."
-	changesCut        = "\n[the diff of %s is longer than %d bytes and was cut; read the file for the rest]"
+	changesHeader    = "Changes since the last review (%d files):\n"
+	changesNone      = "No changes since the last review."
+	changesNewBase   = "No changes since the baseline was created: review tracking for this project started just now."
+	changesTooLarge  = "\nThe diff is too large to show at once; call changes with path for each file above."
+	changesUnchanged = "%s has not changed since the last review."
+	// changesMaxListed caps the listing; a run never receives a file past it.
+	changesMaxListed = 300
+
+	changesCut        = "\n[the diff of %s is longer than %d bytes and was cut: it is too large to review through changes, so it does not count as reviewed; the user can accept it with /reviewed after reviewing it another way]"
+	changesMoreFiles  = "and %d more files; too many changes to review through `changes`, review them another way and run /reviewed\n"
 	changesOff        = "review tracking is off: %v"
 	changesFailed     = "cannot list the changes: %v"
 	changesLine       = "%s %s\n"
@@ -39,6 +43,8 @@ type Changes struct {
 	Store *snapshot.Store
 	// Root is the project root the snapshots cover.
 	Root string
+	// maxListed overrides changesMaxListed in tests; zero means the constant.
+	maxListed int
 
 	mu   sync.Mutex
 	runs map[string]*review
@@ -147,16 +153,28 @@ func (c *Changes) start(ctx context.Context, rev *review, runID string) error {
 	return nil
 }
 
-// list names every changed file and adds the whole diff when everything fits.
+func (c *Changes) listCap() int {
+	if c.maxListed > 0 {
+		return c.maxListed
+	}
+	return changesMaxListed
+}
+
+// list names the changed files up to the cap and adds the whole diff when everything fits.
 func (c *Changes) list(ctx context.Context, rev *review) Result {
 	var b strings.Builder
 	fmt.Fprintf(&b, changesHeader, len(rev.changes))
-	for _, ch := range rev.changes {
+	listed := min(len(rev.changes), c.listCap())
+	for _, ch := range rev.changes[:listed] {
 		if ch.OldPath != "" {
 			fmt.Fprintf(&b, changesRenameLine, ch.Status, ch.OldPath, ch.Path)
 		} else {
 			fmt.Fprintf(&b, changesLine, ch.Status, ch.Path)
 		}
+	}
+	if listed < len(rev.changes) {
+		fmt.Fprintf(&b, changesMoreFiles, len(rev.changes)-listed)
+		return Result{Text: b.String()}
 	}
 	if room := changesMaxOutput - b.Len() - 1; room > 0 {
 		patch, complete, err := c.Store.Patch(ctx, c.Root, rev.from, rev.tree, room)
@@ -179,7 +197,7 @@ func (c *Changes) file(ctx context.Context, rev *review, path string) Result {
 		}
 	}
 	path = filepath.ToSlash(filepath.Clean(path))
-	for _, ch := range rev.changes {
+	for i, ch := range rev.changes {
 		if ch.Path != path && ch.OldPath != path {
 			continue
 		}
@@ -187,9 +205,12 @@ func (c *Changes) file(ctx context.Context, rev *review, path string) Result {
 		if err != nil {
 			return errorf(changesFailed, err)
 		}
-		rev.received[ch.Path] = true
 		if !complete {
-			patch += fmt.Sprintf(changesCut, ch.Path, changesMaxOutput)
+			return Result{Text: patch + fmt.Sprintf(changesCut, ch.Path, changesMaxOutput)}
+		}
+		// A file past the listing cap stays missing, so an overlong change list never completes.
+		if i < c.listCap() {
+			rev.received[ch.Path] = true
 		}
 		return Result{Text: patch}
 	}

@@ -193,6 +193,34 @@ func TestConcurrentTake(t *testing.T) {
 	}
 }
 
+// A git killed by the timeout leaves its lock files; the next operation must not fail on them.
+func TestStaleGitLocksAreRemoved(t *testing.T) {
+	s, root := newStore(t)
+	ctx := context.Background()
+	writeFile(t, root, "a", "a")
+	writeFile(t, root, "refs/user.lock", "the user's own file")
+	first := take(t, s, root)
+	if err := s.SetBaseline(ctx, root, first); err != nil {
+		t.Fatal(err)
+	}
+	dir := s.Dir(root)
+	for _, rel := range []string{indexFileName + ".lock", "packed-refs.lock", "HEAD.lock", baselineRef + ".lock", pinRefPrefix + "R.lock"} {
+		writeFile(t, dir, rel, "")
+	}
+	writeFile(t, root, "a", "b")
+	second := take(t, s, root)
+	if err := s.SetBaseline(ctx, root, first); err != nil {
+		t.Fatalf("set baseline: %v", err)
+	}
+	writeFile(t, dir, baselineRef+".lock", "")
+	if moved, err := s.AdvanceBaseline(ctx, root, first, second); !moved || err != nil {
+		t.Fatalf("advance baseline: %v %v", moved, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "refs/user.lock")); err != nil {
+		t.Fatalf("a lock file in the project was touched: %v", err)
+	}
+}
+
 func TestStoreIsPrivate(t *testing.T) {
 	s, root := newStore(t)
 	writeFile(t, root, "a", "a")

@@ -99,7 +99,8 @@ func TestReviewerAdvancesToItsTree(t *testing.T) {
 }
 
 func TestReviewerIncompleteOrFailedKeepsBaseline(t *testing.T) {
-	big := strings.Repeat("a line of the big file\n", 5000)
+	// Each big file's diff fits one path call, both together overflow the listing.
+	big := strings.Repeat("a line of the big file\n", 1200)
 	cases := []struct {
 		name    string
 		review  bool
@@ -108,7 +109,7 @@ func TestReviewerIncompleteOrFailedKeepsBaseline(t *testing.T) {
 		moves   bool
 	}{
 		{"too large, listing only", true, []llmtest.Handler{changesCall("r1", ""), llmtest.TextReply("fine")}, "did not receive the diff of big.txt", false},
-		{"too large, every path asked", true, []llmtest.Handler{changesCall("r1", ""), changesCall("r2", "big.txt"), changesCall("r3", "small.txt"), llmtest.TextReply("fine")}, "", true},
+		{"too large, every path asked", true, []llmtest.Handler{changesCall("r1", ""), changesCall("r2", "big.txt"), changesCall("r3", "big2.txt"), changesCall("r4", "small.txt"), llmtest.TextReply("fine")}, "", true},
 		{"never called changes", true, []llmtest.Handler{llmtest.TextReply("fine")}, "never called changes", false},
 		{"failed run", true, []llmtest.Handler{changesCall("r1", "big.txt"), changesCall("r2", "small.txt"), llmtest.Status(http.StatusBadRequest, nil, `{"error":"bad"}`)}, "", false},
 		{"not a reviewer", false, []llmtest.Handler{changesCall("r1", "big.txt"), changesCall("r2", "small.txt"), llmtest.TextReply("fine")}, "", false},
@@ -116,7 +117,7 @@ func TestReviewerIncompleteOrFailedKeepsBaseline(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			h, c, base := newReviewHarness(t, tc.review, map[string]string{"small.txt": "s\n"})
-			writeFiles(t, h.dir, map[string]string{"big.txt": big, "small.txt": "t\n"})
+			writeFiles(t, h.dir, map[string]string{"big.txt": big, "big2.txt": big, "small.txt": "t\n"})
 			h.srv.Route(llmtest.ByModel(reviewerModel), tc.script...)
 			runParent(t, h)
 			if moved := baselineOf(t, c) != base; moved != tc.moves {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,6 +26,11 @@ const (
 	lockFileName = "lock"
 	lockFileMode = 0o600
 	lockPoll     = 50 * time.Millisecond
+
+	// gitLockSuffix marks git's own lock files, which a killed git leaves behind.
+	gitLockSuffix  = ".lock"
+	refsDirName    = "refs"
+	packedRefsName = "packed-refs"
 
 	devNull = "/dev/null"
 )
@@ -167,4 +173,24 @@ func lock(ctx context.Context, dir string) (unlock func(), err error) {
 		case <-time.After(lockPoll):
 		}
 	}
+}
+
+// removeStaleLocks deletes the lock files a git killed by the timeout left in the private
+// directory dir. Only call it under the store lock: then no git of ours is running there.
+func removeStaleLocks(dir string) error {
+	for _, name := range []string{indexFileName, packedRefsName, headFileName} {
+		if err := os.Remove(filepath.Join(dir, name+gitLockSuffix)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	err := filepath.WalkDir(filepath.Join(dir, refsDirName), func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), gitLockSuffix) {
+			return err
+		}
+		return os.Remove(path)
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
 }

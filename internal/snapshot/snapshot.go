@@ -120,6 +120,9 @@ func (s *Store) with(ctx context.Context, root string, init bool, fn func(contex
 			return err
 		}
 		defer unlock()
+		if err := removeStaleLocks(p.dir); err != nil {
+			return err
+		}
 		_, statErr := os.Stat(filepath.Join(p.dir, headFileName))
 		exists := statErr == nil
 		if !exists && init {

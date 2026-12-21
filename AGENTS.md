@@ -47,4 +47,5 @@ Only mise runs the toolchain: `mise run fmt`, `mise run lint`, `mise run test` (
 - docs/guide/chat.md: when changing command line usage, the chat TUI, slash commands, attachments, pastes or sessions
 - docs/guide/agents.md: when changing agent files, subagents, instruction loading or skills
 - docs/guide/tools.md: when changing a tool, its output reduction or `doctor`
+- docs/codex-bridge.md: plan for the Codex CLI bridge; read before building it
 - README.md: short overview, install, quick start and the feature and subcommand lists; update only when one is added or removed

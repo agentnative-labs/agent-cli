@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -84,8 +85,9 @@ func (r *run) runSubagent(ctx context.Context, callID string, args json.RawMessa
 	if r.depth+1 >= maxDepth {
 		return tool.Result{Text: fmt.Sprintf("subagent depth limit of %d reached; do the task yourself", maxDepth), IsError: true}
 	}
+	def, id := r.Catalog.Agents[a.Agent], rand.Text()
 	text, err := Run(ctx, RunParams{
-		Definition:    r.Catalog.Agents[a.Agent],
+		Definition:    def,
 		Conversation:  &Conversation{},
 		Prompt:        a.Prompt,
 		Label:         tool.Label(a.Description, a.Prompt),
@@ -102,7 +104,10 @@ func (r *run) runSubagent(ctx context.Context, callID string, args json.RawMessa
 		Subscriptions: r.Subscriptions,
 		ToolLog:       r.ToolLog,
 		depth:         r.depth + 1,
+		id:            id,
+		gate:          r.gate,
 	})
+	r.finishReview(ctx, def, id, err)
 	if err != nil {
 		return tool.Result{Text: fmt.Sprintf("subagent %s failed: %v", a.Agent, err), IsError: true}
 	}

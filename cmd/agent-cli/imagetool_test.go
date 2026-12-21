@@ -78,7 +78,7 @@ func TestImageToolResolvesThroughProfile(t *testing.T) {
 
 func TestRegistryHasImageTool(t *testing.T) {
 	cfg := &config.Config{}
-	if _, ok := newRegistry(t.TempDir(), cfg).Get(tool.ImageName); !ok {
+	if _, ok := newRegistry(t.TempDir(), cfg, &tool.Changes{}).Get(tool.ImageName); !ok {
 		t.Fatal("image tool not registered")
 	}
 }

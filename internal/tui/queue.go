@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -16,6 +17,8 @@ const (
 	queueRestored   = "queued messages returned to the input"
 	queueImagesLost = "images of queued messages cannot be restored; attach them again"
 	interruptedMark = "[interrupted]"
+	// reviewGateLabel marks the review gate's nudge, which the user did not type.
+	reviewGateLabel = "review gate: "
 )
 
 // queueState holds the messages typed while a turn runs. The inbox hands them to the running
@@ -70,6 +73,8 @@ func (m *Model) queueLines() []string {
 func (m *Model) leftovers(err error, lines []string) ([]string, *userTurn) {
 	items := append(m.queue.box().Take(), m.queue.held...)
 	m.queue.held = nil
+	// A nudge Claude Code never took up belongs to its turn and must not come back as the user's message.
+	items = slices.DeleteFunc(items, func(it agent.InboxItem) bool { return it.Source == agent.InboxFromReviewGate })
 	switch {
 	case len(items) == 0 || m.quitting:
 		return lines, nil
@@ -131,8 +136,11 @@ func (r *Reducer) inbound(ev agent.Event, out []string) []string {
 		}
 		return out
 	}
-	out = append(append(out, ""), r.userLines(ev.Text)...)
 	r.last = blockNone
+	if ev.Source == agent.InboxFromReviewGate {
+		return append(out, "", dim.Render(reviewGateLabel+ev.Text))
+	}
+	out = append(append(out, ""), r.userLines(ev.Text)...)
 	if ev.Summary == "" {
 		return out
 	}

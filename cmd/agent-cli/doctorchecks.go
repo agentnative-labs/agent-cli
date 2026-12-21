@@ -134,6 +134,16 @@ func checkBrowser(r *report, look lookups) {
 	r.add(statusOK, item, "%s at %s (optional; webfetch renders pages with it)", name, path)
 }
 
+func checkGit(r *report, look lookups) {
+	const item = "git"
+	path, version, err := look.git()
+	if err != nil {
+		r.add(statusMissing, item, "%s (needed for review tracking and the changes tool)", oneLine(err))
+		return
+	}
+	r.add(statusOK, item, "%s, %s (needed for review tracking and the changes tool)", path, version)
+}
+
 func checkCatalog(r *report, e *env) {
 	cat := e.snap.Catalog
 	usable := 0

@@ -21,6 +21,7 @@ import (
 	"github.com/semiherdogan/agent-cli/internal/config"
 	"github.com/semiherdogan/agent-cli/internal/guard"
 	"github.com/semiherdogan/agent-cli/internal/llm"
+	"github.com/semiherdogan/agent-cli/internal/snapshot"
 	"github.com/semiherdogan/agent-cli/internal/tool"
 	"github.com/semiherdogan/agent-cli/internal/toollog"
 )
@@ -165,7 +166,9 @@ func primaryAgent(snap *agent.Snapshot, name string) (agent.Definition, error) {
 	return snap.Catalog.Lookup(cmp.Or(name, snap.Config.DefaultAgent, agent.DefaultName))
 }
 
-func newRegistry(cwd string, cfg *config.Config) *tool.Registry {
+// newRegistry builds a snapshot's tools; changes is shared by every registry of the
+// process, because it keeps what each run was shown.
+func newRegistry(cwd string, cfg *config.Config, changes *tool.Changes) *tool.Registry {
 	g := guard.Guard{Command: cfg.Guard.Command, Timeout: cfg.Guard.Timeout}
 	secrets := cfg.SecretEnv()
 	return tool.NewRegistry(
@@ -176,7 +179,13 @@ func newRegistry(cwd string, cfg *config.Config) *tool.Registry {
 		&tool.Outline{Cwd: cwd, HiddenEnv: secrets},
 		imageTool(cwd, cfg),
 		tool.WebFetch{HiddenEnv: secrets},
+		changes,
 	)
+}
+
+// newChanges is the changes tool over the project of cwd; an empty stateDir leaves it unusable.
+func newChanges(cwd, stateDir string) *tool.Changes {
+	return &tool.Changes{Store: &snapshot.Store{StateDir: stateDir}, Root: agent.ProjectRoot(cwd)}
 }
 
 func agentsCommand(args []string, stdout, stderr io.Writer) int {
@@ -255,7 +264,8 @@ func load(cwdFlag, profile string) (*env, error) {
 	home, _ := os.UserHomeDir()
 	stateDir, _ := config.StateDir()
 	e := &env{cwd: cwd, loader: &agent.Loader{ConfigPath: path, StateDir: stateDir, Profile: profile, Home: home, Cwd: cwd}}
-	e.loader.NewTools = func(cfg *config.Config) *tool.Registry { return newRegistry(cwd, cfg) }
+	changes := newChanges(cwd, stateDir)
+	e.loader.NewTools = func(cfg *config.Config) *tool.Registry { return newRegistry(cwd, cfg, changes) }
 	e.snap, e.warnings, err = e.loader.Load()
 	if err != nil {
 		return nil, err

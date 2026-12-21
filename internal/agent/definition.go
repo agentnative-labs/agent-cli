@@ -34,8 +34,9 @@ const (
 var baseTools = []string{tool.ReadName, tool.WriteName, tool.EditName, tool.BashName, tool.OutlineName}
 
 // optInTools may be listed in an agent file but are not given to an agent without a tools
-// list: every image call costs provider credits, and webfetch gives network access.
-var optInTools = []string{tool.ImageName, tool.WebFetchName}
+// list: every image call costs provider credits, webfetch gives network access, and
+// changes belongs to reviewers.
+var optInTools = []string{tool.ImageName, tool.WebFetchName, tool.ChangesName}
 
 type Definition struct {
 	Name        string
@@ -55,6 +56,9 @@ type Definition struct {
 	CatalogOff bool
 	// InstructionsOff drops every AGENTS.md from the system prompt.
 	InstructionsOff bool
+	// Review marks a reviewer, whose complete review moves the project's review baseline.
+	// Only embedded and user-level definitions can set it.
+	Review bool
 
 	callAll bool
 	calls   []string

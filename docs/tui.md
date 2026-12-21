@@ -24,6 +24,7 @@ Scrollback lines are styled strings written raw, so `downsample` (print.go) conv
 - `attach.go`: image attachments (`attachState`, `ctrlV`, `pasteAttach`, `attached`, `take`). `attachjobs.go`: the commands (`attachCmd`, `fromClipboard`, `readClipboard`, `pastedFileJob`, `processFile`, `processData`). `pastepath.go`: `pastedPath`, `unshell`. `paste.go`: collapsed long pastes (`collapse`, `expand`, `pasteText`).
 - `signin.go`: `/login` and `/logout` (`signinState`, `loginBuffer`, the messages, `signinArg`, `signinRefusal`, `signinTarget`). `signinflow.go`: `loginCommand`, `logoutCommand`, `signinUpdate`, `onSignin`, `loginKey`, `cancelLogin`.
 - `modelcmd.go`: `/model` (`modelArg`, `modelLines`, `modelContext`, `describeRef`, `modelCompletions`, `modelHooks`).
+- `reviewed.go`: `/reviewed` (`reviewedCommand`, `reviewedMsg`, `reviewedLines`).
 - `progress.go`: the OSC 9;4 constants and `endProgress`.
 - `replay.go`: the resume replay (`replay`, `replayLines`, `replayMessage`, `replayWait`).
 - `markdown.go`, `styles.go`, `help.go`, `session.go` (`Options`, `Recorder`, `Meter`, `contextMeter`, `compactCount`, `sanitize`, `prefixLines`).
@@ -47,6 +48,10 @@ Turn lifecycle: `submit` (trim input; `/help`, `/clear`, `/agent`, `/profile`, `
 `Model.queue` (`queueState`) keeps one `agent.Inbox` for the chat, reopened by `startTurn` and passed as `RunParams.Inbox`. Enter while a turn runs with non-empty input composes the message like a normal submit (`compose`, after any held-back attachment submit) and `enqueue` pushes it as an `InboxItem` (`Text` the prompt with path lines, `Display` the expanded text, `Summary` the attachment lines); a push the inbox rejects because the loop already decided to end the turn goes to `queueState.held`. `queueLines` reads `Inbox.Pending` plus `held`, so a delivered message disappears from the view when the loop takes it. Enter with an empty input calls `Inbox.RequestInterrupt`, which does nothing when nothing is waiting. Esc keeps its order (list focus, pending attachment, cancel the turn).
 
 Leftovers (`leftovers`, from `finishTurn` after the save): everything still in the inbox plus `held`. After a successful turn they are merged (`merged`: texts joined by a blank line, images concatenated) and started as the next turn after the commit; after a cancelled or failed turn `restore` puts their texts into the input after what was typed meanwhile, prints the faint `queued messages returned to the input` and, when any had images, a warning that they cannot be restored; while quitting they are dropped. A bridged primary takes the items through the same inbox (architecture.md, Inbox); an item Claude Code has been sent but has not taken up stays in `Inbox.Pending` and is a leftover like any other.
+
+Review gate source: the agent pushes the review gate's nudge into the same inbox with `Source` `agent.InboxFromReviewGate` (architecture.md, Review gate). `Reducer.inbound` renders its `user_message` as one faint `reviewGateLabel` line (`review gate: ` plus the sanitised text) instead of a user block, and `leftovers` drops such items, so a nudge Claude Code never took up is neither merged into the next turn nor restored into the input. The stored conversation never holds it, so the resume replay has nothing to render.
+
+`/reviewed` (reviewed.go) is in `slashCommands` and `commandTable`, so it completes, shows in `/help` and, like the other commands, stays in the input while a turn runs. `reviewedCommand` runs `agent.MarkReviewed(ctx, params.Tools)` in a command under `runGuard` (a snapshot runs git and can take seconds); `reviewedMsg` prints `marked N changed files as reviewed`, `nothing to mark`, or the sanitised error as a warning.
 
 ## Progress sequence and initial prompt
 

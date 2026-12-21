@@ -30,6 +30,7 @@ const (
 
 	keyCatalog      = "catalog"
 	keyInstructions = "instructions"
+	keyReview       = "review"
 
 	// projectAgentsToken inside agent(...) stands for every callable project-level agent.
 	projectAgentsToken = "project:*"
@@ -53,6 +54,7 @@ type fileHeader struct {
 	Skills       any    `yaml:"skills"`
 	Catalog      any    `yaml:"catalog"`
 	Instructions any    `yaml:"instructions"`
+	Review       any    `yaml:"review"`
 }
 
 type root struct {
@@ -119,6 +121,11 @@ func (c *Catalog) loadDir(dir, source string) {
 			c.warn("agent %s: %s ignored, %s definition wins", d.Name, path, prev.Source)
 			continue
 		}
+		// A cloned repository must not mark its own agent as the one whose review counts.
+		if d.Review && source == SourceProject {
+			c.warn("agent %s: %s: %s: true is honoured only in user-level agent files; ignored", d.Name, path, keyReview)
+			d.Review = false
+		}
 		c.Agents[d.Name] = d
 	}
 }
@@ -172,6 +179,11 @@ func (h fileHeader) definition(path, body string) (Definition, error) {
 	if d.InstructionsOff, err = switchedOff(keyInstructions, h.Instructions); err != nil {
 		return Definition{}, err
 	}
+	reviewOff, err := switchedOff(keyReview, h.Review)
+	if err != nil {
+		return Definition{}, err
+	}
+	d.Review = h.Review != nil && !reviewOff
 	if d.skills, err = stringList(h.Skills); err != nil {
 		return Definition{}, fmt.Errorf("skills: %w", err)
 	}

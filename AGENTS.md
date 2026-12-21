@@ -31,9 +31,10 @@ Only mise runs the toolchain: `mise run fmt`, `mise run lint`, `mise run test` (
 - internal/modelcache: on-disk cache of the provider model lists that `models` fetched, read by completion and the start-up check
 - internal/oauth: provider independent browser sign-in: PKCE, loopback callback, token requests, credential stores (macOS keychain, files)
 - internal/session: stored chat sessions
+- internal/snapshot: content snapshots of a project tree in a private git directory, and the per-project review baseline
 - internal/skill: skill discovery
 - internal/subscription: subscription provider descriptions (ChatGPT), login, logout, the refreshing token source and its per-process cache
-- internal/tool: read, write, edit, bash, outline, image, webfetch, output reduction, registry
+- internal/tool: read, write, edit, bash, outline, image, webfetch, changes, output reduction, registry
 - internal/toollog: append-only usage log of tool calls (names and outcome only) and its reader
 - internal/tui: inline Bubble Tea chat, reducer, rendering
 

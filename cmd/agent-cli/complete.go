@@ -178,7 +178,7 @@ func toolCandidates(cwdFlag, profile string) []candidate {
 	if err != nil {
 		return nil
 	}
-	reg := newRegistry(cwd, cfg)
+	reg := newRegistry(cwd, cfg, newChanges(cwd, ""))
 	var out []candidate
 	for _, name := range reg.Names() {
 		t, _ := reg.Get(name)

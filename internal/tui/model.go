@@ -286,6 +286,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.onTick(msg)
 	case turnDoneMsg:
 		return m, m.finishTurn(msg.err)
+	case reviewedMsg:
+		return m, m.printLines(reviewedLines(msg))
 	case tea.KeyPressMsg:
 		if m.full.on() {
 			return m, m.fullKey(msg)

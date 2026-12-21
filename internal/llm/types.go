@@ -34,8 +34,8 @@ type Message struct {
 	// Images are in memory only: no JSON encoding includes them, so they never reach a
 	// session file; the request builder sends them (see wireMessages).
 	Images []Image `json:"-"`
-	// Synthetic marks the user message the loop adds to carry tool images; it is not
-	// the user's own text and WithoutImages removes it.
+	// Synthetic marks a user message the loop adds (tool images, the review gate's nudge);
+	// it is not the user's own text and WithoutImages removes it.
 	Synthetic bool `json:"-"`
 	// Reasoning holds the Responses API reasoning items of an assistant message, as
 	// received without their ids. Memory only, like Images: encrypted reasoning never

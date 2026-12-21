@@ -21,13 +21,15 @@ tools: read, bash, agent(explorer)   # optional; list or comma string, default r
 skills: [go-style]             # optional; SKILL.md bodies appended to the prompt
 catalog: false                 # optional; false leaves the skills catalog out of the prompt, default true
 instructions: false            # optional; false leaves every AGENTS.md out of the prompt, default true
+review: true                   # optional; user level only, marks a reviewer whose complete review moves the review baseline
 ---
 You review code changes. Report findings ordered by severity.
 ```
 
 - Tool names are case-insensitive. `agent` lets the agent call any other agent with a description; `agent(a, b)` only those. Inside the list, `project:*` stands for every project-level agent that has a description, for example `agent(explorer, project:*)`; it is expanded on every run, never adds user-level or embedded agents, skips the caller itself and duplicates, and `agent(project:*)` alone is valid. Any other entry containing a colon is an unknown agent name (dropped with a warning). `project:*` is an explicit opt-in on the calling agent. Project agent files come from the repository you work on and run with the tools their own file grants; which shell commands they may run is defined in agent-guard per project. A project agent can call only other project agents, never your user-level agents (bare `agent` in a project agent means every other project agent with a description; other names are dropped with a warning), and a project agent file can also set `instructions: false` and `catalog: false` for itself. Each agent's description in the `agent` tool is cut to 200 display cells. `tools:` with no value is the same as omitting the key (every tool except `image`). `tools: []` (or an empty string) gives an agent no tools at all: no tool definitions are sent, it cannot call subagents and it gets no skills catalog. `instructions: false` leaves `~/.agents/AGENTS.md` and the project `AGENTS.md` files out of the system prompt (body, preloaded skills, environment block and catalog stay; `agents` shows `instructions: off`); a non-boolean value skips the file with a warning. An unknown tool name skips the file. Other keys (such as `color`) are ignored.
 - `outline` comes with `read`: every agent that has `read` also has `outline`, whether or not its `tools` list names it. Without `read` it is not implied.
-- `image` is never part of the default: an agent gets it only when its `tools` list names it, because every call costs provider credits. The same holds for `webfetch`, because it gives the agent network access.
+- `image` is never part of the default: an agent gets it only when its `tools` list names it, because every call costs provider credits. The same holds for `webfetch`, because it gives the agent network access, and for `changes`, which belongs to reviewers.
+- `review: true` marks a reviewer: when it runs as a subagent, ends without an error and has received the diff of every changed file through the [`changes` tool](tools.md#changes), the project's review baseline moves to what it reviewed. Only user-level files (and embedded agents) can set it; in a project-level file it is ignored with a warning naming the file, so a cloned repository cannot declare its own agent the reviewer. A value other than true or false skips the file with a warning.
 - On a name collision the user definition wins and a warning is recorded. File tools are not guarded, so a cloned repository must not be able to replace the owner's agents. A project file named `default` cannot replace the embedded `default` agent; a user file can.
 - A bad model reference is a warning at load; using that agent is an error.
 - The primary agent's model is, in order: the chat override (`--model`, or `/model REF` in the chat), the agent's `model`, then `default_model`. Subagents ignore the override: they use their own `model`, or the per-call `model` of the `agent` tool.
@@ -36,6 +38,21 @@ You review code changes. Report findings ordered by severity.
 ## Subagents
 
 The `agent` tool takes `agent`, `prompt`, an optional `model` (one of the aliases under `models`, for this call only) and an optional `description`, a three to five word label for the task that the chat shows in its agent list (without it the first line of the prompt is the label; either way it is cut to 40 display cells, control characters removed, and the `agent` tool's one-line summary is `agent (model): label`). The `description` is offered on every provider, including the Claude Code bridge. The subagent runs in process with a fresh conversation, its own prompt, model, effort and tools, and the same working directory. Its final text is the tool result; a failure becomes an error result and the caller continues. Several `agent` calls in one reply run in parallel. Chains are limited to 3 runs deep. Events from subagents carry `parent_run_id`, and the guard receives the subagent's name for its shell commands.
+
+## Review gate
+
+In the chat, code does not end a turn unreviewed. The gate is active when the primary agent can call at least one review agent through the `agent` tool (an agent with `review: true` in its callable list) and review tracking works; headless `run`, subagents and agents without a callable reviewer are never gated. It takes a snapshot when the turn starts and another when the agent would end it. When the tree changed during the turn and differs from the review baseline, the agent is asked through the queued message path to run a review agent on the listed files, and the turn continues. A reviewer that receives every changed file moves the baseline, so the next check passes. Corrections after a review are reviewed too, up to 3 reviewer runs per user message (the first review and two correction rounds); after that, or when the agent ends again without running a reviewer, the turn ends with a warning and the user decides (review by hand, or `/reviewed`, see [Review gate](chat.md#review-gate)).
+
+To set it up, give a user-level agent `review: true` and `changes` in its `tools`, and list it in the primary agent's `agent(...)` entry:
+
+```markdown
+---
+description: Reviews the changes not reviewed yet.
+tools: [read, changes]
+review: true
+---
+Call changes first and review every listed file.
+```
 
 ## Instructions
 

@@ -10,7 +10,7 @@ import (
 
 func TestRegistryHasOutlineTool(t *testing.T) {
 	cfg := &config.Config{Providers: map[string]config.Provider{"p": {APIKeyEnv: "AGENT_CLI_TEST_KEY"}}}
-	got, ok := newRegistry(t.TempDir(), cfg).Get(tool.OutlineName)
+	got, ok := newRegistry(t.TempDir(), cfg, &tool.Changes{}).Get(tool.OutlineName)
 	if !ok {
 		t.Fatal("outline tool not registered")
 	}

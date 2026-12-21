@@ -86,11 +86,12 @@ func noteInterrupt(ctx context.Context, res tool.Result) tool.Result {
 	return res
 }
 
-// deliver appends the waiting messages as user messages, in order, then reports each.
+// deliver appends the waiting messages as user messages, in order, then reports each. The
+// gate's nudge is synthetic, so it is dropped at turn end and never stored as the user's text.
 func (r *run) deliver() {
 	items := r.Inbox.Take()
 	for _, it := range items {
-		r.Conversation.Messages = append(r.Conversation.Messages, llm.Message{Role: llm.RoleUser, Content: it.Text, Images: it.Images})
+		r.Conversation.Messages = append(r.Conversation.Messages, llm.Message{Role: llm.RoleUser, Content: it.Text, Images: it.Images, Synthetic: it.Source == InboxFromReviewGate})
 	}
 	for _, it := range items {
 		r.emit(Event{Kind: EventUserMessage, Text: it.Shown(), Summary: it.Summary, Source: it.Source})

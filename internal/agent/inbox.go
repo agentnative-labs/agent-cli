@@ -9,8 +9,13 @@ import (
 	"github.com/semiherdogan/agent-cli/internal/llm"
 )
 
-// InboxFromUser is the source of an inbox item the user typed while the turn was running.
-const InboxFromUser = "user"
+const (
+	// InboxFromUser is the source of an inbox item the user typed while the turn was running.
+	InboxFromUser = "user"
+	// InboxFromReviewGate is the source of the review gate's nudge; it is not the user's text,
+	// so it is neither stored in the conversation nor sent again as the user's message.
+	InboxFromReviewGate = "review_gate"
+)
 
 // InboxItem is a message waiting for the primary agent.
 type InboxItem struct {
@@ -112,6 +117,16 @@ func (b *Inbox) CloseIfEmpty() bool {
 	}
 	b.closed = true
 	return true
+}
+
+// waiting reports whether any item waits, written to Claude Code or not.
+func (b *Inbox) waiting() bool {
+	if b == nil {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.items) > 0
 }
 
 // Reopen accepts pushes again, for the next turn. Its run starts a new process that has

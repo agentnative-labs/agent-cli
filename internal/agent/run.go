@@ -69,6 +69,10 @@ type RunParams struct {
 
 	// depth is the number of ancestor runs; the primary agent has none.
 	depth int
+	// id is the run id chosen by the caller, so a parent can look up a subagent run's review.
+	id string
+	// gate is the top-level run's review gate, shared with its subagents; nil when off.
+	gate *reviewGate
 }
 
 type run struct {
@@ -83,7 +87,7 @@ type run struct {
 // Run appends the prompt to the conversation and loops model and tools until the
 // model answers without tool calls.
 func Run(ctx context.Context, p RunParams) (string, error) {
-	r := &run{RunParams: p, id: rand.Text(), allowed: map[string]bool{}}
+	r := &run{RunParams: p, id: cmp.Or(p.id, rand.Text()), allowed: map[string]bool{}}
 	start := time.Now()
 	warnings, err := r.refresh()
 	started := Event{Kind: EventRunStarted, Label: p.Label, CallID: p.CallID}
@@ -101,7 +105,16 @@ func Run(ctx context.Context, p RunParams) (string, error) {
 	}
 	text := ""
 	if err == nil {
+		// Before any tool runs, so the first baseline cannot include this run's own edits.
+		if p.ParentRunID == "" {
+			r.trackReviews(ctx)
+			r.startGate(ctx)
+		}
 		text, err = r.dispatch(ctx)
+	}
+	// A subagent's review is read and forgotten by runSubagent once it returns.
+	if p.ParentRunID == "" {
+		forgetReview(r.Tools, r.id)
 	}
 	ev := Event{Kind: EventRunFinished, DurationMS: durationMS(start)}
 	if err != nil {
@@ -150,7 +163,7 @@ func (r *run) loop(ctx context.Context) (string, error) {
 		conv.Messages = append(conv.Messages, msg)
 		if len(msg.ToolCalls) == 0 {
 			// Waiting messages continue the turn, unless no request is left to answer them.
-			if r.Inbox.CloseIfEmpty() || step == steps {
+			if r.endTurn(ctx, step == steps) || step == steps {
 				return msg.Content, nil
 			}
 			r.deliver()
@@ -176,6 +189,7 @@ func (r *run) loop(ctx context.Context) (string, error) {
 			r.deliver()
 		}
 	}
+	r.checkReviews(ctx, true)
 	return "", errMaxSteps(r.Config.Limits.MaxSteps)
 }
 
@@ -352,7 +366,7 @@ func (r *run) runTool(ctx context.Context, c llm.ToolCall) tool.Result {
 	case name == tool.AgentName:
 		res = r.runSubagent(ctx, c.ID, args)
 	default:
-		res = r.Tools.Run(ctx, name, tool.Call{Agent: r.Definition.Name, Args: args})
+		res = r.Tools.Run(ctx, name, tool.Call{Agent: r.Definition.Name, RunID: r.id, Args: args})
 	}
 	res = noteInterrupt(ctx, res)
 	r.recordUsage(name, res)

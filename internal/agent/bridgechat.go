@@ -30,7 +30,7 @@ func (r *run) converse(ctx context.Context, provider string, p claudecode.Params
 	if r.Inbox == nil {
 		r.Inbox = &Inbox{}
 	}
-	p.Queue = bridgeQueue{r}
+	p.Queue = bridgeQueue{r: r, ctx: ctx}
 	var text string
 	var kept bool
 	var err error

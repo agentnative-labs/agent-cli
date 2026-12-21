@@ -21,6 +21,8 @@ const (
 	OutlineName = "outline"
 	// WebFetchName is the opt-in tool that reads a web page.
 	WebFetchName = "webfetch"
+	// ChangesName is the opt-in tool that shows the project changes not reviewed yet.
+	ChangesName = "changes"
 	// AgentName is the subagent tool; the agent package implements it because it runs the agent loop.
 	AgentName = "agent"
 
@@ -56,6 +58,8 @@ const (
 // Call is one invocation. Agent is the name of the calling agent, used by the guard.
 type Call struct {
 	Agent string
+	// RunID is the calling agent run; changes keeps its state per run. Empty outside a run.
+	RunID string
 	Args  json.RawMessage
 }
 

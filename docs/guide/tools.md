@@ -1,12 +1,13 @@
 # Tools
 
-How the built-in tools behave: output reduction, image reading and generation, outline, web fetch, and the doctor command that checks what they need from outside the binary.
+How the built-in tools behave: output reduction, image reading and generation, outline, web fetch, review changes, and the doctor command that checks what they need from outside the binary.
 
 - [Tool output](#tool-output)
 - [Images](#images)
 - [Image generation](#image-generation)
 - [Outline](#outline)
 - [Web fetch](#web-fetch)
+- [Changes](#changes)
 - [Doctor](#doctor)
 
 ## Tool output
@@ -71,6 +72,19 @@ The `webfetch` tool takes `url` (only `http` and `https`) and an optional `rende
 - A headless browser is used when `render` is true, when the status is 401, 403, 429 or 503, or when an HTML page of more than 2 KiB yields less than 200 bytes of text (a page built by JavaScript). A network or TLS error does not use one. The first browser found wins: `lightpanda` on PATH (`lightpanda fetch --dump markdown <url>`, its Markdown returned as is), then `chromium`, `chromium-browser`, `google-chrome`, `brave-browser`, `microsoft-edge` on PATH, then Brave, Google Chrome, Chromium and Microsoft Edge in `/Applications` (`--headless=new --dump-dom` with a fresh temporary profile, removed afterwards, so your profile, cookies and logins are never used; the DOM goes through the same HTML conversion). The browser runs in its own process group in a temporary directory, without the variables hidden from `bash` (lightpanda with `LIGHTPANDA_DISABLE_TELEMETRY=true`), and is stopped (SIGTERM, then SIGKILL after 1 second) after 45 seconds or on cancellation; whatever is left of its process group is killed when it exits. A URL's user and password are sent by the plain request but never given to the browser, and the result header, errors and the call summary shown in the chat (live and when a session is resumed) show the password as `xxxxx`; the stored session keeps the call's arguments as the model sent them. A browser that returns no text counts as a failure. Without a browser the plain result comes back with a note (with `render`, an error); when the browser fails, the plain result comes back with the reason.
 - The result starts with `<final URL> (HTTP <status>, <content type>, via http)`, or `<URL> (via <browser>)` for a rendered page, then a blank line and the text. Long text is capped like `bash` output (50 KB, head and tail kept, repeated lines collapsed, the full text in a spill file named in the notice); lines are not shortened.
 
+## Changes
+
+The `changes` tool shows a reviewer the project changes nobody has reviewed yet. It is opt-in: an agent gets it only when its `tools` list names it. It compares file contents, not git history, so it works in a directory without a repository and a commit changes nothing it reports.
+
+- agent-cli keeps content snapshots of the project (the git root of the working directory, else the working directory) and a per-project baseline, the snapshot last reviewed in full. The first top-level run in a project takes the first baseline before any tool runs.
+- Without arguments it takes a snapshot, lists every file changed since the baseline (`added`, `modified`, `deleted`, or `renamed old -> new`) and adds the full unified diff when the whole result fits in 50 KB. Otherwise it lists every file and says to call it again with `path` for each one. Binary files show as `Binary files ... differ`.
+- `path` (relative to the project root, or absolute) returns that file's diff, cut at 50 KB with a note. Every call in one agent run uses the snapshot of the run's first call, so edits made during the review are left for the next one.
+- When a subagent whose definition has `review: true` (see [Agents](agents.md#agents)) ends without an error and has received the diff of every listed file, either in the full listing or one `path` call per file, the baseline moves to the snapshot it reviewed. A partial review moves nothing and leaves a warning naming the files it did not receive. A later reviewer that started from an older baseline cannot move it back.
+- With no baseline yet, the call creates one and reports that there is nothing to review.
+- Snapshots skip what `.gitignore` files, the repository's `.git/info/exclude` and a built-in list (`.git`, `node_modules`, `.venv`, `venv`, `__pycache__`, `target`, `dist`, `build`, `.DS_Store`) exclude, files over 2 MiB and nested repositories. A project with more than 20,000 remaining files, or a snapshot that takes more than 10 seconds, is refused with the reason.
+- It needs `git` (only the program; the project's own repository, index and configuration are never used). When git is missing or a snapshot fails at the start of a run, review tracking is off for the rest of the process with one warning, and `changes` returns that reason.
+- The snapshots are copies of the non-ignored files, stored under `$XDG_STATE_HOME/agent-cli/snapshots/` (default `~/.local/state/agent-cli/snapshots/`, directory mode 0700), one directory per project. Snapshots no longer in use are deleted after two weeks.
+
 ## Usage log
 
 Every tool call of every agent, subagents included, is appended to `tool-usage.tsv` in the state directory (`$XDG_STATE_HOME/agent-cli`, default `~/.local/state/agent-cli`). A line has four tab separated fields: UTC timestamp (RFC 3339), agent name, tool name, `ok` or `error`. It never holds arguments, paths, URLs or output. Calls an agent is not allowed to make are not recorded. The file is not rotated (a line is about 50 bytes); delete it to reset. Write errors are ignored.
@@ -97,10 +111,12 @@ agent-cli tool outline --help                   # parameters of one tool
 ## Doctor
 
 ```sh
-agent-cli doctor [--cwd DIR]  # what features need outside the binary: config, key variables (names only), claude command, sign-in state of chatgpt providers, image_model, agent-guard, ctags, browser, agents and skills (status words are coloured on a terminal unless `NO_COLOR` is non-empty or `TERM=dumb`)
+agent-cli doctor [--cwd DIR]  # what features need outside the binary: config, key variables (names only), claude command, sign-in state of chatgpt providers, image_model, agent-guard, ctags, browser, git, agents and skills (status words are coloured on a terminal unless `NO_COLOR` is non-empty or `TERM=dumb`)
 ```
 
 A provider of a sign-in type reports `signed in as <email>, token valid until <local time>` (ok; the access token is refreshed on use), `not signed in (run agent-cli login <name>)` (missing) or an unreadable credential store (problem). No token is printed.
+
+`git` reports the program and its version, or `missing` when it is not on PATH or does not answer `git --version` (on macOS, `/usr/bin/git` without the command line tools). Without it everything works except review tracking and the `changes` tool.
 
 The other subcommands are listed under [Usage](chat.md#usage).
 

@@ -10,7 +10,7 @@ import (
 
 func TestRegistryHasWebFetchTool(t *testing.T) {
 	cfg := &config.Config{Providers: map[string]config.Provider{"p": {APIKeyEnv: "AGENT_CLI_TEST_KEY"}}}
-	got, ok := newRegistry(t.TempDir(), cfg).Get(tool.WebFetchName)
+	got, ok := newRegistry(t.TempDir(), cfg, &tool.Changes{}).Get(tool.WebFetchName)
 	if !ok {
 		t.Fatal("webfetch tool not registered")
 	}

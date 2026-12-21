@@ -50,6 +50,7 @@ var commandTable = []slashCommand{
 	{commandModel, helpModelArg, helpModel},
 	{commandProfile, helpProfileArg, helpProfile},
 	{commandSkill, helpSkillArg, helpSkill},
+	{commandReviewed, "", helpReviewed},
 	{commandLogin, helpSigninArg, helpLogin},
 	{commandLogout, helpSigninArg, helpLogout},
 	{commandQuit, "", helpQuit},

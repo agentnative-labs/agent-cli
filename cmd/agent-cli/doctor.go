@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/semiherdogan/agent-cli/internal/claudecode"
 	"github.com/semiherdogan/agent-cli/internal/config"
+	"github.com/semiherdogan/agent-cli/internal/snapshot"
 	"github.com/semiherdogan/agent-cli/internal/subscription"
 	"github.com/semiherdogan/agent-cli/internal/tool"
 )
@@ -33,10 +35,15 @@ type lookups struct {
 	account func(stateDir, name string) (subscription.Account, error)
 	// color decides whether the report is coloured; nil means plain.
 	color func(w io.Writer) bool
+	git   func() (path, version string, err error)
 }
 
 func realLookups() lookups {
-	return lookups{ctags: tool.FindCtags, browser: tool.FindBrowser, path: exec.LookPath, claude: claudecode.FindBinary, account: storedAccount, color: detectColor}
+	return lookups{ctags: tool.FindCtags, browser: tool.FindBrowser, path: exec.LookPath, claude: claudecode.FindBinary, account: storedAccount, color: detectColor, git: findGit}
+}
+
+func findGit() (path, version string, err error) {
+	return snapshot.FindGit(context.Background(), snapshot.GitProgram)
 }
 
 func storedAccount(stateDir, name string) (subscription.Account, error) {
@@ -89,6 +96,7 @@ func doctorWith(args []string, stdout, stderr io.Writer, look lookups) int {
 	}
 	checkCtags(&r, hidden, look)
 	checkBrowser(&r, look)
+	checkGit(&r, look)
 	if e != nil {
 		checkCatalog(&r, e)
 	}

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -106,18 +107,41 @@ func TestGateQuietWithoutChangesThisTurn(t *testing.T) {
 	}
 }
 
-func TestGateRoundLimit(t *testing.T) {
+func TestGateSilentAfterReviewerRan(t *testing.T) {
 	h := newGateHarness(t, true)
-	// A reviewer that never calls changes leaves everything unreviewed.
-	h.srv.Route(llmtest.ByModel(reviewerModel), llmtest.TextReply("fine"), llmtest.TextReply("fine"), llmtest.TextReply("fine"))
+	h.srv.Route(llmtest.ByModel(reviewerModel), changesCall("r1", ""), llmtest.TextReply("fine"))
+	// The correction after the review leaves unreviewed changes; the primary decides to stop.
 	h.srv.Enqueue(writeReply("w1", "a.txt"), llmtest.TextReply("d1"),
-		reviewerCall("p1"), llmtest.TextReply("d2"),
-		reviewerCall("p2"), llmtest.TextReply("d3"),
-		reviewerCall("p3"), llmtest.TextReply("d4"))
-	runGate(t, h, "d4")
-	w := gateWarnings(h)
-	if len(nudges(h)) != maxReviews || len(w) != 1 || !strings.Contains(w[0], "(review limit reached)") || !strings.Contains(w[0], "/reviewed") {
-		t.Fatalf("nudges %d, warnings %q", len(nudges(h)), w)
+		reviewerCall("p1"), writeReply("w2", "a.txt"), llmtest.TextReply("final"))
+	runGate(t, h, "final")
+	if len(nudges(h)) != 1 || len(warningsOf(h)) != 0 {
+		t.Fatalf("nudges %d, warnings %q", len(nudges(h)), warningsOf(h))
+	}
+}
+
+func TestGateReviewCap(t *testing.T) {
+	const limit = 2
+	h := newGateHarness(t, true)
+	h.params.Config.Limits.MaxReviews = limit
+	h.srv.Route(llmtest.ByModel(reviewerModel), llmtest.TextReply("fine"), llmtest.TextReply("fine"), llmtest.TextReply("fine"))
+	calls := []llm.ToolCall{
+		agentCall("p1", "reviewer", "review it", ""),
+		agentCall("p2", "reviewer", "review it", ""),
+		agentCall("p3", "reviewer", "review it", ""),
+	}
+	h.srv.Enqueue(llmtest.ToolReply(calls...), llmtest.TextReply("done"))
+	runGate(t, h, "done")
+	if n := len(requestsFor(h, reviewerModel)); n != limit {
+		t.Fatalf("%d reviewer runs, want %d", n, limit)
+	}
+	refused := 0
+	for _, m := range requestsFor(h, "model-x")[1].Messages {
+		if m.Role == llm.RoleTool && strings.Contains(m.Content, "review limit reached (2 per user message, limits.max_reviews)") {
+			refused++
+		}
+	}
+	if refused != 1 {
+		t.Fatalf("%d refused calls, want 1", refused)
 	}
 }
 
@@ -128,6 +152,30 @@ func TestGateIgnoredNudgeWarnsOnce(t *testing.T) {
 	w := gateWarnings(h)
 	if len(nudges(h)) != 1 || len(w) != 1 || !strings.Contains(w[0], "a.txt (review was not run)") {
 		t.Fatalf("nudges %d, warnings %q", len(nudges(h)), w)
+	}
+}
+
+// A reviewer run that failed or never read the changes is no review: the gate still nudges
+// once, then warns.
+func TestGateReviewerWithoutReviewDoesNotSilence(t *testing.T) {
+	cases := []struct {
+		name     string
+		reviewer []llmtest.Handler
+	}{
+		{"failed run", []llmtest.Handler{llmtest.Status(http.StatusBadRequest, nil, `{"error":"bad"}`)}},
+		{"no changes call", []llmtest.Handler{llmtest.TextReply("looks fine")}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newGateHarness(t, true)
+			h.srv.Route(llmtest.ByModel(reviewerModel), c.reviewer...)
+			h.srv.Enqueue(writeReply("w1", "a.txt"), reviewerCall("p1"), llmtest.TextReply("done"), llmtest.TextReply("still done"))
+			runGate(t, h, "still done")
+			w := gateWarnings(h)
+			if len(nudges(h)) != 1 || len(w) != 1 || !strings.Contains(w[0], "a.txt (review was not run)") {
+				t.Fatalf("nudges %d, warnings %q", len(nudges(h)), w)
+			}
+		})
 	}
 }
 

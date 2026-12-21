@@ -11,15 +11,11 @@ import (
 )
 
 const (
-	// maxReviews is the reviewer runs one user message may trigger before the user decides:
-	// the first review and two correction rounds.
-	maxReviews = 3
-
 	reviewNudge        = "Unreviewed changes in %d files: %s. Run a review agent (%s) on them before ending the turn."
 	reviewWarning      = "Unreviewed changes in %d files: %s (%s). Review manually or run /reviewed to accept them."
-	reviewLimitReason  = "review limit reached"
 	reviewNotRunReason = "review was not run"
 	reviewersSep       = ", "
+	reviewLimitText    = "review limit reached (%d per user message, limits.max_reviews); report the remaining findings to the user instead of reviewing again"
 )
 
 var errNoTracking = errors.New("review tracking is not available")
@@ -33,9 +29,12 @@ type reviewGate struct {
 	// so the user's own edits between turns never do.
 	start string
 
-	mu      sync.Mutex
+	mu sync.Mutex
+	// started counts reviewer runs begun, so parallel calls cannot pass the cap.
+	started int
+	// reviews counts reviewer runs that finished.
 	reviews int
-	// nudged is a nudge no reviewer run has followed yet.
+	// nudged is set once the gate has asked for a review.
 	nudged bool
 }
 
@@ -47,7 +46,17 @@ func (g *reviewGate) reviewed() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.reviews++
-	g.nudged = false
+}
+
+// begin reserves a reviewer run; false means limit runs have already started.
+func (g *reviewGate) begin(limit int) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.started >= limit {
+		return false
+	}
+	g.started++
+	return true
 }
 
 // startGate arms the gate for the chat's top-level run when snapshots work and the agent
@@ -98,11 +107,18 @@ func (r *run) endTurn(ctx context.Context, last bool) bool {
 }
 
 // checkReviews runs the gate where the turn would end and reports whether it queued a
-// nudge. Without one it warns about the files still unreviewed, which ends the rounds.
+// nudge. The gate only guarantees one review: once a reviewer ran, corrections are the
+// primary's call and the gate stays silent. Otherwise it warns about the unreviewed files.
 func (r *run) checkReviews(ctx context.Context, last bool) bool {
 	g := r.gate
 	// Subagents share the gate only to count reviewer runs; it guards the top-level turn.
 	if g == nil || r.ParentRunID != "" || ctx.Err() != nil || g.changes.Store.Disabled() != nil {
+		return false
+	}
+	g.mu.Lock()
+	reviewed := g.reviews > 0
+	g.mu.Unlock()
+	if reviewed {
 		return false
 	}
 	paths, err := g.unreviewed(ctx)
@@ -114,19 +130,14 @@ func (r *run) checkReviews(ctx context.Context, last bool) bool {
 		return false
 	}
 	g.mu.Lock()
-	limited := g.reviews >= maxReviews
-	nudge := !last && !limited && !g.nudged
-	g.nudged = nudge
+	nudge := !last && !g.nudged
+	g.nudged = true
 	g.mu.Unlock()
 	if nudge {
 		text := fmt.Sprintf(reviewNudge, len(paths), listPaths(paths), strings.Join(g.reviewers, reviewersSep))
 		return r.Inbox.Push(InboxItem{Text: text, Source: InboxFromReviewGate})
 	}
-	reason := reviewNotRunReason
-	if limited {
-		reason = reviewLimitReason
-	}
-	r.emit(Event{Kind: EventWarning, Text: fmt.Sprintf(reviewWarning, len(paths), listPaths(paths), reason)})
+	r.emit(Event{Kind: EventWarning, Text: fmt.Sprintf(reviewWarning, len(paths), listPaths(paths), reviewNotRunReason)})
 	return false
 }
 

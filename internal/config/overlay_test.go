@@ -37,6 +37,7 @@ guard:
   timeout: 4s
 limits:
   max_steps: 7
+  max_reviews: 5
   bash_timeout: 1m
 `
 
@@ -59,6 +60,7 @@ guard:
   timeout: 9s
 limits:
   bash_timeout: 2m
+  max_reviews: 1
 `
 
 // machine writes the shared config and, when local is not empty, the overlay next to it.
@@ -92,7 +94,7 @@ func TestOverlayMergeRules(t *testing.T) {
 	if want := (Guard{Command: "shared-guard", Timeout: 9 * time.Second}); cfg.Guard != want {
 		t.Fatalf("guard %+v", cfg.Guard)
 	}
-	if cfg.Limits.MaxSteps != 7 || cfg.Limits.BashTimeout != 2*time.Minute || cfg.Limits.StreamIdleTimeout != defaultStreamIdleTimeout {
+	if cfg.Limits.MaxSteps != 7 || cfg.Limits.MaxReviews != 1 || cfg.Limits.BashTimeout != 2*time.Minute || cfg.Limits.StreamIdleTimeout != defaultStreamIdleTimeout {
 		t.Fatalf("limits %+v", cfg.Limits)
 	}
 	if want := map[string]string{"commit": "llm-gateway/glm-local", "keep": "public/keep"}; !reflect.DeepEqual(cfg.Models, want) {

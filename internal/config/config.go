@@ -26,6 +26,7 @@ const (
 	defaultGuardCommand      = "agent-guard"
 	defaultGuardTimeout      = 10 * time.Second
 	defaultMaxSteps          = 100
+	defaultMaxReviews        = 3
 	defaultStreamIdleTimeout = 180 * time.Second
 	defaultBashTimeout       = 120 * time.Second
 	defaultBashMaxTimeout    = 30 * time.Minute
@@ -98,6 +99,7 @@ type Guard struct {
 
 type Limits struct {
 	MaxSteps          int           `yaml:"max_steps"`
+	MaxReviews        int           `yaml:"max_reviews"`
 	StreamIdleTimeout time.Duration `yaml:"stream_idle_timeout"`
 	BashTimeout       time.Duration `yaml:"bash_timeout"`
 	BashMaxTimeout    time.Duration `yaml:"bash_max_timeout"`
@@ -192,6 +194,7 @@ func (c *Config) finish() error {
 	setDefault(&c.Guard.Command, defaultGuardCommand)
 	setDefault(&c.Guard.Timeout, defaultGuardTimeout)
 	setDefault(&c.Limits.MaxSteps, defaultMaxSteps)
+	setDefault(&c.Limits.MaxReviews, defaultMaxReviews)
 	setDefault(&c.Limits.StreamIdleTimeout, defaultStreamIdleTimeout)
 	setDefault(&c.Limits.BashTimeout, defaultBashTimeout)
 	setDefault(&c.Limits.BashMaxTimeout, defaultBashMaxTimeout)

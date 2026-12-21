@@ -51,7 +51,7 @@ agent-cli doctor                                         # check config, keys an
 - [Chat keys and slash commands](docs/guide/chat.md#chat-tui): inline chat with an agent list, `/agent`, `/model`, `/profile`, `/reviewed` and `/skill:NAME`.
 - [Queued messages](docs/guide/chat.md#chat-tui): type while a turn runs; enter on an empty input sends them now.
 - [Agents and subagents](docs/guide/agents.md#agents): Markdown agent files and the `agent` tool for delegation.
-- [Review gate](docs/guide/agents.md#review-gate): a chat turn that changed code ends only after a review agent saw it, at most 3 rounds per message; `/reviewed` accepts the rest.
+- [Review gate](docs/guide/agents.md#review-gate): a chat turn that changed code ends only after a review agent saw it, at most `limits.max_reviews` reviewer runs per message; `/reviewed` accepts the rest.
 - [Skills](docs/guide/agents.md#skills): agentskills.io layout with a catalog the model reads.
 - [Images](docs/guide/tools.md#images) and [image generation](docs/guide/tools.md#image-generation): read and attach images, opt-in `image` tool.
 - [Outline](docs/guide/tools.md#outline): symbol ranges of one source file through Universal Ctags.

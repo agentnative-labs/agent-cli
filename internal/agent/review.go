@@ -78,19 +78,23 @@ func forgetReview(reg *tool.Registry, runID string) {
 // finishReview moves the baseline to the tree a reviewer subagent received in full, from
 // the baseline it diffed against; a failed, partial or non-reviewer run moves nothing.
 func (r *run) finishReview(ctx context.Context, def Definition, runID string, runErr error) {
-	// Counted after the baseline moved, so the gate's next check sees the new one.
-	if def.Review {
-		defer r.gate.reviewed()
-	}
 	c := reviewTracker(r.Tools)
 	if c == nil {
 		return
 	}
 	defer c.Forget(runID)
-	if !def.Review || runErr != nil || c.Store.Disabled() != nil {
+	if !def.Review || runErr != nil {
 		return
 	}
 	rev, ok := c.Reviewed(runID)
+	// Only a run that finished and read the changes silences the gate. Counted after the
+	// baseline moved, so the gate's next check sees the new one.
+	if ok {
+		defer r.gate.reviewed()
+	}
+	if c.Store.Disabled() != nil {
+		return
+	}
 	switch {
 	case !ok:
 		r.emit(Event{Kind: EventWarning, Text: fmt.Sprintf(noChangesCallWarning, def.Name, tool.ChangesName)})

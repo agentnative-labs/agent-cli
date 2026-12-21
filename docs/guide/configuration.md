@@ -30,6 +30,7 @@ guard:
   timeout: 10s                   # default
 limits:
   max_steps: 100                 # model round trips per run
+  max_reviews: 3                 # reviewer runs per user message in the chat
   stream_idle_timeout: 180s
   bash_timeout: 120s
   bash_max_timeout: 30m

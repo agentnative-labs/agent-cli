@@ -35,9 +35,12 @@ func TestDefaults(t *testing.T) {
 	if cfg.Guard.Command != defaultGuardCommand || cfg.Guard.Timeout != 10*time.Second {
 		t.Fatalf("guard %+v", cfg.Guard)
 	}
-	want := Limits{MaxSteps: 7, StreamIdleTimeout: 180 * time.Second, BashTimeout: 120 * time.Second, BashMaxTimeout: 30 * time.Minute}
+	want := Limits{MaxSteps: 7, MaxReviews: defaultMaxReviews, StreamIdleTimeout: 180 * time.Second, BashTimeout: 120 * time.Second, BashMaxTimeout: 30 * time.Minute}
 	if cfg.Limits != want {
 		t.Fatalf("limits %+v", cfg.Limits)
+	}
+	if cfg.Limits.MaxReviews != 3 {
+		t.Fatalf("max reviews %d", cfg.Limits.MaxReviews)
 	}
 	cfg = parse(t, sample+"guard:\n  timeout: 3s\n")
 	if cfg.Guard.Timeout != 3*time.Second {

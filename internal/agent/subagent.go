@@ -86,6 +86,9 @@ func (r *run) runSubagent(ctx context.Context, callID string, args json.RawMessa
 		return tool.Result{Text: fmt.Sprintf("subagent depth limit of %d reached; do the task yourself", maxDepth), IsError: true}
 	}
 	def, id := r.Catalog.Agents[a.Agent], rand.Text()
+	if limit := r.Config.Limits.MaxReviews; def.Review && r.gate != nil && !r.gate.begin(limit) {
+		return tool.Result{Text: fmt.Sprintf(reviewLimitText, limit), IsError: true}
+	}
 	text, err := Run(ctx, RunParams{
 		Definition:    def,
 		Conversation:  &Conversation{},

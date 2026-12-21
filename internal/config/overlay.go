@@ -66,6 +66,7 @@ func (c *Config) merge(o *Config) {
 	override(&c.Guard.Command, o.Guard.Command)
 	override(&c.Guard.Timeout, o.Guard.Timeout)
 	override(&c.Limits.MaxSteps, o.Limits.MaxSteps)
+	override(&c.Limits.MaxReviews, o.Limits.MaxReviews)
 	override(&c.Limits.StreamIdleTimeout, o.Limits.StreamIdleTimeout)
 	override(&c.Limits.BashTimeout, o.Limits.BashTimeout)
 	override(&c.Limits.BashMaxTimeout, o.Limits.BashMaxTimeout)

@@ -93,7 +93,7 @@ func (m *Model) replyLine() string {
 	return fitWidth(m.width, dim.Render(spinnerFrame(m.frame)+" "+activity+columnGap+elapsed))
 }
 
-// infoLine is "agent · model · profile · ctx ..."; the meter keeps its own colour.
+// infoLine is "agent · model · profile · ctx ..." with the plan usage right aligned.
 func (m *Model) infoLine() string {
 	parts := []string{m.params.Definition.Name}
 	if model := m.reducer.meter.Model; model != "" {
@@ -108,8 +108,13 @@ func (m *Model) infoLine() string {
 	}
 	// Plan usage goes first on a narrow terminal: it is left out rather than cut.
 	if plan := planUsage(m.reducer.plan.windows, m.clock()); plan != "" {
-		if full := line + dim.Render(separator) + plan; m.width <= 0 || lipgloss.Width(full) <= m.width {
-			line = full
+		// The right margin mirrors the left indent; an unknown width has no right edge.
+		pad := minGap
+		if m.width > 0 {
+			pad = m.width - len(infoIndent) - lipgloss.Width(line) - lipgloss.Width(plan)
+		}
+		if pad >= minGap {
+			line += strings.Repeat(" ", pad) + plan
 		}
 	}
 	return fitWidth(m.width, line)

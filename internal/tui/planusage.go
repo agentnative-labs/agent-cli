@@ -26,6 +26,8 @@ const (
 	maxRemaining = math.MaxInt64 - time.Minute
 	// planTickInterval is how often an idle chat redraws the time left; it is shown in minutes.
 	planTickInterval = 30 * time.Second
+	// planGap separates the usage windows.
+	planGap = "   "
 )
 
 // planTickMsg only causes a redraw: View reads the clock.
@@ -95,7 +97,7 @@ func (r *Reducer) meterRun(ev agent.Event) {
 	r.showProvider(sanitize(ev.Provider))
 }
 
-// planUsage renders the windows as "5h 42% 1h 20m · 7d 18% 3d 4h"; a window whose reset
+// planUsage renders the windows as "5h 42% 1h 20m   7d 18% 3d 4h"; a window whose reset
 // has passed shows stale numbers and is left out until the next report.
 func planUsage(windows []llm.PlanWindow, now time.Time) string {
 	var parts []string
@@ -107,12 +109,25 @@ func planUsage(windows []llm.PlanWindow, now time.Time) string {
 		// Clamped first: converting a float outside the int range is undefined.
 		pct := int(math.Round(min(max(w.UsedPercent, 0), percentMax)))
 		text := fmt.Sprintf("%s %d%%", windowLabel(w.Minutes), pct)
+		left := ""
 		if known {
-			text += " " + remaining(w.ResetsAt.Sub(now))
+			left = " " + remaining(w.ResetsAt.Sub(now))
 		}
-		parts = append(parts, meterStyles[percentLevel(pct)].Render(text))
+		parts = append(parts, planWindowText(percentLevel(pct), text, left))
 	}
-	return strings.Join(parts, dim.Render(separator))
+	return strings.Join(parts, planGap)
+}
+
+// planWindowText colours one window. Nothing is fainter than the normal level, so there the
+// usage is plain to stand out from the time left; an alarm colour covers both as one unit.
+func planWindowText(level meterLevel, usage, left string) string {
+	if level != meterNormal {
+		return meterStyles[level].Render(usage + left)
+	}
+	if left != "" {
+		left = meterStyles[level].Render(left)
+	}
+	return literal.Render(usage) + left
 }
 
 func percentLevel(pct int) meterLevel {

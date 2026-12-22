@@ -1,12 +1,14 @@
 package tui
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/semiherdogan/agent-cli/internal/agent"
 	"github.com/semiherdogan/agent-cli/internal/llm"
@@ -56,11 +58,11 @@ func TestPlanUsageRender(t *testing.T) {
 		want    string
 	}{
 		{"empty", nil, ""},
-		{"both", []llm.PlanWindow{{Minutes: fiveHours, UsedPercent: 41.6, ResetsAt: at(80 * time.Minute)}, {Minutes: sevenDays, UsedPercent: 18.4, ResetsAt: at(76 * time.Hour)}}, "5h 42% 1h 20m · 7d 18% 3d 4h"},
+		{"both", []llm.PlanWindow{{Minutes: fiveHours, UsedPercent: 41.6, ResetsAt: at(80 * time.Minute)}, {Minutes: sevenDays, UsedPercent: 18.4, ResetsAt: at(76 * time.Hour)}}, "5h 42% 1h 20m   7d 18% 3d 4h"},
 		{"unknown reset", []llm.PlanWindow{{Minutes: fiveHours, UsedPercent: 5}}, "5h 5%"},
 		{"expired dropped", []llm.PlanWindow{{Minutes: fiveHours, UsedPercent: 99, ResetsAt: at(-time.Minute)}, {Minutes: sevenDays, UsedPercent: 1, ResetsAt: at(time.Hour)}}, "7d 1% 1h"},
-		{"clamped", []llm.PlanWindow{{Minutes: fiveHours, UsedPercent: 120}, {Minutes: sevenDays, UsedPercent: -3}}, "5h 100% · 7d 0%"},
-		{"huge", []llm.PlanWindow{{Minutes: fiveHours, UsedPercent: 1e300}, {Minutes: sevenDays, UsedPercent: -1e300}}, "5h 100% · 7d 0%"},
+		{"clamped", []llm.PlanWindow{{Minutes: fiveHours, UsedPercent: 120}, {Minutes: sevenDays, UsedPercent: -3}}, "5h 100%   7d 0%"},
+		{"huge", []llm.PlanWindow{{Minutes: fiveHours, UsedPercent: 1e300}, {Minutes: sevenDays, UsedPercent: -1e300}}, "5h 100%   7d 0%"},
 	}
 	for _, tc := range cases {
 		if got := ansiPattern.ReplaceAllString(planUsage(tc.windows, now), ""); got != tc.want {
@@ -73,10 +75,16 @@ func TestPlanUsageColours(t *testing.T) {
 	if meterStyles[meterNormal].Render("x") == meterStyles[meterWarn].Render("x") {
 		t.Fatal("styles render alike; the check below would prove nothing")
 	}
-	for pct, level := range map[float64]meterLevel{69: meterNormal, 70: meterWarn, 89: meterWarn, 90: meterCritical} {
-		got := planUsage([]llm.PlanWindow{{Minutes: fiveHours, UsedPercent: pct}}, time.Time{})
-		if want := meterStyles[level].Render(ansiPattern.ReplaceAllString(got, "")); got != want {
-			t.Errorf("%v%%: %q, want %q", pct, got, want)
+	now := newFakeClock().Now()
+	for pct, level := range map[int]meterLevel{69: meterNormal, 70: meterWarn, 89: meterWarn, 90: meterCritical} {
+		got := planUsage([]llm.PlanWindow{{Minutes: fiveHours, UsedPercent: float64(pct), ResetsAt: now.Add(time.Hour)}}, now)
+		usage := fmt.Sprintf("5h %d%%", pct)
+		want := meterStyles[level].Render(usage + " 1h")
+		if level == meterNormal {
+			want = usage + dim.Render(" 1h")
+		}
+		if got != want {
+			t.Errorf("%d%%: %q, want %q", pct, got, want)
 		}
 	}
 }
@@ -97,7 +105,7 @@ func TestReducerPlanUsageMergeAndProvider(t *testing.T) {
 	// A subagent on the same plan updates it; one on another provider does not.
 	s.emit(runA, agent.EventPlanUsage, planEvent("cla\x07ude", llm.PlanWindow{Minutes: sevenDays, UsedPercent: 30}))
 	s.emit(runB, agent.EventPlanUsage, planEvent("openai", llm.PlanWindow{Minutes: fiveHours, UsedPercent: 90}))
-	if got := planUsage(s.r.plan.windows, time.Time{}); ansiPattern.ReplaceAllString(got, "") != "5h 10% · 7d 30%" {
+	if got := planUsage(s.r.plan.windows, time.Time{}); ansiPattern.ReplaceAllString(got, "") != "5h 10%   7d 30%" {
 		t.Fatalf("plan usage %q", got)
 	}
 	if len(s.lines) != 0 {
@@ -117,19 +125,68 @@ func TestInfoLinePlanUsage(t *testing.T) {
 	h := newHarnessWith(t, Options{Meter: Meter{Model: "fake/model-x", Provider: "fake"}}, nil)
 	h.send(tea.WindowSizeMsg{Width: 80, Height: 20})
 	resets := h.clock.Now().Add(80 * time.Minute)
-	h.m.reducer.Apply(agent.Event{Kind: agent.EventPlanUsage, Provider: "fake", Windows: []llm.PlanWindow{{Minutes: fiveHours, UsedPercent: 42, ResetsAt: resets}}}, nil)
-	if got := viewLines(h)[3]; got != "  tester · fake/model-x · 5h 42% 1h 20m" {
-		t.Fatalf("info line %q", got)
+	h.m.reducer.Apply(agent.Event{Kind: agent.EventPlanUsage, Provider: "fake", Windows: []llm.PlanWindow{
+		{Minutes: fiveHours, UsedPercent: 42, ResetsAt: resets},
+		{Minutes: sevenDays, UsedPercent: 22},
+	}}, nil)
+	const left, block = "  tester · fake/model-x", "5h 42% 1h 20m   7d 22%"
+	if got, want := viewLines(h)[3], planLine(80, left, block); got != want {
+		t.Fatalf("info line %q, want %q", got, want)
 	}
-	h.send(tea.WindowSizeMsg{Width: 30, Height: 20})
-	if got := viewLines(h)[3]; strings.Contains(got, "5h") || got != "  tester · fake/model-x" {
+	fits := lipgloss.Width(left) + minGap + lipgloss.Width(block) + len(infoIndent)
+	h.send(tea.WindowSizeMsg{Width: fits, Height: 20})
+	if got, want := viewLines(h)[3], planLine(fits, left, block); got != want {
+		t.Fatalf("tight info line %q, want %q", got, want)
+	}
+	h.send(tea.WindowSizeMsg{Width: fits - 1, Height: 20})
+	if got := viewLines(h)[3]; got != left {
 		t.Fatalf("narrow info line %q", got)
 	}
+	h.m.reducer.plan.windows = h.m.reducer.plan.windows[:1]
 	h.clock.advance(81 * time.Minute)
 	h.send(tea.WindowSizeMsg{Width: 80, Height: 20})
 	if got := viewLines(h)[3]; got != "  tester · fake/model-x" {
 		t.Fatalf("expired window shown: %q", got)
 	}
+}
+
+func TestInfoLinePlanUsageUnknownWidth(t *testing.T) {
+	h := newHarnessWith(t, Options{Meter: Meter{Model: "fake/model-x", Provider: "fake"}}, nil)
+	h.m.reducer.plan.merge([]llm.PlanWindow{
+		{Minutes: fiveHours, UsedPercent: 42},
+		{Minutes: sevenDays, UsedPercent: 22},
+	})
+	// The model starts at defaultWidth and ignores a 0x0 size, so only a test can unset it.
+	h.m.width = 0
+	want := "  tester · fake/model-x" + strings.Repeat(" ", minGap) + "5h 42%   7d 22%"
+	if got := ansiPattern.ReplaceAllString(h.m.infoLine(), ""); got != want {
+		t.Fatalf("info line %q, want %q", got, want)
+	}
+}
+
+func TestInfoLinePlanUsageWideCharacters(t *testing.T) {
+	h := newHarnessWith(t, Options{Meter: Meter{Model: "fake/model-x", Profile: "設計", Provider: "fake"}}, nil)
+	h.m.reducer.plan.merge([]llm.PlanWindow{{Minutes: fiveHours, UsedPercent: 42}})
+	const left, block = "  tester · fake/model-x · 設計", "5h 42%"
+	fits := lipgloss.Width(left) + minGap + lipgloss.Width(block) + len(infoIndent)
+	for _, width := range []int{80, fits} {
+		h.send(tea.WindowSizeMsg{Width: width, Height: 20})
+		if got := lipgloss.Width(h.m.infoLine()); got != width-len(infoIndent) {
+			t.Fatalf("width %d: line is %d cells", width, got)
+		}
+		if got, want := viewLines(h)[3], planLine(width, left, block); got != want {
+			t.Fatalf("width %d: info line %q, want %q", width, got, want)
+		}
+	}
+	h.send(tea.WindowSizeMsg{Width: fits - 1, Height: 20})
+	if got := viewLines(h)[3]; got != left {
+		t.Fatalf("narrow info line %q", got)
+	}
+}
+
+// planLine is the info line with block right aligned.
+func planLine(width int, left, block string) string {
+	return left + strings.Repeat(" ", width-len(infoIndent)-lipgloss.Width(left)-lipgloss.Width(block)) + block
 }
 
 // planHarness is an idle, sized chat with one stored window that resets in 80 minutes.
@@ -147,7 +204,7 @@ func TestIdlePlanTickHidesExpiredWindow(t *testing.T) {
 	if _, cmd := h.m.Update(planTickMsg{}); cmd == nil {
 		t.Fatal("no next tick while a window is stored")
 	}
-	if got := viewLines(h)[3]; got != "  tester · fake/model-x · 5h 42% 1h" {
+	if got := viewLines(h)[3]; got != planLine(80, "  tester · fake/model-x", "5h 42% 1h") {
 		t.Fatalf("info line %q", got)
 	}
 	h.clock.advance(61 * time.Minute)
@@ -201,7 +258,7 @@ func TestClearKeepsPlanUsage(t *testing.T) {
 	h := planHarness(t)
 	h.submit(commandClear)
 	h.wantPrinted(clearedNotice)
-	if got := viewLines(h)[3]; got != "  tester · fake/model-x · 5h 42% 1h 20m" {
+	if got := viewLines(h)[3]; got != planLine(80, "  tester · fake/model-x", "5h 42% 1h 20m") {
 		t.Fatalf("info line after /clear %q", got)
 	}
 }

@@ -110,9 +110,13 @@ const (
 	DeltaFirstByte DeltaKind = iota
 	DeltaText
 	DeltaReasoning
+	// DeltaPlanUsage carries the plan usage windows a response reported in Windows; it
+	// comes before the body and also for an error response.
+	DeltaPlanUsage
 )
 
 type Delta struct {
-	Kind DeltaKind
-	Text string
+	Kind    DeltaKind
+	Text    string
+	Windows []PlanWindow
 }

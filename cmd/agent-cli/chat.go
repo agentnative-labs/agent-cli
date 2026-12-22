@@ -177,7 +177,7 @@ func newChatWith(f chatFlags, stderr io.Writer, s signin) (agent.RunParams, tui.
 	opts.Prompt = f.prompt
 	opts.Recorder = &session.Recorder{Store: store, Session: sess, Now: time.Now}
 	opts.Clipboard, opts.ImageDir = clipboard.System(), tool.SpillDir()
-	opts.Meter = tui.Meter{Usage: sess.Usage, Model: ref, Window: cfg.ContextWindow(ref), Profile: cfg.Active}
+	opts.Meter = tui.Meter{Usage: sess.Usage, Model: ref, Window: cfg.ContextWindow(ref), Profile: cfg.Active, Provider: resolved.ProviderName}
 	params := e.params(def, f.model)
 	params.Conversation = &agent.Conversation{Messages: agent.RepairHistory(sess.Messages), ClaudeCode: sess.ClaudeCode}
 	withSignin(&params, &opts, s, e.loader)

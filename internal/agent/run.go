@@ -95,6 +95,7 @@ func Run(ctx context.Context, p RunParams) (string, error) {
 		started.Model = r.modelRef()
 		started.ContextWindow = r.Config.ContextWindow(started.Model)
 		started.Profile = r.Config.Active
+		started.Provider = r.providerName()
 	}
 	if p.ParentRunID != "" {
 		started.Prompt = p.Prompt
@@ -282,6 +283,8 @@ func (r *run) onDelta(d llm.Delta) {
 		r.emit(Event{Kind: EventTextDelta, Text: d.Text})
 	case llm.DeltaReasoning:
 		r.emit(Event{Kind: EventReasoningDelta, Text: d.Text})
+	case llm.DeltaPlanUsage:
+		r.emit(Event{Kind: EventPlanUsage, Provider: r.providerName(), Windows: d.Windows})
 	}
 }
 

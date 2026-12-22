@@ -86,6 +86,8 @@ type Reducer struct {
 	started map[string]bool
 	// meter outlives turns; only /clear resets its usage.
 	meter Meter
+	// plan is the plan usage of meter.Provider; it outlives turns and /clear.
+	plan planMeter
 	// dirs shorten tool summaries; zero until SetDirs.
 	dirs displayDirs
 }
@@ -114,6 +116,9 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 	if ev.Kind == agent.EventWarning {
 		return append(out, styleWarning.Render(warningPrefix+ev.Text))
 	}
+	if r.planEvent(ev) {
+		return out
+	}
 	run := r.find(ev.RunID)
 	if run == nil {
 		// Also covers a missing run_started event.
@@ -131,7 +136,7 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 			r.started[ev.CallID] = true
 		}
 		if primary {
-			r.meter.Model, r.meter.Window, r.meter.Profile = ev.Model, ev.ContextWindow, ev.Profile
+			r.meterRun(ev)
 		}
 	case agent.EventWaiting:
 		// Emitted once per provider request, with or without a usage report.

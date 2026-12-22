@@ -44,6 +44,8 @@ type fakeAuthServer struct {
 	// responses are the answers of the Responses endpoint in order; requests records the bodies.
 	responses []string
 	requests  [][]byte
+	// respHeaders are set on every Responses answer.
+	respHeaders map[string]string
 }
 
 func newFakeAuthServer(t *testing.T) *fakeAuthServer {
@@ -96,6 +98,9 @@ func (f *fakeAuthServer) respond(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Authorization") != "Bearer "+fakeAccessToken {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
+	}
+	for k, v := range f.respHeaders {
+		w.Header().Set(k, v)
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	_, _ = io.WriteString(w, answer)

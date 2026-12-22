@@ -152,6 +152,12 @@ func (c *Client) attempt(ctx context.Context, req Request, p protocol, body []by
 		return Response{}, retryPolicy{retry: !errors.Is(err, ErrCrossHostRedirect)}, fmt.Errorf("provider request failed: %w", WithoutURL(err))
 	}
 	defer func() { _ = res.Body.Close() }()
+	// Before the status check: a usage limit's 429 is when the numbers matter most.
+	if p.planUsage != nil {
+		if w := p.planUsage(res.Header, time.Now()); len(w) > 0 {
+			onDelta(Delta{Kind: DeltaPlanUsage, Windows: w})
+		}
+	}
 
 	if res.StatusCode != http.StatusOK {
 		snippet, _ := io.ReadAll(io.LimitReader(res.Body, maxErrorBodySize))

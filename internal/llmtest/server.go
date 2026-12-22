@@ -176,6 +176,16 @@ func Events(chunks ...string) string {
 	return b.String()
 }
 
+// WithHeaders sets response headers before h answers.
+func WithHeaders(header map[string]string, h Handler) Handler {
+	return func(w http.ResponseWriter, r *http.Request) {
+		for k, v := range header {
+			w.Header().Set(k, v)
+		}
+		h(w, r)
+	}
+}
+
 func Status(code int, header map[string]string, body string) Handler {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		for k, v := range header {

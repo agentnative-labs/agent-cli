@@ -25,6 +25,9 @@ const (
 	EventUserMessage EventKind = "user_message"
 	// EventInterrupted reports a model request cancelled by an interrupt; its partial reply was dropped.
 	EventInterrupted EventKind = "interrupted"
+	// EventPlanUsage reports the subscription plan usage windows (Windows) that Provider
+	// sent with a response; only the windows it names changed.
+	EventPlanUsage EventKind = "plan_usage"
 )
 
 type Event struct {
@@ -54,6 +57,11 @@ type Event struct {
 	Prompt string `json:"prompt,omitempty"`
 	// Source is where a user_message came from, such as InboxFromUser.
 	Source string `json:"source,omitempty"`
+	// Provider is the config name of the provider of the run's model, set on run_started
+	// (when the model resolves) and on plan_usage.
+	Provider string `json:"provider,omitempty"`
+	// Windows are plan_usage's windows.
+	Windows []llm.PlanWindow `json:"windows,omitempty"`
 }
 
 // Sink receives events; it is called from many goroutines and must be safe for that.

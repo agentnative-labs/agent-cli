@@ -52,8 +52,10 @@ type Script struct {
 	MCPStatus string `json:"mcp_status,omitempty"`
 	Version   string `json:"version,omitempty"`
 	RateLimit string `json:"rate_limit,omitempty"`
-	LongLine  int    `json:"long_line,omitempty"`
-	Turns     []Turn `json:"turns"`
+	// RateLimitInfo, when set, is printed verbatim as the rate_limit_event's payload instead of RateLimit's.
+	RateLimitInfo map[string]any `json:"rate_limit_info,omitempty"`
+	LongLine      int            `json:"long_line,omitempty"`
+	Turns         []Turn         `json:"turns"`
 	// Result replaces the success result; NoResult prints none.
 	Result   *Result `json:"result,omitempty"`
 	NoResult bool    `json:"no_result,omitempty"`
@@ -259,7 +261,9 @@ func (f *fake) init() {
 	if f.status == connected {
 		f.waitConfigGone()
 	}
-	if f.opts.RateLimit != "" {
+	if info := f.opts.RateLimitInfo; info != nil {
+		f.print(map[string]any{"type": "rate_limit_event", "rate_limit_info": info})
+	} else if f.opts.RateLimit != "" {
 		f.print(map[string]any{"type": "rate_limit_event", "rate_limit_info": map[string]any{"status": f.opts.RateLimit, "resetsAt": 1797244800}})
 	}
 	if f.opts.LongLine > 0 {

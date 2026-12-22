@@ -78,9 +78,12 @@ func (m *Model) agentLines(name string) []string {
 func (m *Model) meterModel(cfg *config.Config, def agent.Definition) {
 	ref := cmp.Or(m.params.Model, def.ModelRef(cfg))
 	m.reducer.meter.Model, m.reducer.meter.Window = "", 0
-	if _, err := cfg.ResolveModel(ref); err == nil {
+	provider := ""
+	if resolved, err := cfg.ResolveModel(ref); err == nil {
 		m.reducer.meter.Model, m.reducer.meter.Window = sanitize(ref), cfg.ContextWindow(ref)
+		provider = sanitize(resolved.ProviderName)
 	}
+	m.reducer.showProvider(provider)
 }
 
 func (m *Model) agentList(c *agent.Catalog) []string {

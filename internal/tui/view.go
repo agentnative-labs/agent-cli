@@ -106,5 +106,11 @@ func (m *Model) infoLine() string {
 	if meter, level := contextMeter(m.reducer.meter); meter != "" {
 		line += dim.Render(separator) + meterStyles[level].Render(meter)
 	}
+	// Plan usage goes first on a narrow terminal: it is left out rather than cut.
+	if plan := planUsage(m.reducer.plan.windows, m.clock()); plan != "" {
+		if full := line + dim.Render(separator) + plan; m.width <= 0 || lipgloss.Width(full) <= m.width {
+			line = full
+		}
+	}
 	return fitWidth(m.width, line)
 }

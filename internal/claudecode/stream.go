@@ -69,12 +69,15 @@ const (
 	EventReply
 	// EventInterrupted marks a turn ended by a requested interrupt.
 	EventInterrupted
+	// EventPlanUsage carries the plan usage windows of a rate_limit_event in Windows.
+	EventPlanUsage
 )
 
 type Event struct {
-	Kind  EventKind
-	Text  string
-	Usage *llm.Usage
+	Kind    EventKind
+	Text    string
+	Usage   *llm.Usage
+	Windows []llm.PlanWindow
 }
 
 // Sink receives events from the goroutine that calls Run.
@@ -133,14 +136,12 @@ type streamLine struct {
 	Message *struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
-	RateLimit *struct {
-		Status   string `json:"status"`
-		ResetsAt int64  `json:"resetsAt"`
-	} `json:"rate_limit_info"`
-	Result         string   `json:"result"`
-	IsError        bool     `json:"is_error"`
-	Errors         []string `json:"errors"`
-	StartupFailure string   `json:"startup_failure_reason"`
+	// RateLimit is raw so its undocumented fields cannot fail the whole line.
+	RateLimit      json.RawMessage `json:"rate_limit_info"`
+	Result         string          `json:"result"`
+	IsError        bool            `json:"is_error"`
+	Errors         []string        `json:"errors"`
+	StartupFailure string          `json:"startup_failure_reason"`
 	// UUID and IsReplay mark a user line Claude Code hands to the model; CommandUUID and
 	// State are a command_lifecycle line's.
 	UUID        string `json:"uuid"`
@@ -160,6 +161,7 @@ type parser struct {
 	// ctx is the run's; Claude Code can still echo a tool result while it is being stopped.
 	ctx    context.Context
 	sink   Sink
+	now    func() time.Time
 	server string
 	result *streamLine
 	// connected means an init line reported the tool server connected.
@@ -180,7 +182,7 @@ type parser struct {
 
 // newParser makes pending ready, since a tool_use block may arrive before any message_start.
 func newParser(ctx context.Context, sink Sink, onConnected func()) *parser {
-	return &parser{ctx: ctx, sink: sink, server: ServerName, onConnected: onConnected, pending: map[string]bool{}}
+	return &parser{ctx: ctx, sink: sink, now: time.Now, server: ServerName, onConnected: onConnected, pending: map[string]bool{}}
 }
 
 // read consumes stdout to EOF. Lines can be far longer than a Scanner allows,
@@ -221,9 +223,7 @@ func (p *parser) handle(data []byte) error {
 			p.toolResults(l)
 		}
 	case lineRateLimit:
-		if l.RateLimit != nil && l.RateLimit.Status != rateLimitAllowed {
-			p.sink(Event{Kind: EventRateLimit, Text: fmt.Sprintf("Claude Code rate limit status %s, resets at %s", l.RateLimit.Status, resetTime(l.RateLimit.ResetsAt))})
-		}
+		p.rateLimit(l.RateLimit)
 	case lineResult:
 		p.result = &l
 	}

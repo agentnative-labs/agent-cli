@@ -71,6 +71,8 @@ type Meter struct {
 	Model   string
 	Window  int
 	Profile string
+	// Provider is the config name of Model's provider; only its plan usage is shown.
+	Provider string
 }
 
 // Options configure a chat. A conversation to resume is passed in the run params.
@@ -113,14 +115,7 @@ func contextMeter(m Meter) (string, meterLevel) {
 		return meterPrefix + compactCount(used), meterNormal
 	}
 	pct := used * percentMax / m.Window
-	level := meterNormal
-	switch {
-	case pct >= meterCriticalPercent:
-		level = meterCritical
-	case pct >= meterWarnPercent:
-		level = meterWarn
-	}
-	return fmt.Sprintf("%s%d%% %s/%s", meterPrefix, min(pct, percentMax), compactCount(used), compactCount(m.Window)), level
+	return fmt.Sprintf("%s%d%% %s/%s", meterPrefix, min(pct, percentMax), compactCount(used), compactCount(m.Window)), percentLevel(pct)
 }
 
 // compactCount keeps one decimal above 999, truncated so 999,999 never shows as 1000.0k.

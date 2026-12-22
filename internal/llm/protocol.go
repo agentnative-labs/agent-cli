@@ -40,6 +40,8 @@ type protocol struct {
 	parse       func(*bufio.Reader, func(Delta)) (Response, error)
 	statusError func(code int, body []byte) error
 	retryStatus func(code int, retryAfter time.Duration) bool
+	// planUsage reads plan usage windows from response headers; nil when the protocol has none.
+	planUsage func(h http.Header, now time.Time) []PlanWindow
 }
 
 func protocolFor(name string) (protocol, error) {
@@ -47,7 +49,7 @@ func protocolFor(name string) (protocol, error) {
 	case ProtocolChatCompletions:
 		return protocol{path: pathChatCompletions, encode: encodeChat, parse: parseStream, statusError: chatStatusError, retryStatus: chatRetryStatus}, nil
 	case ProtocolResponses:
-		return protocol{path: pathResponses, encode: encodeResponses, parse: parseResponses, statusError: responsesStatusError, retryStatus: responsesRetryStatus}, nil
+		return protocol{path: pathResponses, encode: encodeResponses, parse: parseResponses, statusError: responsesStatusError, retryStatus: responsesRetryStatus, planUsage: headerPlanUsage}, nil
 	}
 	return protocol{}, fmt.Errorf("unknown provider protocol %q", name)
 }

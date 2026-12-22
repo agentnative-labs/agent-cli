@@ -86,6 +86,10 @@ func (r *run) claude(ctx context.Context, provider string, p claudecode.Params) 
 			r.bridged = append(r.bridged, llm.Message{Role: llm.RoleAssistant, Content: ev.Text})
 			return
 		}
+		if ev.Kind == claudecode.EventPlanUsage {
+			r.emit(Event{Kind: EventPlanUsage, Provider: provider, Windows: ev.Windows})
+			return
+		}
 		if ev.Kind == claudecode.EventRateLimit && r.Loader != nil && !r.Loader.Changed(ev.Text) {
 			return
 		}

@@ -240,9 +240,9 @@ func (c *Changes) Reviewed(runID string) (Review, bool) {
 	return r, true
 }
 
-// Forget drops the run's state and releases its pinned tree. It runs after the run, whose
-// context may be cancelled, so it uses its own.
-func (c *Changes) Forget(runID string) {
+// Forget drops the run's state and releases its pinned tree. ctx bounds the wait for the
+// store; a pin left behind is harmless.
+func (c *Changes) Forget(ctx context.Context, runID string) {
 	c.mu.Lock()
 	rev, ok := c.runs[runID]
 	delete(c.runs, runID)
@@ -253,6 +253,6 @@ func (c *Changes) Forget(runID string) {
 	rev.mu.Lock()
 	defer rev.mu.Unlock()
 	if rev.pinned {
-		_ = c.Store.Unpin(context.Background(), c.Root, runID)
+		_ = c.Store.Unpin(ctx, c.Root, runID)
 	}
 }

@@ -41,8 +41,12 @@ func (s *Store) Baseline(ctx context.Context, root string) (tree string, ok bool
 // SetBaseline makes tree the project's last reviewed tree.
 func (s *Store) SetBaseline(ctx context.Context, root, tree string) error {
 	return s.with(ctx, root, true, func(ctx context.Context, p repo, _ bool) error {
-		return p.run(ctx, nil, nil, "update-ref", baselineRef, tree)
+		return p.setBaseline(ctx, tree)
 	})
+}
+
+func (p repo) setBaseline(ctx context.Context, tree string) error {
+	return p.run(ctx, nil, nil, "update-ref", baselineRef, tree)
 }
 
 // AdvanceBaseline moves the baseline to tree only while it still equals expected, so two

@@ -43,6 +43,12 @@ The `agent` tool takes `agent`, `prompt`, an optional `model` (one of the aliase
 
 In the chat, code does not end a turn unreviewed. The gate is active when the primary agent can call at least one review agent through the `agent` tool (an agent with `review: true` in its callable list) and review tracking works; headless `run`, subagents and agents without a callable reviewer are never gated. It takes a snapshot when the turn starts and another when the agent would end it. When the tree changed during the turn and differs from the review baseline, the agent is asked through the queued message path to run a review agent on the listed files, and the turn continues. A reviewer that receives every changed file moves the baseline, so the next check passes. The gate guarantees one review per changed turn; once a reviewer run finished without error and read the changes it stays silent (a failed run, or one that never called `changes`, still counts against the cap but not as a review), and whether a later correction is reviewed again is the agent's call. At most `limits.max_reviews` (default 3) reviewer runs start per user message; further calls to a review agent are refused with an error. When the agent ends without having run a reviewer, the turn ends with a warning and the user decides (review by hand, or `/reviewed`, see [Review gate](chat.md#review-gate)).
 
+The reviewer sees what agent runs changed since the last review:
+
+- Changes made outside agent runs (your edits, a formatter, `git pull`, a branch switch) are accepted when the next top-level run starts, headless `run` included, as long as no agent work is waiting for a review. They are never shown to a reviewer.
+- Unreviewed agent work carries over to the next run, also after a cancelled, failed or killed run. While it waits, nothing is accepted automatically, so edits you make in that time are part of the next review. A complete review or `/reviewed` ends this.
+- A review agent started directly with `agent-cli run --agent reviewer` is a top-level run too: through `changes` it sees only agent work still waiting for a review.
+
 To set it up, give a user-level agent `review: true` and `changes` in its `tools`, and list it in the primary agent's `agent(...)` entry:
 
 ```markdown

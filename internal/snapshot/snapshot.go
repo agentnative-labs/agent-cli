@@ -142,20 +142,26 @@ func (s *Store) with(ctx context.Context, root string, init bool, fn func(contex
 // Take snapshots the tree at root and returns the git tree id.
 func (s *Store) Take(ctx context.Context, root string) (tree string, err error) {
 	err = s.with(ctx, root, true, func(ctx context.Context, p repo, _ bool) error {
-		if err := p.writeExcludes(); err != nil {
-			return err
-		}
-		if err := s.updateIndex(ctx, p); err != nil {
-			return err
-		}
-		out, err := p.output(ctx, "write-tree")
-		tree = string(bytes.TrimSpace(out))
-		if err == nil {
-			p.pruneDaily(ctx)
-		}
+		tree, err = s.take(ctx, p)
 		return err
 	})
 	return tree, err
+}
+
+// take is Take under a lock the caller holds.
+func (s *Store) take(ctx context.Context, p repo) (string, error) {
+	if err := p.writeExcludes(); err != nil {
+		return "", err
+	}
+	if err := s.updateIndex(ctx, p); err != nil {
+		return "", err
+	}
+	out, err := p.output(ctx, "write-tree")
+	if err != nil {
+		return "", err
+	}
+	p.pruneDaily(ctx)
+	return string(bytes.TrimSpace(out)), nil
 }
 
 func (s *Store) timeout() time.Duration {

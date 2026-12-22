@@ -14,6 +14,7 @@ import (
 	"github.com/semiherdogan/agent-cli/internal/config"
 	"github.com/semiherdogan/agent-cli/internal/llm"
 	"github.com/semiherdogan/agent-cli/internal/session"
+	"github.com/semiherdogan/agent-cli/internal/snapshot"
 	"github.com/semiherdogan/agent-cli/internal/tool"
 	"github.com/semiherdogan/agent-cli/internal/toollog"
 )
@@ -82,6 +83,8 @@ type run struct {
 	// bridged holds the delivered messages and replies of an interactive Claude Code
 	// process in the order they happened.
 	bridged []llm.Message
+	// tracked is a top-level run's hold on the snapshot store; nil while reviews are not tracked.
+	tracked *snapshot.Run
 }
 
 // Run appends the prompt to the conversation and loops model and tools until the
@@ -109,13 +112,13 @@ func Run(ctx context.Context, p RunParams) (string, error) {
 		// Before any tool runs, so the first baseline cannot include this run's own edits.
 		if p.ParentRunID == "" {
 			r.trackReviews(ctx)
-			r.startGate(ctx)
+			r.startGate()
 		}
 		text, err = r.dispatch(ctx)
 	}
 	// A subagent's review is read and forgotten by runSubagent once it returns.
 	if p.ParentRunID == "" {
-		forgetReview(r.Tools, r.id)
+		r.endReviews(ctx)
 	}
 	ev := Event{Kind: EventRunFinished, DurationMS: durationMS(start)}
 	if err != nil {

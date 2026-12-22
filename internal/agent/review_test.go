@@ -17,7 +17,8 @@ import (
 const reviewerModel = "model-r"
 
 // newReviewHarness gives the parent a reviewer subagent with the changes and write tools
-// over a project whose baseline is the state of files.
+// over a project whose baseline is the state of files. An earlier run died without ending,
+// so files the test then writes count as unreviewed agent work and are not absorbed.
 func newReviewHarness(t *testing.T, review bool, files map[string]string) (*harness, *tool.Changes, string) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
@@ -28,14 +29,12 @@ func newReviewHarness(t *testing.T, review bool, files map[string]string) (*harn
 	changes := &tool.Changes{Store: &snapshot.Store{StateDir: filepath.Join(t.TempDir(), "state")}, Root: h.dir}
 	h.params.Tools = tool.NewRegistry(h.probe, tool.Write{Cwd: h.dir}, changes)
 	writeFiles(t, h.dir, files)
-	base, err := changes.Store.Take(context.Background(), h.dir)
-	if err == nil {
-		err = changes.Store.SetBaseline(context.Background(), h.dir, base)
-	}
+	killed, err := changes.Store.BeginRun(context.Background(), h.dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return h, changes, base
+	killed.Release()
+	return h, changes, killed.Tree
 }
 
 func changesCall(id, path string) llmtest.Handler {

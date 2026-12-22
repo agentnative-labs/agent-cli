@@ -72,7 +72,7 @@ func TestChangesListsAndDiffs(t *testing.T) {
 	if !ok || !rev.Complete || rev.From != base || rev.Tree == base {
 		t.Fatalf("review %+v %v", rev, ok)
 	}
-	c.Forget("RUN1")
+	c.Forget(context.Background(), "RUN1")
 	if _, ok := c.Reviewed("RUN1"); ok {
 		t.Fatal("forgotten run still reported")
 	}

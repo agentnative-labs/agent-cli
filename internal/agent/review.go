@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
-	"github.com/semiherdogan/agent-cli/internal/snapshot"
 	"github.com/semiherdogan/agent-cli/internal/tool"
 )
 
@@ -17,6 +17,8 @@ const (
 	// maxListedUnreviewed bounds the file names in a warning; the rest are counted.
 	maxListedUnreviewed = 10
 	moreUnreviewed      = " and %d more"
+	// cancelledEndTimeout bounds closing each cancelled run (a reviewer subagent and the top-level run get one each, about 4 s at worst), since the user may be waiting to quit.
+	cancelledEndTimeout = 2 * time.Second
 )
 
 // reviewTracker is the process's changes tool, nil when the registry has none.
@@ -32,46 +34,72 @@ func reviewTracker(reg *tool.Registry) *tool.Changes {
 	return c
 }
 
-// ensureBaseline gives the project a review baseline when it has none: the tree as it is
-// now, before the run changes anything.
-func ensureBaseline(ctx context.Context, store *snapshot.Store, root string) error {
-	if _, ok, err := store.Baseline(ctx, root); err != nil || ok {
-		return err
-	}
-	tree, err := store.Take(ctx, root)
-	if err != nil {
-		return err
-	}
-	return store.SetBaseline(ctx, root, tree)
-}
-
-// trackReviews ensures the baseline at the start of a top-level run. Any failure turns
-// tracking off for the process with one warning, so a project git cannot snapshot does
-// not slow down or interrupt every run.
+// trackReviews opens a top-level run in the store, which takes the start tree and accepts
+// changes made outside agent runs. Any failure turns tracking off for the process with one
+// warning, so a project git cannot snapshot does not slow down or interrupt every run.
 func (r *run) trackReviews(ctx context.Context) {
 	c := reviewTracker(r.Tools)
-	if c == nil || c.Store.Disabled() != nil {
+	if c == nil {
 		return
 	}
-	if err := ensureBaseline(ctx, c.Store, c.Root); err != nil {
+	if c.Store.Disabled() != nil {
+		// Still marked, or a later run of another process would accept this one's edits.
+		if ctx.Err() == nil {
+			c.Store.MarkPending(c.Root)
+		}
+		return
+	}
+	tracked, err := c.Store.BeginRun(ctx, c.Root)
+	if err != nil {
+		r.stopTracking(ctx, c, err)
+		return
+	}
+	r.tracked = tracked
+}
+
+// endReviews closes what trackReviews opened, also after a cancelled run, whose changes
+// must stay marked as unreviewed. Running out of cancelledEndTimeout is no failure of the
+// project: the marker stays set and tracking stays on.
+func (r *run) endReviews(ctx context.Context) {
+	c := reviewTracker(r.Tools)
+	if c == nil {
+		return
+	}
+	// One deadline for unpinning and ending, so a cancelled run waits for it only once.
+	ctx, cancel := closingContext(ctx)
+	defer cancel()
+	c.Forget(ctx, r.id)
+	if r.tracked == nil {
+		return
+	}
+	// Tracking went off during the run: without this the hold would last as long as the process.
+	if c.Store.Disabled() != nil {
+		r.tracked.Release()
+		return
+	}
+	if err := c.Store.EndRun(ctx, r.tracked); err != nil {
 		r.stopTracking(ctx, c, err)
 	}
 }
 
+// closingContext is for the store work after a run, which must happen also when ctx is
+// cancelled and then gets cancelledEndTimeout.
+func closingContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	detached := context.WithoutCancel(ctx)
+	if ctx.Err() == nil {
+		return detached, func() {}
+	}
+	return context.WithTimeout(detached, cancelledEndTimeout)
+}
+
 // stopTracking turns tracking off for the process after a snapshot error, warning once.
 func (r *run) stopTracking(ctx context.Context, c *tool.Changes, err error) {
-	// A cancelled run says nothing about the project.
+	// A cancelled run, or a cancelled run's short end, says nothing about the project.
 	if ctx.Err() != nil {
 		return
 	}
 	if c.Store.Disable(err) {
 		r.emit(Event{Kind: EventWarning, Text: fmt.Sprintf(trackingOffWarning, err)})
-	}
-}
-
-func forgetReview(reg *tool.Registry, runID string) {
-	if c := reviewTracker(reg); c != nil {
-		c.Forget(runID)
 	}
 }
 
@@ -82,7 +110,11 @@ func (r *run) finishReview(ctx context.Context, def Definition, runID string, ru
 	if c == nil {
 		return
 	}
-	defer c.Forget(runID)
+	defer func() {
+		ctx, cancel := closingContext(ctx)
+		defer cancel()
+		c.Forget(ctx, runID)
+	}()
 	if !def.Review || runErr != nil {
 		return
 	}

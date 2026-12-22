@@ -59,30 +59,21 @@ func (g *reviewGate) begin(limit int) bool {
 	return true
 }
 
-// startGate arms the gate for the chat's top-level run when snapshots work and the agent
-// can call a reviewer; it takes the tree the run starts from.
-func (r *run) startGate(ctx context.Context) {
-	if !r.Interactive || r.ParentRunID != "" || !r.allowed[tool.AgentName] {
-		return
-	}
-	c := reviewTracker(r.Tools)
-	if c == nil || c.Store.Disabled() != nil {
+// startGate arms the gate for the chat's top-level run when trackReviews took the start
+// tree and the agent can call a reviewer.
+func (r *run) startGate() {
+	if !r.Interactive || r.tracked == nil || !r.allowed[tool.AgentName] {
 		return
 	}
 	reviewers := r.reviewAgents()
 	if len(reviewers) == 0 {
 		return
 	}
-	tree, err := c.Store.Take(ctx, c.Root)
-	if err != nil {
-		r.stopTracking(ctx, c, err)
-		return
-	}
 	// The nudge goes through the inbox, so a run without one gets a private inbox.
 	if r.Inbox == nil {
 		r.Inbox = &Inbox{}
 	}
-	r.gate = &reviewGate{changes: c, reviewers: reviewers, start: tree}
+	r.gate = &reviewGate{changes: reviewTracker(r.Tools), reviewers: reviewers, start: r.tracked.Tree}
 }
 
 // reviewAgents are the callable agents whose review moves the baseline.
@@ -174,23 +165,5 @@ func MarkReviewed(ctx context.Context, reg *tool.Registry) (int, error) {
 	if err := c.Store.Disabled(); err != nil {
 		return 0, fmt.Errorf(trackingOffWarning, err)
 	}
-	tree, err := c.Store.Take(ctx, c.Root)
-	if err != nil {
-		return 0, err
-	}
-	base, ok, err := c.Store.Baseline(ctx, c.Root)
-	if err != nil {
-		return 0, err
-	}
-	n := 0
-	if ok {
-		changes, err := c.Store.Diff(ctx, c.Root, base, tree)
-		if err != nil {
-			return 0, err
-		}
-		if n = len(changes); n == 0 {
-			return 0, nil
-		}
-	}
-	return n, c.Store.SetBaseline(ctx, c.Root, tree)
+	return c.Store.Accept(ctx, c.Root)
 }

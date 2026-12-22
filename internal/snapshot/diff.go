@@ -49,16 +49,20 @@ func (c Change) Paths() []string {
 }
 
 // Diff lists every file that differs between the trees from and to, with renames detected.
-func (s *Store) Diff(ctx context.Context, root, from, to string) ([]Change, error) {
+func (s *Store) Diff(ctx context.Context, root, from, to string) (changes []Change, err error) {
 	if from == to {
 		return nil, nil
 	}
-	var out []byte
-	err := s.with(ctx, root, false, func(ctx context.Context, p repo, _ bool) error {
-		var err error
-		out, err = p.output(ctx, "diff-tree", "-r", "-z", "-M", "--name-status", from, to)
+	err = s.with(ctx, root, false, func(ctx context.Context, p repo, _ bool) error {
+		changes, err = p.diff(ctx, from, to)
 		return err
 	})
+	return changes, err
+}
+
+// diff is Diff under a lock the caller holds.
+func (p repo) diff(ctx context.Context, from, to string) ([]Change, error) {
+	out, err := p.output(ctx, "diff-tree", "-r", "-z", "-M", "--name-status", from, to)
 	if err != nil {
 		return nil, err
 	}

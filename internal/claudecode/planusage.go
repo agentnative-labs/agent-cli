@@ -37,11 +37,11 @@ type usageWindow struct {
 }
 
 // rateLimitUsage is the plan usage part of the same payload. UnifiedWindows is
-// undocumented, so the single window named by RateLimitType is the fallback.
+// undocumented, so it stays raw and the single window named by RateLimitType is the fallback.
 type rateLimitUsage struct {
 	usageWindow
-	RateLimitType  json.RawMessage            `json:"rateLimitType"`
-	UnifiedWindows map[string]json.RawMessage `json:"unifiedWindows"`
+	RateLimitType  json.RawMessage `json:"rateLimitType"`
+	UnifiedWindows json.RawMessage `json:"unifiedWindows"`
 }
 
 // rateLimit decodes the warning and the plan usage separately, so a change in the
@@ -73,16 +73,19 @@ func planWindows(info json.RawMessage, now time.Time) []llm.PlanWindow {
 			out = append(out, pw)
 		}
 	}
-	if u.UnifiedWindows == nil {
+	var unified map[string]json.RawMessage
+	if json.Unmarshal(u.UnifiedWindows, &unified) == nil {
+		for name := range windowMinutes {
+			var w usageWindow
+			if json.Unmarshal(unified[name], &w) == nil {
+				add(name, w)
+			}
+		}
+	}
+	if len(out) == 0 {
 		var name string
 		if json.Unmarshal(u.RateLimitType, &name) == nil {
 			add(name, u.usageWindow)
-		}
-	}
-	for name := range windowMinutes {
-		var w usageWindow
-		if json.Unmarshal(u.UnifiedWindows[name], &w) == nil {
-			add(name, w)
 		}
 	}
 	sort.Slice(out, func(a, b int) bool { return out[a].Minutes < out[b].Minutes })

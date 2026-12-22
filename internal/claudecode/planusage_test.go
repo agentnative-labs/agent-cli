@@ -80,10 +80,56 @@ func TestPlanUsageSingleWindowFallback(t *testing.T) {
 	}
 }
 
-func TestPlanUsageUnknownWindowsOnly(t *testing.T) {
-	c := parseLines(t, `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","rateLimitType":"five_hour","utilization":0.1,"unifiedWindows":{"overage":{"utilization":0.2,"resetsAt":1}}}}`)
-	if got := c.windows(); len(got) != 0 {
-		t.Fatalf("windows = %+v", got)
+func TestPlanUsageFallbackFromUnusableUnifiedWindows(t *testing.T) {
+	cases := []struct{ name, unified string }{
+		{"array", `[{"utilization":0.9}]`},
+		{"string", `"five_hour"`},
+		{"number", `7`},
+		{"empty object", `{}`},
+		{"ignored names only", `{"overage":{"utilization":0.2,"resetsAt":1}}`},
+		{"unreadable known window", `{"five_hour":{"utilization":"x"}}`},
+		{"null", `null`},
+	}
+	want := [][]llm.PlanWindow{{{Minutes: 300, UsedPercent: 50, ResetsAt: time.Unix(fiveHourReset, 0)}}}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := parseLines(t, `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","rateLimitType":"five_hour","utilization":0.5,"resetsAt":1797935400,"unifiedWindows":`+tc.unified+`}}`)
+			if got := c.windows(); !reflect.DeepEqual(got, want) {
+				t.Fatalf("windows = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestPlanUsageUnifiedWindowsBeatFallback(t *testing.T) {
+	cases := []struct {
+		name, unified, utilization string
+		want                       llm.PlanWindow
+	}{
+		{"other window only", `{"seven_day":{"utilization":0.25,"resetsAt":1798383600}}`, "0.5",
+			llm.PlanWindow{Minutes: 10080, UsedPercent: 25, ResetsAt: time.Unix(weekReset, 0)}},
+		{"same window", `{"five_hour":{"utilization":0.1,"resetsAt":1797935400}}`, "0.9",
+			llm.PlanWindow{Minutes: 300, UsedPercent: 10, ResetsAt: time.Unix(fiveHourReset, 0)}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := parseLines(t, `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","rateLimitType":"five_hour","utilization":`+tc.utilization+
+				`,"resetsAt":1797935400,"unifiedWindows":`+tc.unified+`}}`)
+			if got := c.windows(); !reflect.DeepEqual(got, [][]llm.PlanWindow{{tc.want}}) {
+				t.Fatalf("windows = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRateLimitInfoNotAnObject(t *testing.T) {
+	c := parseLines(t,
+		`{"type":"rate_limit_event","rate_limit_info":[]}`,
+		`{"type":"rate_limit_event","rate_limit_info":"x"}`,
+		`{"type":"rate_limit_event","rate_limit_info":7}`,
+	)
+	if len(c.events) != 0 {
+		t.Fatalf("events %+v", c.events)
 	}
 }
 

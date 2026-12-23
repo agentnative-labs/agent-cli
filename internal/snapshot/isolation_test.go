@@ -57,6 +57,13 @@ func TestUserRepositoryUntouched(t *testing.T) {
 	if got := changed(t, s, root, first, second); !slices.Equal(got, []string{"modified tracked.txt"}) {
 		t.Fatalf("changes %q", got)
 	}
+	project := digestTree(t, root)
+	if got := mix(t, s, root, first, second, []Change{{Path: "tracked.txt", Status: StatusModified}}); got != first {
+		t.Fatalf("mixed %s, want %s", got, first)
+	}
+	if after := digestTree(t, root); !maps.Equal(project, after) {
+		t.Fatal("Mix changed the user's project")
+	}
 	if after := digestTree(t, gitDir); !maps.Equal(before, after) {
 		t.Fatal("the user's .git changed")
 	}

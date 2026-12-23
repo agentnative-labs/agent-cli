@@ -55,6 +55,24 @@ func callChanges(t *testing.T, c *Changes, runID, path string) Result {
 	return NewRegistry(c).Run(context.Background(), ChangesName, Call{RunID: runID, Args: b})
 }
 
+// wantUnopened checks which of the changed files the run did not open.
+func wantUnopened(t *testing.T, c *Changes, runID string, changed int, want ...string) {
+	t.Helper()
+	rev, ok := c.Reviewed(runID)
+	var got []string
+	for _, ch := range rev.Unopened {
+		got = append(got, ch.Path)
+	}
+	if !ok || rev.Changed != changed || !slices.Equal(got, want) {
+		t.Fatalf("unopened %q of %d (%v), want %q of %d", got, rev.Changed, ok, want, changed)
+	}
+}
+
+func recordRead(c *Changes, runID, cwd, path string) {
+	b, _ := json.Marshal(readArgs{Path: path})
+	c.RecordRead(runID, cwd, b)
+}
+
 func TestChangesListsAndDiffs(t *testing.T) {
 	c, root := newChanges(t, map[string]string{"a.txt": "one\n", "gone.txt": "x\n"})
 	base := setBaseline(t, c)
@@ -69,9 +87,10 @@ func TestChangesListsAndDiffs(t *testing.T) {
 		}
 	}
 	rev, ok := c.Reviewed("RUN1")
-	if !ok || !rev.Complete || rev.From != base || rev.Tree == base {
+	if !ok || rev.From != base || rev.Tree == base {
 		t.Fatalf("review %+v %v", rev, ok)
 	}
+	wantUnopened(t, c, "RUN1", 3)
 	c.Forget(context.Background(), "RUN1")
 	if _, ok := c.Reviewed("RUN1"); ok {
 		t.Fatal("forgotten run still reported")
@@ -88,9 +107,7 @@ func TestChangesTooLargeAndPerPath(t *testing.T) {
 	if res.IsError || !strings.Contains(res.Text, "added big.txt\nmodified small.txt\n") || !strings.Contains(res.Text, "call changes with path") || strings.Contains(res.Text, "@@") {
 		t.Fatalf("listing:\n%.500s", res.Text)
 	}
-	if rev, _ := c.Reviewed("R"); rev.Complete || !slices.Equal(rev.Missing, []string{"big.txt", "small.txt"}) {
-		t.Fatalf("review %+v", rev)
-	}
+	wantUnopened(t, c, "R", 2, "big.txt", "small.txt")
 
 	// Later edits are not seen: the run keeps the tree of its first call.
 	writeProject(t, root, map[string]string{"small.txt": "u\n", "later.txt": "l\n"})
@@ -101,38 +118,94 @@ func TestChangesTooLargeAndPerPath(t *testing.T) {
 	if res = callChanges(t, c, "R", "later.txt"); !strings.Contains(res.Text, "has not changed") {
 		t.Fatalf("later.txt: %s", res.Text)
 	}
-	if rev, _ := c.Reviewed("R"); rev.Complete || !slices.Equal(rev.Missing, []string{"big.txt"}) {
-		t.Fatalf("review %+v", rev)
-	}
+	wantUnopened(t, c, "R", 2, "big.txt")
 	res = callChanges(t, c, "R", "./big.txt")
-	if res.IsError || !strings.Contains(res.Text, "was cut") || !strings.Contains(res.Text, "/reviewed") || len(res.Text) > changesMaxOutput+300 {
+	if res.IsError || !strings.Contains(res.Text, "was cut; read the file") || len(res.Text) > changesMaxOutput+300 {
 		t.Fatalf("big.txt: %d bytes", len(res.Text))
 	}
-	// A cut diff was not seen in full, so the file stays missing.
-	if rev, _ := c.Reviewed("R"); rev.Complete || !slices.Equal(rev.Missing, []string{"big.txt"}) {
-		t.Fatalf("review %+v", rev)
+	// A cut diff counts: its note sends the reviewer to the file.
+	wantUnopened(t, c, "R", 2)
+}
+
+func TestChangesCountsReads(t *testing.T) {
+	c, root := newChanges(t, map[string]string{"gone.txt": "x\n", "old.txt": "a file long enough to be recognised as renamed\n"})
+	c.maxListed = 6
+	if err := os.Mkdir(filepath.Join(root, "sub"), 0o755); err != nil {
+		t.Fatal(err)
 	}
+	setBaseline(t, c)
+	for _, rel := range []string{"gone.txt", "old.txt"} {
+		if err := os.Remove(filepath.Join(root, rel)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// One file more than the listing holds, so the full diff is never returned.
+	writeProject(t, root, map[string]string{"abs.txt": "1\n", "early.txt": "2\n", "new.txt": "a file long enough to be recognised as renamed\n",
+		"sub/rel.txt": "3\n", "sub/link.txt": "4\n", "sub/other.txt": "5\n"})
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(root, link); err != nil {
+		t.Fatal(err)
+	}
+
+	recordRead(c, "R", root, "early.txt")
+	if _, ok := c.Reviewed("R"); ok {
+		t.Fatal("a read alone passed for a review")
+	}
+	callChanges(t, c, "R", "")
+	wantUnopened(t, c, "R", 7, "abs.txt", "new.txt", "sub/link.txt", "sub/other.txt", "sub/rel.txt")
+	recordRead(c, "R", root, filepath.Join(root, "abs.txt"))
+	recordRead(c, "R", root, "./sub/../new.txt")
+	recordRead(c, "R", filepath.Join(root, "sub"), "rel.txt")
+	recordRead(c, "R", filepath.Join(link, "sub"), "link.txt")
+	recordRead(c, "OTHER", root, "sub/other.txt")
+	wantUnopened(t, c, "R", 7, "sub/other.txt")
 }
 
 func TestChangesListingCap(t *testing.T) {
-	c, root := newChanges(t, map[string]string{})
+	c, root := newChanges(t, map[string]string{"z.txt": "z\n"})
 	c.maxListed = 2
 	setBaseline(t, c)
 	writeProject(t, root, map[string]string{"a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n"})
+	if err := os.Remove(filepath.Join(root, "z.txt")); err != nil {
+		t.Fatal(err)
+	}
 
 	res := callChanges(t, c, "R", "")
-	if res.IsError || !strings.Contains(res.Text, "(3 files)") || !strings.Contains(res.Text, "added b.txt\nand 1 more files;") ||
+	if res.IsError || !strings.Contains(res.Text, "(4 files)") || !strings.Contains(res.Text, "added b.txt\n\nOnly the first 2 files are listed, 2 more are not.") ||
+		!strings.Contains(res.Text, "Open each listed file: call changes with path") || !strings.Contains(res.Text, "next review round") || !strings.Contains(res.Text, "/reviewed") ||
 		strings.Contains(res.Text, "c.txt") || strings.Contains(res.Text, "@@") {
 		t.Fatalf("listing:\n%s", res.Text)
 	}
-	for _, path := range []string{"a.txt", "b.txt", "c.txt"} {
+	for _, path := range []string{"a.txt", "b.txt"} {
 		if res := callChanges(t, c, "R", path); res.IsError || !strings.Contains(res.Text, "@@") {
 			t.Fatalf("%s: %s", path, res.Text)
 		}
 	}
-	if rev, _ := c.Reviewed("R"); rev.Complete || !slices.Equal(rev.Missing, []string{"c.txt"}) {
-		t.Fatalf("review %+v", rev)
+	// The listing did not show the deleted z.txt, so it does not count either.
+	wantUnopened(t, c, "R", 4, "c.txt", "z.txt")
+}
+
+func TestChangesDeletedFileNeedsListing(t *testing.T) {
+	c, root := newChanges(t, map[string]string{"a.txt": "a\n", "gone.txt": "x\n"})
+	setBaseline(t, c)
+	writeProject(t, root, map[string]string{"a.txt": "b\n"})
+	if err := os.Remove(filepath.Join(root, "gone.txt")); err != nil {
+		t.Fatal(err)
 	}
+	callChanges(t, c, "R", "a.txt")
+	wantUnopened(t, c, "R", 2, "gone.txt")
+
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if res := c.Run(cancelled, Call{RunID: "R", Args: json.RawMessage(`{}`)}); !res.IsError {
+		t.Fatalf("listing with a cancelled context: %s", res.Text)
+	}
+	wantUnopened(t, c, "R", 2, "gone.txt")
+
+	if res := callChanges(t, c, "R", "gone.txt"); res.IsError || !strings.Contains(res.Text, "-x\n") {
+		t.Fatalf("gone.txt: %s", res.Text)
+	}
+	wantUnopened(t, c, "R", 2)
 }
 
 func TestChangesWithoutBaselineOrGit(t *testing.T) {
@@ -143,9 +216,7 @@ func TestChangesWithoutBaselineOrGit(t *testing.T) {
 	if base, ok, err := c.Store.Baseline(context.Background(), root); !ok || err != nil {
 		t.Fatalf("no baseline after the first call: %s %v", base, err)
 	}
-	if rev, ok := c.Reviewed("R"); !ok || !rev.Complete {
-		t.Fatalf("review %+v", rev)
-	}
+	wantUnopened(t, c, "R", 0)
 	// A call outside a run is answered but not remembered.
 	writeProject(t, root, map[string]string{"a.txt": "b\n"})
 	if res := callChanges(t, c, "", ""); !strings.Contains(res.Text, "modified a.txt") {

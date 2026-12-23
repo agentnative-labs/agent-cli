@@ -373,6 +373,7 @@ func (r *run) runTool(ctx context.Context, c llm.ToolCall) tool.Result {
 		res = r.runSubagent(ctx, c.ID, args)
 	default:
 		res = r.Tools.Run(ctx, name, tool.Call{Agent: r.Definition.Name, RunID: r.id, Args: args})
+		r.recordRead(name, args, res)
 	}
 	res = noteInterrupt(ctx, res)
 	r.recordUsage(name, res)

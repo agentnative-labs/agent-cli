@@ -16,7 +16,7 @@ import (
 
 const reviewerModel = "model-r"
 
-// newReviewHarness gives the parent a reviewer subagent with the changes and write tools
+// newReviewHarness gives the parent a reviewer subagent with the changes, read and write tools
 // over a project whose baseline is the state of files. An earlier run died without ending,
 // so files the test then writes count as unreviewed agent work and are not absorbed.
 func newReviewHarness(t *testing.T, review bool, files map[string]string) (*harness, *tool.Changes, string) {
@@ -24,10 +24,10 @@ func newReviewHarness(t *testing.T, review bool, files map[string]string) (*harn
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	reviewer := Definition{Name: "reviewer", Description: "reviews", Prompt: "review", Model: "fake/" + reviewerModel,
-		Tools: []string{tool.ChangesName, tool.WriteName}, Review: review}
+		Tools: []string{tool.ChangesName, tool.ReadName, tool.WriteName}, Review: review}
 	h := newSubHarness(t, []string{"reviewer"}, reviewer)
 	changes := &tool.Changes{Store: &snapshot.Store{StateDir: filepath.Join(t.TempDir(), "state")}, Root: h.dir}
-	h.params.Tools = tool.NewRegistry(h.probe, tool.Write{Cwd: h.dir}, changes)
+	h.params.Tools = tool.NewRegistry(h.probe, tool.Read{Cwd: h.dir}, tool.Write{Cwd: h.dir}, changes)
 	writeFiles(t, h.dir, files)
 	killed, err := changes.Store.BeginRun(context.Background(), h.dir)
 	if err != nil {
@@ -97,7 +97,7 @@ func TestReviewerAdvancesToItsTree(t *testing.T) {
 	}
 }
 
-func TestReviewerIncompleteOrFailedKeepsBaseline(t *testing.T) {
+func TestReviewerOpeningNothingOrFailedKeepsBaseline(t *testing.T) {
 	// Each big file's diff fits one path call, both together overflow the listing.
 	big := strings.Repeat("a line of the big file\n", 1200)
 	cases := []struct {
@@ -107,7 +107,7 @@ func TestReviewerIncompleteOrFailedKeepsBaseline(t *testing.T) {
 		warning string
 		moves   bool
 	}{
-		{"too large, listing only", true, []llmtest.Handler{changesCall("r1", ""), llmtest.TextReply("fine")}, "did not receive the diff of big.txt", false},
+		{"too large, listing only", true, []llmtest.Handler{changesCall("r1", ""), llmtest.TextReply("fine")}, "did not open 3 of 3 changed files: big.txt, big2.txt, small.txt; they stay unreviewed", false},
 		{"too large, every path asked", true, []llmtest.Handler{changesCall("r1", ""), changesCall("r2", "big.txt"), changesCall("r3", "big2.txt"), changesCall("r4", "small.txt"), llmtest.TextReply("fine")}, "", true},
 		{"never called changes", true, []llmtest.Handler{llmtest.TextReply("fine")}, "never called changes", false},
 		{"failed run", true, []llmtest.Handler{changesCall("r1", "big.txt"), changesCall("r2", "small.txt"), llmtest.Status(http.StatusBadRequest, nil, `{"error":"bad"}`)}, "", false},

@@ -15,21 +15,22 @@ const (
 	// changesMaxOutput is the bash output cap: a full diff larger than that is not shown at once.
 	changesMaxOutput = bashMaxOutput
 
-	changesDescription = "List the project changes not reviewed yet: every file changed since the last completed review, with the unified diff when it fits. " +
-		"Without arguments it lists all changed files; when the diff is too large it says so, then call it again with path for each listed file. " +
+	changesDescription = "List the project changes not reviewed yet, with the unified diff when it fits. " +
+		"Without arguments it lists all changed files; when the diff is too large it says so, then open each listed file: call this tool again with path, or read the file. " +
+		"Files you do not open stay unreviewed and are listed again in the next review. " +
 		"Every call in one run uses the same snapshot of the project."
 	changesPathDescription = "A changed file as listed, relative to the project root; returns its diff."
 
 	changesHeader    = "Changes since the last review (%d files):\n"
 	changesNone      = "No changes since the last review."
 	changesNewBase   = "No changes since the baseline was created: review tracking for this project started just now."
-	changesTooLarge  = "\nThe diff is too large to show at once; call changes with path for each file above."
+	changesTooLarge  = "\nThe diff is too large to show at once; call changes with path for each file above, or read the file."
 	changesUnchanged = "%s has not changed since the last review."
-	// changesMaxListed caps the listing; a run never receives a file past it.
+	// changesMaxListed caps the listing; files past it stay unreviewed until a later review lists them.
 	changesMaxListed = 300
 
-	changesCut        = "\n[the diff of %s is longer than %d bytes and was cut: it is too large to review through changes, so it does not count as reviewed; the user can accept it with /reviewed after reviewing it another way]"
-	changesMoreFiles  = "and %d more files; too many changes to review through `changes`, review them another way and run /reviewed\n"
+	changesCut        = "\n[the diff of %s is longer than %d bytes and was cut; read the file for the rest]"
+	changesMoreFiles  = "\nOnly the first %d files are listed, %d more are not. Open each listed file: call changes with path for it, or read the file. The rest are listed in the next review round once these are reviewed; the user can accept everything at once with /reviewed.\n"
 	changesOff        = "review tracking is off: %v"
 	changesFailed     = "cannot list the changes: %v"
 	changesLine       = "%s %s\n"
@@ -38,7 +39,7 @@ const (
 
 // Changes shows a run the difference between the project's review baseline and one
 // snapshot taken at the run's first call. One value is shared by every registry of a
-// process, so the agent package can read what each run received.
+// process, so the agent package can read what each run opened.
 type Changes struct {
 	Store *snapshot.Store
 	// Root is the project root the snapshots cover.
@@ -56,17 +57,20 @@ type review struct {
 	created    bool
 	pinned     bool
 	changes    []snapshot.Change
-	received   map[string]bool
-	full       bool
+	// opened holds slash separated paths relative to the root, also of files that did not change.
+	opened map[string]bool
+	// listed is how many of changes a listing returned to the run named; zero until one was returned.
+	listed int
+	full   bool
 }
 
-// Review is what changes showed one run: the baseline it diffed from, the tree it diffed
-// to, and whether the run received the diff of every changed file.
+// Review is what one run reviewed: the baseline it diffed from, the tree it diffed to, and
+// which of the changed files it did not open.
 type Review struct {
 	From, Tree string
-	Complete   bool
-	// Missing lists the changed paths whose diff the run did not receive.
-	Missing []string
+	// Changed counts the changed files, the unopened ones included.
+	Changed  int
+	Unopened []snapshot.Change
 }
 
 func (*Changes) Name() string        { return ChangesName }
@@ -108,7 +112,7 @@ func (c *Changes) Run(ctx context.Context, call Call) Result {
 // review returns the run's state; a call outside a run gets a fresh one that is not kept.
 func (c *Changes) review(runID string) *review {
 	if runID == "" {
-		return &review{received: map[string]bool{}}
+		return &review{opened: map[string]bool{}}
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -117,7 +121,7 @@ func (c *Changes) review(runID string) *review {
 	}
 	rev, ok := c.runs[runID]
 	if !ok {
-		rev = &review{received: map[string]bool{}}
+		rev = &review{opened: map[string]bool{}}
 		c.runs[runID] = rev
 	}
 	return rev
@@ -173,7 +177,8 @@ func (c *Changes) list(ctx context.Context, rev *review) Result {
 		}
 	}
 	if listed < len(rev.changes) {
-		fmt.Fprintf(&b, changesMoreFiles, len(rev.changes)-listed)
+		fmt.Fprintf(&b, changesMoreFiles, listed, len(rev.changes)-listed)
+		rev.listed = listed
 		return Result{Text: b.String()}
 	}
 	if room := changesMaxOutput - b.Len() - 1; room > 0 {
@@ -186,6 +191,7 @@ func (c *Changes) list(ctx context.Context, rev *review) Result {
 			return Result{Text: b.String() + "\n" + patch}
 		}
 	}
+	rev.listed = listed
 	return Result{Text: b.String() + changesTooLarge}
 }
 
@@ -197,7 +203,7 @@ func (c *Changes) file(ctx context.Context, rev *review, path string) Result {
 		}
 	}
 	path = filepath.ToSlash(filepath.Clean(path))
-	for i, ch := range rev.changes {
+	for _, ch := range rev.changes {
 		if ch.Path != path && ch.OldPath != path {
 			continue
 		}
@@ -205,19 +211,43 @@ func (c *Changes) file(ctx context.Context, rev *review, path string) Result {
 		if err != nil {
 			return errorf(changesFailed, err)
 		}
+		rev.opened[ch.Path] = true
 		if !complete {
 			return Result{Text: patch + fmt.Sprintf(changesCut, ch.Path, changesMaxOutput)}
-		}
-		// A file past the listing cap stays missing, so an overlong change list never completes.
-		if i < c.listCap() {
-			rev.received[ch.Path] = true
 		}
 		return Result{Text: patch}
 	}
 	return Result{Text: fmt.Sprintf(changesUnchanged, path)}
 }
 
-// Reviewed reports what the run received; ok is false when it never called changes.
+// RecordRead notes that the run read the file named by the read call's args, before or after
+// its first changes call. cwd is the run's working directory.
+func (c *Changes) RecordRead(runID, cwd string, args json.RawMessage) {
+	var a readArgs
+	if json.Unmarshal(args, &a) != nil {
+		return
+	}
+	// Root has its symlinks resolved and cwd may not. The last element stays as it is,
+	// because a snapshot holds a symlink itself, not its target.
+	path := resolvePath(cwd, a.Path)
+	path, err := filepath.Rel(realPath(c.Root), filepath.Join(realPath(filepath.Dir(path)), filepath.Base(path)))
+	if err != nil {
+		return
+	}
+	rev := c.review(runID)
+	rev.mu.Lock()
+	defer rev.mu.Unlock()
+	rev.opened[filepath.ToSlash(path)] = true
+}
+
+func realPath(path string) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	return path
+}
+
+// Reviewed reports what the run opened; ok is false when it never called changes.
 func (c *Changes) Reviewed(runID string) (Review, bool) {
 	c.mu.Lock()
 	rev, ok := c.runs[runID]
@@ -230,13 +260,14 @@ func (c *Changes) Reviewed(runID string) (Review, bool) {
 	if rev.tree == "" {
 		return Review{}, false
 	}
-	r := Review{From: rev.from, Tree: rev.tree}
-	for _, ch := range rev.changes {
-		if !rev.full && !rev.received[ch.Path] {
-			r.Missing = append(r.Missing, ch.Path)
+	r := Review{From: rev.from, Tree: rev.tree, Changed: len(rev.changes)}
+	for i, ch := range rev.changes {
+		// The listing is all there is to see of a deleted file.
+		deleted := ch.Status == snapshot.StatusDeleted && i < rev.listed
+		if !rev.full && !deleted && !rev.opened[ch.Path] {
+			r.Unopened = append(r.Unopened, ch)
 		}
 	}
-	r.Complete = len(r.Missing) == 0
 	return r, true
 }
 

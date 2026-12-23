@@ -2,6 +2,7 @@ package snapshot
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -93,9 +94,11 @@ type repo struct {
 	git  string
 	dir  string
 	root string
+	// index overrides indexFileName when set.
+	index string
 }
 
-func (p repo) indexFile() string { return filepath.Join(p.dir, indexFileName) }
+func (p repo) indexFile() string { return filepath.Join(p.dir, cmp.Or(p.index, indexFileName)) }
 
 // command builds a git command that never reads the user's .git: the git dir, work tree,
 // index and exclude file are all given explicitly.
@@ -178,7 +181,7 @@ func lock(ctx context.Context, dir string) (unlock func(), err error) {
 // removeStaleLocks deletes the lock files a git killed by the timeout left in the private
 // directory dir. Only call it under the store lock: then no git of ours is running there.
 func removeStaleLocks(dir string) error {
-	for _, name := range []string{indexFileName, packedRefsName, headFileName} {
+	for _, name := range []string{indexFileName, mixIndexFileName, packedRefsName, headFileName} {
 		if err := os.Remove(filepath.Join(dir, name+gitLockSuffix)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}

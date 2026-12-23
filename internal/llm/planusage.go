@@ -35,8 +35,9 @@ func NewPlanWindow(minutes int, usedPercent float64, resetUnix int64, now time.T
 	return w, true
 }
 
-// The ChatGPT backend reports plan usage in these response headers on every Responses
-// request, error responses included; primary and secondary are not fixed window lengths.
+// The Codex CLI reads plan usage from these response headers. The Responses endpoint used
+// here did not send them when measured on 2026-12-23; the parser stays in case it does.
+// Primary and secondary are not fixed window lengths.
 const (
 	HeaderPrimaryUsedPercent     = "x-codex-primary-used-percent"
 	HeaderPrimaryWindowMinutes   = "x-codex-primary-window-minutes"

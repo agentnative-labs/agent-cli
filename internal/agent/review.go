@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -11,9 +12,10 @@ import (
 
 const (
 	trackingOffWarning   = "review tracking is off for this process: %v"
-	notReviewedWarning   = "reviewer %s did not receive the diff of %s; the review baseline stays where it was"
+	notOpenedWarning     = "reviewer %s did not open %d of %d changed files: %s; they stay unreviewed"
 	noChangesCallWarning = "reviewer %s never called %s; the review baseline stays where it was"
 	advanceFailedWarning = "reviewer %s finished, but the review baseline could not be moved: %v"
+	baselineMovedWarning = "reviewer %s: the review baseline changed during the review (another reviewer or /reviewed), so this review did not move it; the next review lists what is still unreviewed"
 	// maxListedUnreviewed bounds the file names in a warning; the rest are counted.
 	maxListedUnreviewed = 10
 	moreUnreviewed      = " and %d more"
@@ -103,8 +105,19 @@ func (r *run) stopTracking(ctx context.Context, c *tool.Changes, err error) {
 	}
 }
 
-// finishReview moves the baseline to the tree a reviewer subagent received in full, from
-// the baseline it diffed against; a failed, partial or non-reviewer run moves nothing.
+// recordRead notes a reviewer's successful read, which counts as opening a changed file.
+func (r *run) recordRead(name string, args json.RawMessage, res tool.Result) {
+	if name != tool.ReadName || !r.Definition.Review || res.IsError {
+		return
+	}
+	if c := reviewTracker(r.Tools); c != nil {
+		c.RecordRead(r.id, r.Cwd, args)
+	}
+}
+
+// finishReview moves the baseline to what a reviewer subagent opened, from the baseline it
+// diffed against; the files it did not open stay unreviewed. A failed or non-reviewer run
+// moves nothing.
 func (r *run) finishReview(ctx context.Context, def Definition, runID string, runErr error) {
 	c := reviewTracker(r.Tools)
 	if c == nil {
@@ -127,16 +140,43 @@ func (r *run) finishReview(ctx context.Context, def Definition, runID string, ru
 	if c.Store.Disabled() != nil {
 		return
 	}
-	switch {
-	case !ok:
+	if !ok {
 		r.emit(Event{Kind: EventWarning, Text: fmt.Sprintf(noChangesCallWarning, def.Name, tool.ChangesName)})
-	case !rev.Complete:
-		r.emit(Event{Kind: EventWarning, Text: fmt.Sprintf(notReviewedWarning, def.Name, listPaths(rev.Missing))})
-	default:
-		if _, err := c.Store.AdvanceBaseline(context.WithoutCancel(ctx), c.Root, rev.From, rev.Tree); err != nil {
-			r.emit(Event{Kind: EventWarning, Text: fmt.Sprintf(advanceFailedWarning, def.Name, err)})
-		}
+		return
 	}
+	moved, err := advanceReviewed(context.WithoutCancel(ctx), c, rev)
+	if err != nil {
+		r.emit(Event{Kind: EventWarning, Text: fmt.Sprintf(advanceFailedWarning, def.Name, err)})
+		return
+	}
+	// A review that found no changes has nothing to lose.
+	if !moved && rev.Changed > 0 {
+		r.emit(Event{Kind: EventWarning, Text: fmt.Sprintf(baselineMovedWarning, def.Name)})
+		return
+	}
+	if n := len(rev.Unopened); n > 0 {
+		paths := make([]string, n)
+		for i, ch := range rev.Unopened {
+			paths[i] = ch.Path
+		}
+		r.emit(Event{Kind: EventWarning, Text: fmt.Sprintf(notOpenedWarning, def.Name, n, rev.Changed, listPaths(paths))})
+	}
+}
+
+// advanceReviewed moves the baseline to the reviewed tree with the unopened files held back.
+// moved is false when the baseline left the one the review diffed from for a different tree.
+func advanceReviewed(ctx context.Context, c *tool.Changes, rev tool.Review) (moved bool, err error) {
+	tree, err := c.Store.Mix(ctx, c.Root, rev.From, rev.Tree, rev.Unopened)
+	if err != nil {
+		return false, err
+	}
+	moved, err = c.Store.AdvanceBaseline(ctx, c.Root, rev.From, tree)
+	if err != nil || moved {
+		return moved, err
+	}
+	// A parallel review of the same files may have set this very tree already.
+	current, ok, err := c.Store.Baseline(ctx, c.Root)
+	return ok && current == tree, err
 }
 
 func listPaths(paths []string) string {

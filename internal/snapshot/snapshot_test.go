@@ -216,6 +216,10 @@ func TestStaleGitLocksAreRemoved(t *testing.T) {
 	if moved, err := s.AdvanceBaseline(ctx, root, first, second); !moved || err != nil {
 		t.Fatalf("advance baseline: %v %v", moved, err)
 	}
+	writeFile(t, dir, mixIndexFileName+".lock", "")
+	if _, err := s.Mix(ctx, root, first, second, []Change{{Path: "a"}}); err != nil {
+		t.Fatalf("mix: %v", err)
+	}
 	if _, err := os.Stat(filepath.Join(root, "refs/user.lock")); err != nil {
 		t.Fatalf("a lock file in the project was touched: %v", err)
 	}

@@ -1,12 +1,19 @@
 # Codex CLI bridge: plan
 
-Status: planned, not implemented. Build it when the owner asks (the trigger is the ChatGPT plan limit: the `chatgpt` provider has its own, lower limit, while the Codex CLI on the same plan lasts longer).
+Status: planned, not implemented. Build it when the owner asks. The trigger: the `chatgpt` provider reports `subscription_sharing_usage_limit_exceeded` while the Codex app or CLI on the same account still works.
 
 ## Why
-The `chatgpt` provider (D73 to D75) already uses the ChatGPT plan through the Responses API, but its usage limit is lower than the Codex CLI's. A provider of type `codex` runs an agent through the Codex CLI installed on the machine, the same way `claude-code` runs Claude Code (D22).
+The `chatgpt` provider (D73 to D75) already uses the ChatGPT plan through the Responses API. Whether the Codex CLI on the same plan lasts longer than that provider is an open question (see Findings so far). A provider of type `codex` runs an agent through the Codex CLI installed on the machine, the same way `claude-code` runs Claude Code (D22).
 
 ## Reference
 A working TypeScript bridge for the pi agent: `~/dotfiles/pi/extensions/codex-bridge` (`client.ts`, `bridge.ts`, `protocol.ts`, `transcript.ts`). It uses `codex app-server` with `dynamicTools`. Its measured quirks are listed under Spike.
+
+## Findings so far
+- On 2026-12-22 the provider failed with `subscription_sharing_usage_limit_exceeded`. The account's usage page (chatgpt.com/settings/usage) showed the 5 hour limit at 0% left under the heading "Plan limits: Shared across all of ChatGPT and Codex". That failure was a real exhaustion of the shared plan limit, so a bridge would not have helped then.
+- It is not known whether Sign in with ChatGPT apps also have a separate, lower allowance. OpenAI's Sign in with ChatGPT documentation (developers.openai.com/siwc, errors and recovery) says not to assume the whole plan is empty from this error code alone, because an app specific limit can also apply. Check before building: when the provider next reports the error, see whether Codex still works.
+- Terms check, done on 2026-12-22 (learn.chatgpt.com/codex/app-server): OpenAI's Codex documentation describes `codex app-server` as the interface for rich clients and "a deep integration inside your own product". On authentication it says: "If you've built a local or open-source application using Codex app-server authentication, you can continue using it, though we recommend migrating to Sign in with ChatGPT", and "App-server authentication has never been permitted for commercial or hosted services". Reading for this project (an inference, not a statement by OpenAI): a local personal tool driving the unmodified binary with the user's own sign-in is not prohibited, but the sentence is about applications already built, and OpenAI's recommended path for new work is Sign in with ChatGPT, which the `chatgpt` provider already uses. Extracting tokens from the CLI and calling the backend directly is not allowed, and the plan does not do it. Building the bridge stays the owner's decision; recheck the page before starting.
+- A second possible benefit: the `chatgpt` provider's endpoint (`https://api.openai.com/v1/responses`) sends no plan usage (measured on 2026-12-23, see providers.md and D87), so the chat info line shows no limits for it. The app-server documentation page (checked 2026-12-24) documents a read method `account/rateLimits/read` and a notification `account/rateLimits/updated` with `rateLimits.primary` and `secondary` holding `usedPercent`, `windowDurationMins` and `resetsAt` (not verified against the installed binary).
+- The spike has not been run (it was started on 2026-12-22 and cancelled before measuring anything).
 
 ## Design
 1. Config: provider type `codex` (named constant) with optional `command`, default `codex` from PATH. Example for the binary bundled with the ChatGPT desktop app (a shell wrapper that execs `CodexCLI.app/Contents/MacOS/codex`):
@@ -39,7 +46,8 @@ A working TypeScript bridge for the pi agent: `~/dotfiles/pi/extensions/codex-br
 - How often `thread/tokenUsage/updated` fires per model request.
 - `turn/interrupt`: is the thread usable afterwards?
 - Start-up plus `thread/resume` latency; does app-server exit when stdin closes?
-- Current OpenAI terms for driving the Codex CLI from a personal tool on a ChatGPT plan; record the source in the decision (the general Terms of Use forbid programmatic extraction of Output; no Codex-specific rule was found on 2026-12-21).
+- The terms check is done (see Findings so far); record its source in the decision.
+- Account rate limits: confirm the installed version sends them (see Findings so far) and which windows they contain.
 
 ## Known limits of v1
 - Double Enter "send now" (D59) does nothing on Codex: a queued message waits until the turn ends (D60). Mapping it to `turn/interrupt` is possible later.

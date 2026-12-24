@@ -76,7 +76,7 @@ func (s *Store) BeginRun(ctx context.Context, root string) (*Run, error) {
 	return nil, err
 }
 
-// EndRun ends r's hold, also on an error. It clears the marker when the tree equals the
+// EndRun ends r's hold, also on an error. It clears the marker when nothing differs from the
 // baseline and no other run is live, and otherwise makes sure the marker is set.
 func (s *Store) EndRun(ctx context.Context, r *Run) error {
 	defer r.Release()
@@ -90,7 +90,16 @@ func (s *Store) EndRun(ctx context.Context, r *Run) error {
 			return err
 		}
 		r.Release()
-		if ok && base == tree {
+		clean := ok && base == tree
+		// Trees can differ only in excluded files, which the diff leaves out.
+		if ok && !clean {
+			changes, err := p.diff(ctx, base, tree)
+			if err != nil {
+				return err
+			}
+			clean = len(changes) == 0
+		}
+		if clean {
 			return p.clearPendingWhenIdle()
 		}
 		return p.setPending()

@@ -38,7 +38,7 @@ The benchmark slice (cold start, overhead before first request byte, guard overh
 - Outline is done: the default `outline` tool lists one file's symbols with line ranges through the optional external Universal Ctags, with nothing indexed or cached (D71).
 - Document reading: extend the `read` tool so that binary document files (docx, odt, epub, rtf) are converted to Markdown through the optional external `pandoc` (found like ctags, converted fresh on every call, nothing cached) and paged like text; `doctor` reports whether `pandoc` is installed. Pandoc does not read PDF; PDF would need `pdftotext` (poppler) and is a separate decision. Old `.doc`, `.xlsx` and `.pptx` stay out.
 - Background subagents: runs that continue after the agent call returns and report their result through the primary's inbox with their own `Source` (D61).
-- Codex CLI bridge: planned in [docs/codex-bridge.md](docs/codex-bridge.md); built when the owner asks (the ChatGPT plan limit of the `chatgpt` provider is lower than the Codex CLI's).
+- Codex CLI bridge: planned in [docs/codex-bridge.md](docs/codex-bridge.md); built when the owner asks (open question: whether the Codex CLI really lasts longer than the `chatgpt` provider on the same plan; the plan limits are shared).
 
 ## Not planned
 

@@ -85,8 +85,19 @@ func parseNameStatus(fields []string) ([]Change, error) {
 		if letter == letterRenamed {
 			c.OldPath = fields[i+1]
 		}
-		changes = append(changes, c)
 		i += paths + 1
+		// A baseline taken before a file type was excluded still holds such files.
+		oldTracked := c.OldPath != "" && !excludedFile(c.OldPath)
+		switch {
+		case excludedFile(c.Path):
+			if !oldTracked {
+				continue
+			}
+			c = Change{Path: c.OldPath, Status: StatusDeleted}
+		case c.OldPath != "" && !oldTracked:
+			c.OldPath, c.Status = "", StatusAdded
+		}
+		changes = append(changes, c)
 	}
 	return changes, nil
 }

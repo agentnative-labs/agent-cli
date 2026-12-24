@@ -182,7 +182,12 @@ func (c *Changes) list(ctx context.Context, rev *review) Result {
 		return Result{Text: b.String()}
 	}
 	if room := changesMaxOutput - b.Len() - 1; room > 0 {
-		patch, complete, err := c.Store.Patch(ctx, c.Root, rev.from, rev.tree, room)
+		// Named paths keep excluded files of an older baseline out of the patch.
+		var paths []string
+		for _, ch := range rev.changes {
+			paths = append(paths, ch.Paths()...)
+		}
+		patch, complete, err := c.Store.Patch(ctx, c.Root, rev.from, rev.tree, room, paths...)
 		if err != nil {
 			return errorf(changesFailed, err)
 		}

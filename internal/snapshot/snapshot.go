@@ -13,6 +13,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -38,6 +40,15 @@ const (
 
 // defaultExcludes are dependency, build and system directories that are never snapshotted.
 var defaultExcludes = []string{".git", "node_modules/", ".venv/", "venv/", "__pycache__/", "target/", "dist/", "build/", ".DS_Store"}
+
+// excludedExtensions are raster images, which cannot be reviewed as a diff; SVG is text and
+// can carry script, so it stays. They are matched here and not in info/exclude, where a
+// .gitignore negation would override them.
+var excludedExtensions = []string{".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".tif", ".tiff", ".avif", ".heic"}
+
+func excludedFile(path string) bool {
+	return slices.Contains(excludedExtensions, strings.ToLower(filepath.Ext(path)))
+}
 
 var (
 	ErrGitMissing   = errors.New("git is not available")
@@ -204,8 +215,8 @@ func (p repo) writeExcludes() error {
 	return os.WriteFile(path, want.Bytes(), fileMode)
 }
 
-// updateIndex makes the private index hold exactly the non-ignored regular files and
-// symlinks of the tree within the size cap. Unchanged files keep their index entry, so
+// updateIndex makes the private index hold exactly the non-ignored, non-excluded regular
+// files and symlinks of the tree within the size cap. Unchanged files keep their index entry, so
 // git does not hash them again.
 func (s *Store) updateIndex(ctx context.Context, p repo) error {
 	listed, err := p.output(ctx, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
@@ -228,7 +239,7 @@ func (s *Store) updateIndex(ctx context.Context, p repo) error {
 			continue
 		}
 		seen[path] = true
-		if !drop[path] && s.wanted(filepath.Join(p.root, path)) {
+		if !drop[path] && !excludedFile(path) && s.wanted(filepath.Join(p.root, path)) {
 			kept++
 			keep.WriteString(path + "\x00")
 		} else {

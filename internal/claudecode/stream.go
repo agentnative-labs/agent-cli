@@ -14,7 +14,7 @@ import (
 )
 
 // TestedVersion is the Claude Code version this bridge was verified against.
-const TestedVersion = "2.1.347"
+const TestedVersion = "2.1.353"
 
 const (
 	lineSystem      = "system"

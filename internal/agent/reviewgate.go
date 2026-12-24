@@ -125,10 +125,10 @@ func (r *run) checkReviews(ctx context.Context, last bool) bool {
 	g.nudged = true
 	g.mu.Unlock()
 	if nudge {
-		text := fmt.Sprintf(reviewNudge, len(paths), listPaths(paths), strings.Join(g.reviewers, reviewersSep))
+		text := fmt.Sprintf(reviewNudge, len(paths), listPaths(paths, maxListedUnreviewed), strings.Join(g.reviewers, reviewersSep))
 		return r.Inbox.Push(InboxItem{Text: text, Source: InboxFromReviewGate})
 	}
-	r.emit(Event{Kind: EventWarning, Text: fmt.Sprintf(reviewWarning, len(paths), listPaths(paths), reviewNotRunReason)})
+	r.emit(Event{Kind: EventWarning, Text: fmt.Sprintf(reviewWarning, len(paths), listPaths(paths, maxListedUnreviewed), reviewNotRunReason)})
 	return false
 }
 

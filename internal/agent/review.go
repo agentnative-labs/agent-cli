@@ -19,6 +19,8 @@ const (
 	// maxListedUnreviewed bounds the file names in a warning; the rest are counted.
 	maxListedUnreviewed = 10
 	moreUnreviewed      = " and %d more"
+	// maxListedUnopened is lower: the unopened warning is only a hint, the next review lists them all.
+	maxListedUnopened = 3
 	// cancelledEndTimeout bounds closing each cancelled run (a reviewer subagent and the top-level run get one each, about 4 s at worst), since the user may be waiting to quit.
 	cancelledEndTimeout = 2 * time.Second
 )
@@ -159,7 +161,7 @@ func (r *run) finishReview(ctx context.Context, def Definition, runID string, ru
 		for i, ch := range rev.Unopened {
 			paths[i] = ch.Path
 		}
-		r.emit(Event{Kind: EventWarning, Text: fmt.Sprintf(notOpenedWarning, def.Name, n, rev.Changed, listPaths(paths))})
+		r.emit(Event{Kind: EventWarning, Text: fmt.Sprintf(notOpenedWarning, def.Name, n, rev.Changed, listPaths(paths, maxListedUnopened))})
 	}
 }
 
@@ -179,9 +181,9 @@ func advanceReviewed(ctx context.Context, c *tool.Changes, rev tool.Review) (mov
 	return ok && current == tree, err
 }
 
-func listPaths(paths []string) string {
-	if len(paths) <= maxListedUnreviewed {
+func listPaths(paths []string, limit int) string {
+	if len(paths) <= limit {
 		return strings.Join(paths, ", ")
 	}
-	return strings.Join(paths[:maxListedUnreviewed], ", ") + fmt.Sprintf(moreUnreviewed, len(paths)-maxListedUnreviewed)
+	return strings.Join(paths[:limit], ", ") + fmt.Sprintf(moreUnreviewed, len(paths)-limit)
 }

@@ -90,6 +90,21 @@ func TestReviewerLosingTheBaselineWarns(t *testing.T) {
 	}
 }
 
+func TestUnopenedWarningNamesThreeFiles(t *testing.T) {
+	files := map[string]string{"a.txt": "1\n", "b.txt": "1\n", "c.txt": "1\n", "d.txt": "1\n", "e.txt": "1\n"}
+	h, c, _ := newReviewHarness(t, true, files)
+	for name := range files {
+		writeFiles(t, h.dir, map[string]string{name: "2\n"})
+	}
+	openChanged(t, c, "R", "a.txt")
+	r := &run{RunParams: h.params, id: "PARENT"}
+	r.finishReview(context.Background(), h.params.Catalog.Agents["reviewer"], "R", nil)
+	want := []string{"reviewer reviewer did not open 4 of 5 changed files: b.txt, c.txt, d.txt and 1 more; they stay unreviewed"}
+	if w := warningsOf(h); !slices.Equal(w, want) {
+		t.Fatalf("warnings %q, want %q", w, want)
+	}
+}
+
 const movedWarning = "reviewer reviewer: the review baseline changed during the review (another reviewer or /reviewed), " +
 	"so this review did not move it; the next review lists what is still unreviewed"
 

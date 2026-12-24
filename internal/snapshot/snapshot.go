@@ -46,8 +46,13 @@ var defaultExcludes = []string{".git", "node_modules/", ".venv/", "venv/", "__py
 // .gitignore negation would override them.
 var excludedExtensions = []string{".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".tif", ".tiff", ".avif", ".heic"}
 
+// excludedNames are dependency lock files: they are generated and cannot be reviewed as a diff.
+var excludedNames = []string{"pnpm-lock.yaml", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "bun.lock", "bun.lockb",
+	"go.sum", "Cargo.lock", "composer.lock", "Gemfile.lock", "poetry.lock", "uv.lock", "Pipfile.lock"}
+
 func excludedFile(path string) bool {
-	return slices.Contains(excludedExtensions, strings.ToLower(filepath.Ext(path)))
+	return slices.Contains(excludedExtensions, strings.ToLower(filepath.Ext(path))) ||
+		slices.Contains(excludedNames, filepath.Base(path))
 }
 
 var (

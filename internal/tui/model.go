@@ -192,7 +192,7 @@ func newModel(ctx context.Context, params agent.RunParams, opts Options, clock f
 		m.params.Conversation = &agent.Conversation{}
 	}
 	// The header holds load warnings and a stored session's directory.
-	m.header = headerLines(opts.Header, opts.Mask)
+	m.header = headerLines(opts.Header, opts.Banner)
 	m.replaying = len(m.params.Conversation.Messages) > 0 || m.prompt != ""
 	m.reducer.SetDirs(params.Cwd, loaderHome(params))
 	m.reducer.meter = opts.Meter

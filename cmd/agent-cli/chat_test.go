@@ -79,8 +79,8 @@ func TestChatSessionResume(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if headerID(opts) != session.ShortID(id) || !strings.HasPrefix(opts.Header[1], "@helper"+headerJoiner) || opts.Mask != "helper" {
-		t.Fatalf("resumed header %q, mask %q", opts.Header, opts.Mask)
+	if headerID(opts) != session.ShortID(id) || !strings.HasPrefix(opts.Header[1], "@helper"+headerJoiner) || !opts.Banner {
+		t.Fatalf("resumed header %q, banner %v", opts.Header, opts.Banner)
 	}
 	if msgs := params.Conversation.Messages; len(msgs) != 2 || msgs[0].Role != llm.RoleUser {
 		t.Fatalf("resumed conversation %+v", msgs)

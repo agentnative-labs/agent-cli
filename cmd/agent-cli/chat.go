@@ -172,7 +172,7 @@ func newChatWith(f chatFlags, stderr io.Writer, s signin) (agent.RunParams, tui.
 			return agent.RunParams{}, opts, err
 		}
 	}
-	opts.Mask = def.Name
+	opts.Banner = true
 	opts.Header = []string{
 		cmdChat + " " + version,
 		"@" + def.Name + headerJoiner + resolved.ProviderName + "/" + resolved.ID,

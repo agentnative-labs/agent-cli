@@ -47,7 +47,7 @@ func store(t *testing.T) session.Store {
 }
 
 func headerID(opts tui.Options) string {
-	_, id, _ := strings.Cut(opts.Header[0], "session ")
+	_, id, _ := strings.Cut(opts.Header[2], headerJoiner+headerSession)
 	return id
 }
 
@@ -60,7 +60,7 @@ func TestChatSessionResume(t *testing.T) {
 	}
 	id := opts.Recorder.(*session.Recorder).Session.ID
 	if headerID(opts) != session.ShortID(id) {
-		t.Fatalf("header %q, session %s", opts.Header[0], id)
+		t.Fatalf("header %q, session %s", opts.Header, id)
 	}
 	if _, err := os.Stat(store(t).Dir); !os.IsNotExist(err) {
 		t.Fatalf("session written before the first turn: %v", err)
@@ -79,8 +79,8 @@ func TestChatSessionResume(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if headerID(opts) != session.ShortID(id) || !strings.HasPrefix(opts.Header[0], "helper  ") {
-		t.Fatalf("resumed header %q", opts.Header[0])
+	if headerID(opts) != session.ShortID(id) || !strings.HasPrefix(opts.Header[1], "@helper"+headerJoiner) || opts.Mask != "helper" {
+		t.Fatalf("resumed header %q, mask %q", opts.Header, opts.Mask)
 	}
 	if msgs := params.Conversation.Messages; len(msgs) != 2 || msgs[0].Role != llm.RoleUser {
 		t.Fatalf("resumed conversation %+v", msgs)

@@ -35,6 +35,9 @@ const (
 	errExclusive        = "--" + flagContinue + " and --" + flagResume + " are mutually exclusive"
 	errIDResume         = "--" + flagSessionID + " cannot be combined with --" + flagContinue + " or --" + flagResume
 	errIDInUse          = "session id %s is in use; use --" + flagResume + " %s to continue it"
+
+	headerJoiner  = " · "
+	headerSession = "session "
 )
 
 type chatFlags struct {
@@ -169,7 +172,12 @@ func newChatWith(f chatFlags, stderr io.Writer, s signin) (agent.RunParams, tui.
 			return agent.RunParams{}, opts, err
 		}
 	}
-	opts.Header = []string{fmt.Sprintf("%s  %s/%s  %s  session %s", def.Name, resolved.ProviderName, resolved.ID, e.cwd, session.ShortID(sess.ID))}
+	opts.Mask = def.Name
+	opts.Header = []string{
+		cmdChat + " " + version,
+		"@" + def.Name + headerJoiner + resolved.ProviderName + "/" + resolved.ID,
+		e.cwd + headerJoiner + headerSession + session.ShortID(sess.ID),
+	}
 	for _, w := range warnings {
 		opts.Header = append(opts.Header, warningPrefix+w)
 	}

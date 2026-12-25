@@ -27,6 +27,7 @@ Scrollback lines are styled strings written raw, so `downsample` (print.go) conv
 - `reviewed.go`: `/reviewed` (`reviewedCommand`, `reviewedMsg`, `reviewedLines`).
 - `progress.go`: the OSC 9;4 constants and `endProgress`.
 - `replay.go`: the resume replay (`replay`, `replayLines`, `replayMessage`, `replayWait`).
+- `mask.go`: the start-up banner (`headerLines`, `maskRows`). `headerLines` sanitises `Options.Header`, appends the `/help` hint to the first line and, when `Options.Mask` (the agent name) is set, puts the three mask rows and `maskGap` in front of the first three lines (rows without a line stand alone; later lines have no prefix). It runs once in `newModel`, so `/agent` does not redraw it.
 - `markdown.go`, `styles.go`, `help.go`, `session.go` (`Options`, `Recorder`, `Meter`, `contextMeter`, `compactCount`, `sanitize`, `prefixLines`).
 
 ## Reducer and model

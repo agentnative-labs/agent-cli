@@ -167,11 +167,11 @@ func TestChatShowsTheWarningUnderTheHeader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(opts.Header) != 2 || !strings.Contains(opts.Header[1], "not in the list of provider fake") {
+	if len(opts.Header) != 4 || !strings.Contains(opts.Header[3], "not in the list of provider fake") {
 		t.Fatalf("header %q", opts.Header)
 	}
 	_, opts, err = newChat(chatFlags{cwd: cwd, model: "fake/gpt-6.1-sol"}, io.Discard)
-	if err != nil || len(opts.Header) != 1 {
+	if err != nil || len(opts.Header) != 3 {
 		t.Fatalf("known model: %v %q", err, opts.Header)
 	}
 }

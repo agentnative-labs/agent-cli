@@ -78,6 +78,8 @@ type Meter struct {
 // Options configure a chat. A conversation to resume is passed in the run params.
 type Options struct {
 	Header []string
+	// Mask is the agent name the header's mask is generated from; empty draws none.
+	Mask string
 	// Prompt is sent as the first message at start-up, never as a slash command; blank is ignored.
 	Prompt string
 	// Recorder is nil when sessions are not saved.

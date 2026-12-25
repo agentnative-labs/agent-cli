@@ -123,7 +123,7 @@ func TestEmptySessionResumesAndIsListed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(opts.Header) != 1 || len(params.Conversation.Messages) != 0 || opts.Prompt != "first" {
+	if len(opts.Header) != 3 || len(params.Conversation.Messages) != 0 || opts.Prompt != "first" {
 		t.Fatalf("header %q, messages %+v, prompt %q", opts.Header, params.Conversation.Messages, opts.Prompt)
 	}
 	turn(t, params, opts, opts.Prompt)

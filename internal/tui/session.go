@@ -78,7 +78,7 @@ type Meter struct {
 // Options configure a chat. A conversation to resume is passed in the run params.
 type Options struct {
 	Header []string
-	// Banner draws the figure next to the header and leaves blank lines under it.
+	// Banner draws the figure next to the header, with one blank row above it and blank lines under it.
 	Banner bool
 	// Prompt is sent as the first message at start-up, never as a slash command; blank is ignored.
 	Prompt string

@@ -36,11 +36,11 @@ func TestBannerHeader(t *testing.T) {
 	}{
 		"four lines": {
 			Options{Header: []string{"one", "two", "three", "four"}, Banner: true},
-			[]string{rows[0] + bannerSpace + "one" + hint, rows[1] + bannerSpace + "two", rows[2] + bannerSpace + "three", "four", "", "", ""},
+			[]string{"", rows[0] + bannerSpace + "one" + hint, rows[1] + bannerSpace + "two", rows[2] + bannerSpace + "three", "four", "", ""},
 		},
 		"one line": {
 			Options{Header: []string{"one"}, Banner: true},
-			[]string{rows[0] + bannerSpace + "one" + hint, rows[1], rows[2], "", "", ""},
+			[]string{"", rows[0] + bannerSpace + "one" + hint, rows[1], rows[2], "", ""},
 		},
 		"no banner": {
 			Options{Header: []string{"one", "two"}},
@@ -62,8 +62,8 @@ func TestBannerGapPrecedesInitialPrompt(t *testing.T) {
 	h.send(replayWaitMsg{})
 	h.until("turn end", func() bool { return len(h.srv.Requests()) == 1 && h.idle() })
 	rows := bannerRows()
-	// Line 0 is literal so that a change of the figure or of its gap shows up here.
-	want := plainAll([]string{"  ▄███▄  " + "  " + "one" + helpHint, rows[1], rows[2], "", "", "", "", "❯ first", "  second"})
+	// Line 1 is literal so that a change of the figure or of its gap shows up here.
+	want := plainAll([]string{"", "  ▄███▄  " + "  " + "one" + helpHint, rows[1], rows[2], "", "", "", "❯ first", "  second"})
 	if got := plainAll(h.printed); len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
 		t.Fatalf("printed %q, want the prefix %q", got, want)
 	}
@@ -75,8 +75,8 @@ func TestBannerGapPrecedesResumedMessages(t *testing.T) {
 	h.send(replayWaitMsg{})
 	h.until("the replay", func() bool { return h.m.printing == 0 })
 	rows := bannerRows()
-	// The fourth blank row is the one every user message starts with.
-	want := plainAll([]string{rows[0] + bannerSpace + "one" + helpHint, rows[1], rows[2], "", "", "", "", "❯ earlier"})
+	// The third blank row after the figure is the one every user message starts with.
+	want := plainAll([]string{"", rows[0] + bannerSpace + "one" + helpHint, rows[1], rows[2], "", "", "", "❯ earlier"})
 	if got := plainAll(h.printed); h.prints != 1 || len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
 		t.Fatalf("%d prints %q, want the prefix %q", h.prints, got, want)
 	}

@@ -1,9 +1,13 @@
 package tui
 
+import "slices"
+
 const (
 	bannerSpace = "  "
+	// bannerLead keeps the figure from touching the shell prompt line above it.
+	bannerLead = 1
 	// bannerGap keeps the figure from sitting on the input rule.
-	bannerGap = 3
+	bannerGap = 2
 )
 
 // bannerFigure is an agent in a hat; the rows share one width so the text column lines up.
@@ -41,5 +45,5 @@ func headerLines(header []string, banner bool) []string {
 		}
 	}
 	// Part of the header slice so they go out in its single write.
-	return append(lines, make([]string, bannerGap)...)
+	return slices.Concat(make([]string, bannerLead), lines, make([]string, bannerGap))
 }

@@ -27,7 +27,7 @@ Scrollback lines are styled strings written raw, so `downsample` (print.go) conv
 - `reviewed.go`: `/reviewed` (`reviewedCommand`, `reviewedMsg`, `reviewedLines`).
 - `progress.go`: the OSC 9;4 constants and `endProgress`.
 - `replay.go`: the resume replay (`replay`, `replayLines`, `replayMessage`, `replayWait`).
-- `banner.go`: the start-up banner (`headerLines`, `bannerRows`). `headerLines` sanitises `Options.Header`, appends the `/help` hint to the first line and, when `Options.Banner` is set, puts the three rows of the fixed figure and `bannerSpace` in front of the first three lines (rows without a line stand alone; later lines have no prefix) and ends the slice with `bannerGap` empty lines, which are printed in the header's own write. It runs once in `newModel`.
+- `banner.go`: the start-up banner (`headerLines`, `bannerRows`). `headerLines` sanitises `Options.Header`, appends the `/help` hint to the first line and, when `Options.Banner` is set, puts the three rows of the fixed figure and `bannerSpace` in front of the first three lines (rows without a line stand alone; later lines have no prefix), starts the slice with `bannerLead` (1) empty line and ends it with `bannerGap` (2) empty lines, all printed in the header's own write. It runs once in `newModel`.
 - `markdown.go`, `styles.go`, `help.go`, `session.go` (`Options`, `Recorder`, `Meter`, `contextMeter`, `compactCount`, `sanitize`, `prefixLines`).
 
 ## Reducer and model

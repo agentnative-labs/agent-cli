@@ -111,10 +111,11 @@ _agent_cli_values() {
   case $1 in
     @@KIND_DIR@@)
       # Without compopt (bash 3.2) "-o filenames" cannot apply, so names are escaped here.
+      # compopt fails with a message outside a completion, so its stderr is dropped.
       while IFS= read -r line; do
         if [ -z "$line" ]; then continue; fi
         if type compopt >/dev/null 2>&1; then
-          compopt -o filenames
+          compopt -o filenames 2>/dev/null
         else
           printf -v line %q "$line"
         fi
@@ -169,7 +170,7 @@ _agent_cli_reply() {
   # A provider prefix ends in a slash and is continued by typing, so no space follows it.
   if [ "${#COMPREPLY[@]}" -eq 1 ]; then
     case ${COMPREPLY[0]} in
-      */) if type compopt >/dev/null 2>&1; then compopt -o nospace; fi ;;
+      */) if type compopt >/dev/null 2>&1; then compopt -o nospace 2>/dev/null; fi ;;
     esac
   fi
   return 0

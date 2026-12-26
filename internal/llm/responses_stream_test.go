@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/semiherdogan/agent-cli/internal/llm"
-	"github.com/semiherdogan/agent-cli/internal/llmtest"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/llmtest"
 )
 
 // Cut from a live capture (December 2026) with ids, encrypted content and metadata

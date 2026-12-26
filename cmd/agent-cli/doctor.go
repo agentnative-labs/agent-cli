@@ -8,11 +8,11 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/semiherdogan/agent-cli/internal/claudecode"
-	"github.com/semiherdogan/agent-cli/internal/config"
-	"github.com/semiherdogan/agent-cli/internal/snapshot"
-	"github.com/semiherdogan/agent-cli/internal/subscription"
-	"github.com/semiherdogan/agent-cli/internal/tool"
+	"github.com/agentnative-labs/agent-cli/internal/claudecode"
+	"github.com/agentnative-labs/agent-cli/internal/config"
+	"github.com/agentnative-labs/agent-cli/internal/snapshot"
+	"github.com/agentnative-labs/agent-cli/internal/subscription"
+	"github.com/agentnative-labs/agent-cli/internal/tool"
 )
 
 const (

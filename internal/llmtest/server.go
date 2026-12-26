@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/semiherdogan/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
 )
 
 // Handler serves one scripted response.

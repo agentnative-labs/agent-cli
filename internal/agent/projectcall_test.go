@@ -7,8 +7,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/semiherdogan/agent-cli/internal/llmtest"
-	"github.com/semiherdogan/agent-cli/internal/tool"
+	"github.com/agentnative-labs/agent-cli/internal/llmtest"
+	"github.com/agentnative-labs/agent-cli/internal/tool"
 )
 
 const projectCannotCallUser = "project agents cannot call user-level agents"

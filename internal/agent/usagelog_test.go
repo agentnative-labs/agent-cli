@@ -5,10 +5,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/semiherdogan/agent-cli/internal/claudecodetest"
-	"github.com/semiherdogan/agent-cli/internal/llmtest"
-	"github.com/semiherdogan/agent-cli/internal/tool"
-	"github.com/semiherdogan/agent-cli/internal/toollog"
+	"github.com/agentnative-labs/agent-cli/internal/claudecodetest"
+	"github.com/agentnative-labs/agent-cli/internal/llmtest"
+	"github.com/agentnative-labs/agent-cli/internal/tool"
+	"github.com/agentnative-labs/agent-cli/internal/toollog"
 )
 
 func TestToolCallIsRecorded(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/semiherdogan/agent-cli/internal/claudecodetest"
+	"github.com/agentnative-labs/agent-cli/internal/claudecodetest"
 )
 
 // A one-shot run writes its prompt as the only line, closes stdin and asks for no replay.

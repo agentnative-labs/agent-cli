@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/semiherdogan/agent-cli/internal/config"
-	"github.com/semiherdogan/agent-cli/internal/oauth"
-	"github.com/semiherdogan/agent-cli/internal/subscription"
+	"github.com/agentnative-labs/agent-cli/internal/config"
+	"github.com/agentnative-labs/agent-cli/internal/oauth"
+	"github.com/agentnative-labs/agent-cli/internal/subscription"
 )
 
 // Distinctive fake secrets: none of them may appear in output, errors, events or transcript lines.

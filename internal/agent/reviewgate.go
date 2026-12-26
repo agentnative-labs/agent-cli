@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/semiherdogan/agent-cli/internal/tool"
+	"github.com/agentnative-labs/agent-cli/internal/tool"
 )
 
 const (

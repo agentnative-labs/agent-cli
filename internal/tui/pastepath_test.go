@@ -10,7 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/semiherdogan/agent-cli/internal/clipboard"
+	"github.com/agentnative-labs/agent-cli/internal/clipboard"
 )
 
 func TestPastedPathForms(t *testing.T) {

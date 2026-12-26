@@ -7,7 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/semiherdogan/agent-cli/internal/agent"
+	"github.com/agentnative-labs/agent-cli/internal/agent"
 )
 
 func TestFullScreenArrowsCycleThroughRowsAndWrap(t *testing.T) {

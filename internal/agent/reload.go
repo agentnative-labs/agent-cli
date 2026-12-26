@@ -6,8 +6,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/semiherdogan/agent-cli/internal/config"
-	"github.com/semiherdogan/agent-cli/internal/tool"
+	"github.com/agentnative-labs/agent-cli/internal/config"
+	"github.com/agentnative-labs/agent-cli/internal/tool"
 )
 
 const reloadFailedWarning = "reload failed, still using the last good configuration: %v"

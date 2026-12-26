@@ -1,27 +1,43 @@
 # agent-cli
 
-A minimal personal coding agent for the terminal. It talks to any OpenAI compatible Chat Completions endpoint, gives the model five tools (`read`, `write`, `edit`, `bash`, `outline`) plus an `agent` tool for delegating to subagents, an opt-in `image` tool for image generation and an opt-in `webfetch` tool for reading web pages, and checks every shell command with `agent-guard` before it runs.
+A minimal personal coding agent for the terminal. It talks to any OpenAI compatible Chat Completions endpoint, gives the model five tools (`read`, `write`, `edit`, `bash`, `outline`) plus an `agent` tool for delegating to subagents, an opt-in `image` tool for image generation and an opt-in `webfetch` tool for reading web pages, and checks every shell command with [`agent-guard`](https://github.com/agentnative-labs/agent-guard) before it runs.
 
 Run it without a subcommand for an interactive chat in the terminal, or use `run` for headless plain text or NDJSON output.
 
+![agent-cli chat start screen](docs/assets/chat.jpg)
+
+## Status
+
+This is a personal tool, published as is.
+
+- Used in practice: OpenAI compatible Chat Completions endpoints (OpenRouter and a self-hosted gateway), the ChatGPT plan sign-in (preview), and the Claude Code provider (a bridge to the installed Claude Code CLI).
+- Developed and used on macOS. Linux binaries are built and the test suite runs on Linux in CI. Attaching images from the clipboard works on macOS only.
+- There is no Windows build.
+
 ## Install
 
-The toolchain is pinned in `mise.toml`.
+Prebuilt archives for macOS and Linux (amd64 and arm64) are on the [releases page](https://github.com/agentnative-labs/agent-cli/releases). Each archive is named `agent-cli_<version>_<os>_<arch>.tar.gz` and contains the `agent-cli` binary and the `LICENSE` file; `checksums.txt` holds the SHA-256 sums. Extract the archive and put the binary in a directory on your `PATH`.
+
+The macOS binaries are not notarized. If macOS blocks the first run of a downloaded binary, remove the quarantine attribute:
+
+```sh
+xattr -d com.apple.quarantine agent-cli
+```
+
+Or build from source with [mise](https://mise.jdx.dev):
 
 ```sh
 mise install
-mise run build      # bin/agent-cli
-mise run test       # go test -race ./...
-mise run lint
+mise run build
 ```
 
-Coding agents read large files poorly, so every `.go` file, tests included, stays at or under 400 lines and every non-test function at or under 80 lines. `mise run lint` enforces both (revive `file-length-limit` and `funlen` in `.golangci.yml`).
+The binary is `bin/agent-cli`.
 
 ## Quick start
 
-The build leaves the binary at `bin/agent-cli`: run it as `./bin/agent-cli`, or copy it to a directory on your `PATH` (the `mise run cp` task does that, but it is hardcoded to the owner's `~/.local/bin`, so edit `mise.toml` before using it).
+Put the binary in a directory on your `PATH` (after a source build you can also run it as `./bin/agent-cli`).
 
-The `bash` tool needs the external `agent-guard` command: the guard fails closed, so without it every `bash` call is refused (see [Guard contract](docs/guide/configuration.md#guard-contract)).
+The `bash` tool needs [agent-guard](https://github.com/agentnative-labs/agent-guard) to be installed: the guard fails closed, so without it every `bash` call is refused (see [Guard contract](docs/guide/configuration.md#guard-contract)).
 
 Put a minimal config in `$XDG_CONFIG_HOME/agent-cli/config.yaml` (or `~/.config/agent-cli/config.yaml`) and export the key variable it names:
 
@@ -32,7 +48,7 @@ providers:
     base_url: https://openrouter.ai/api/v1
     api_key_env: OPENROUTER_API_KEY     # name of the env var holding the key
 models:
-  sonnet: openrouter/anthropic/claude-sonnet
+  sonnet: openrouter/anthropic/claude-sonnet-5.6
 ```
 
 ```sh
@@ -77,7 +93,7 @@ agent-cli doctor                                         # check config, keys an
 | `agent-cli completion` | print a zsh or bash completion script, see [Shell completion](docs/guide/chat.md#shell-completion) |
 | `agent-cli version` | print the version |
 
-Shell completion, in zsh after `compinit`: `if [ -x "$HOME/.local/bin/agent-cli" ]; then source <("$HOME/.local/bin/agent-cli" completion zsh); fi`; in bash: `if [ -x "$HOME/.local/bin/agent-cli" ]; then eval "$("$HOME/.local/bin/agent-cli" completion bash)"; fi`
+Shell completion, in zsh after `compinit`: `source <(agent-cli completion zsh)`; in bash: `eval "$(agent-cli completion bash)"`
 
 ## Documentation
 
@@ -88,7 +104,7 @@ User guide:
 - [Agents and skills](docs/guide/agents.md): agent files, subagents, instructions, skills
 - [Tools](docs/guide/tools.md): tool output, images, image generation, outline, web fetch, doctor
 
-Development:
+Development (`mise run test`, `mise run lint`; lint caps `.go` files at 400 lines and non-test functions at 80):
 
 - [docs/architecture.md](docs/architecture.md)
 - [docs/providers.md](docs/providers.md)
@@ -107,3 +123,7 @@ Development:
 - Sandboxing
 - Web search
 - Telemetry
+
+## License
+
+MIT, see [LICENSE](LICENSE).

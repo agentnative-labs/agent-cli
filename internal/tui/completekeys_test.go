@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/semiherdogan/agent-cli/internal/agent"
-	"github.com/semiherdogan/agent-cli/internal/clipboard"
-	"github.com/semiherdogan/agent-cli/internal/llmtest"
+	"github.com/agentnative-labs/agent-cli/internal/agent"
+	"github.com/agentnative-labs/agent-cli/internal/clipboard"
+	"github.com/agentnative-labs/agent-cli/internal/llmtest"
 )
 
 // wantPrintedPart fails unless a printed line contains part.

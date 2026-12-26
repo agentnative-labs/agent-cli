@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/semiherdogan/agent-cli/internal/agent"
-	"github.com/semiherdogan/agent-cli/internal/config"
-	"github.com/semiherdogan/agent-cli/internal/modelcache"
-	"github.com/semiherdogan/agent-cli/internal/tui"
+	"github.com/agentnative-labs/agent-cli/internal/agent"
+	"github.com/agentnative-labs/agent-cli/internal/config"
+	"github.com/agentnative-labs/agent-cli/internal/modelcache"
+	"github.com/agentnative-labs/agent-cli/internal/tui"
 )
 
 const modelHookConfig = `default_model: fast

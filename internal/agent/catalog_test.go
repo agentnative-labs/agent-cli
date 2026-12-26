@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/semiherdogan/agent-cli/internal/skill"
+	"github.com/agentnative-labs/agent-cli/internal/skill"
 )
 
 func skillFile(name, desc, extra string) string {

@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/semiherdogan/agent-cli/internal/agent"
-	"github.com/semiherdogan/agent-cli/internal/llmtest"
+	"github.com/agentnative-labs/agent-cli/internal/agent"
+	"github.com/agentnative-labs/agent-cli/internal/llmtest"
 )
 
 func TestInterruptedStreamIsMarked(t *testing.T) {

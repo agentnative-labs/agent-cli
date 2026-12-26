@@ -3,8 +3,8 @@ package agent
 import (
 	"context"
 
-	"github.com/semiherdogan/agent-cli/internal/claudecode"
-	"github.com/semiherdogan/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/claudecode"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
 )
 
 // bridgeQueue feeds the run's inbox to an interactive Claude Code process. Claude Code calls

@@ -7,7 +7,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/semiherdogan/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
 )
 
 // windowMinutes maps Claude Code's window names to their length; other windows (per model,

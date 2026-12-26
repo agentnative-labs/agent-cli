@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/semiherdogan/agent-cli/internal/config"
+	"github.com/agentnative-labs/agent-cli/internal/config"
 )
 
 const baseURL = "https://gateway.example/v1"

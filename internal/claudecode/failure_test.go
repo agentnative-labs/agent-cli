@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/semiherdogan/agent-cli/internal/claudecodetest"
-	"github.com/semiherdogan/agent-cli/internal/mcp"
+	"github.com/agentnative-labs/agent-cli/internal/claudecodetest"
+	"github.com/agentnative-labs/agent-cli/internal/mcp"
 )
 
 // assertNoConfig fails when an MCP config file, which holds the token, is left in TMPDIR.

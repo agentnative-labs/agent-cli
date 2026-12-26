@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/semiherdogan/agent-cli/internal/llmtest"
-	"github.com/semiherdogan/agent-cli/internal/session"
+	"github.com/agentnative-labs/agent-cli/internal/llmtest"
+	"github.com/agentnative-labs/agent-cli/internal/session"
 )
 
 const testSessionID = "0a1b2c3d-4e5f-4a6b-8c7d-0123456789ab"

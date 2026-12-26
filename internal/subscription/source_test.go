@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/semiherdogan/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
 )
 
 // The llm client takes a Source as its Auth without importing this package.

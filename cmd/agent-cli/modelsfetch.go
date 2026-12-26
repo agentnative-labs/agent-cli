@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/semiherdogan/agent-cli/internal/config"
-	"github.com/semiherdogan/agent-cli/internal/llm"
-	"github.com/semiherdogan/agent-cli/internal/oauth"
-	"github.com/semiherdogan/agent-cli/internal/subscription"
+	"github.com/agentnative-labs/agent-cli/internal/config"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/oauth"
+	"github.com/agentnative-labs/agent-cli/internal/subscription"
 )
 
 const (

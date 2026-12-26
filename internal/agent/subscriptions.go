@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/semiherdogan/agent-cli/internal/config"
-	"github.com/semiherdogan/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/config"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
 )
 
 const errNoSignIn = "provider %s (type %s) signs in instead of using an API key, and sign-in support is not available in this run"

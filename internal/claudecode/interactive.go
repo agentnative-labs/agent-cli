@@ -4,8 +4,8 @@ import (
 	"bufio"
 	"time"
 
-	"github.com/semiherdogan/agent-cli/internal/mcp"
-	"github.com/semiherdogan/agent-cli/internal/session"
+	"github.com/agentnative-labs/agent-cli/internal/mcp"
+	"github.com/agentnative-labs/agent-cli/internal/session"
 )
 
 const (

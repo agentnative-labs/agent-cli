@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/semiherdogan/agent-cli/internal/claudecode"
-	"github.com/semiherdogan/agent-cli/internal/claudecodetest"
-	"github.com/semiherdogan/agent-cli/internal/llm"
-	"github.com/semiherdogan/agent-cli/internal/llmtest"
-	"github.com/semiherdogan/agent-cli/internal/mcp"
-	"github.com/semiherdogan/agent-cli/internal/tool"
+	"github.com/agentnative-labs/agent-cli/internal/claudecode"
+	"github.com/agentnative-labs/agent-cli/internal/claudecodetest"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/llmtest"
+	"github.com/agentnative-labs/agent-cli/internal/mcp"
+	"github.com/agentnative-labs/agent-cli/internal/tool"
 )
 
 // chat runs one interactive turn, like the TUI does.

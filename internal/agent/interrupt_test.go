@@ -9,9 +9,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/semiherdogan/agent-cli/internal/llm"
-	"github.com/semiherdogan/agent-cli/internal/llmtest"
-	"github.com/semiherdogan/agent-cli/internal/tool"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/llmtest"
+	"github.com/agentnative-labs/agent-cli/internal/tool"
 )
 
 // steer pushes a message and asks for it to be delivered now.

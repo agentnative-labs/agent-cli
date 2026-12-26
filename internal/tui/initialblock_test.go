@@ -6,7 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
-	"github.com/semiherdogan/agent-cli/internal/llmtest"
+	"github.com/agentnative-labs/agent-cli/internal/llmtest"
 )
 
 const initialPrompt = "initial-prompt-text"

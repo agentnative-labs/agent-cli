@@ -6,7 +6,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/semiherdogan/agent-cli/internal/session"
+	"github.com/agentnative-labs/agent-cli/internal/session"
 )
 
 const (

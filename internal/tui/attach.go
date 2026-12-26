@@ -11,9 +11,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/semiherdogan/agent-cli/internal/clipboard"
-	"github.com/semiherdogan/agent-cli/internal/llm"
-	"github.com/semiherdogan/agent-cli/internal/tool"
+	"github.com/agentnative-labs/agent-cli/internal/clipboard"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/tool"
 )
 
 const (

@@ -6,9 +6,9 @@ import (
 
 	"charm.land/lipgloss/v2"
 
-	"github.com/semiherdogan/agent-cli/internal/agent"
-	"github.com/semiherdogan/agent-cli/internal/llm"
-	"github.com/semiherdogan/agent-cli/internal/llmtest"
+	"github.com/agentnative-labs/agent-cli/internal/agent"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/llmtest"
 )
 
 func TestBannerRows(t *testing.T) {

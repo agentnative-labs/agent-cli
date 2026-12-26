@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/semiherdogan/agent-cli/internal/claudecodetest"
+	"github.com/agentnative-labs/agent-cli/internal/claudecodetest"
 )
 
 // newBridgedHarness runs the chat's primary through the fake claude.

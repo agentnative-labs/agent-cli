@@ -9,8 +9,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/semiherdogan/agent-cli/internal/tool"
-	"github.com/semiherdogan/agent-cli/internal/toollog"
+	"github.com/agentnative-labs/agent-cli/internal/tool"
+	"github.com/agentnative-labs/agent-cli/internal/toollog"
 )
 
 const (

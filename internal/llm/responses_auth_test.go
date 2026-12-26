@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/semiherdogan/agent-cli/internal/llm"
-	"github.com/semiherdogan/agent-cli/internal/llmtest"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/llmtest"
 )
 
 // Distinctive fake tokens: none of them may appear in a returned error.

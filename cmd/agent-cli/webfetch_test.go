@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/semiherdogan/agent-cli/internal/config"
-	"github.com/semiherdogan/agent-cli/internal/tool"
+	"github.com/agentnative-labs/agent-cli/internal/config"
+	"github.com/agentnative-labs/agent-cli/internal/tool"
 )
 
 func TestRegistryHasWebFetchTool(t *testing.T) {

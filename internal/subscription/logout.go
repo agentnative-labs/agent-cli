@@ -3,7 +3,7 @@ package subscription
 import (
 	"context"
 
-	"github.com/semiherdogan/agent-cli/internal/oauth"
+	"github.com/agentnative-labs/agent-cli/internal/oauth"
 )
 
 // LogoutResult reports what Logout did.

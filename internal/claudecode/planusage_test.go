@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/semiherdogan/agent-cli/internal/claudecodetest"
-	"github.com/semiherdogan/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/claudecodetest"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
 )
 
 const (

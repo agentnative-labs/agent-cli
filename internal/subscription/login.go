@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/semiherdogan/agent-cli/internal/oauth"
-	"github.com/semiherdogan/agent-cli/internal/session"
+	"github.com/agentnative-labs/agent-cli/internal/oauth"
+	"github.com/agentnative-labs/agent-cli/internal/session"
 )
 
 const (

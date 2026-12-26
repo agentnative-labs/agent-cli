@@ -13,11 +13,11 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/semiherdogan/agent-cli/internal/agent"
-	"github.com/semiherdogan/agent-cli/internal/clipboard"
-	"github.com/semiherdogan/agent-cli/internal/session"
-	"github.com/semiherdogan/agent-cli/internal/tool"
-	"github.com/semiherdogan/agent-cli/internal/tui"
+	"github.com/agentnative-labs/agent-cli/internal/agent"
+	"github.com/agentnative-labs/agent-cli/internal/clipboard"
+	"github.com/agentnative-labs/agent-cli/internal/session"
+	"github.com/agentnative-labs/agent-cli/internal/tool"
+	"github.com/agentnative-labs/agent-cli/internal/tui"
 )
 
 const (

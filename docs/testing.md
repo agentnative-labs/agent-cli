@@ -2,6 +2,10 @@
 
 Run everything with `mise run test` (`go test -race ./...`); lint and format with `mise run lint` and `mise run fmt`. Narrow runs: `mise exec -- go test -race ./internal/agent -run TestName`.
 
+## CI and release
+
+CI (`.github/workflows/ci.yml`) runs `build` and `test` on Ubuntu and macOS, and `lint` and `release-check` (`goreleaser check`) on Ubuntu, on every push to `main` and on pull requests. To publish a release, run the `release` workflow by hand with a version (no `v` prefix); it tags, tests and runs goreleaser. `mise run snapshot` builds all targets into `dist/` without publishing.
+
 ## Organisation
 
 - Tests sit next to the code, mostly in the same package (white-box), and are split by topic, because lint caps every `.go` file at 400 lines, tests included. The exception is `internal/llm`: `client_test.go` and the `responses_*_test.go` files are in the external package `llm_test` and reach unexported code through `export_test.go` (`SetBaseBackoff`, `EncodeResponses`).

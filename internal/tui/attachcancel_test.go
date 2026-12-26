@@ -9,8 +9,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/semiherdogan/agent-cli/internal/clipboard"
-	"github.com/semiherdogan/agent-cli/internal/llmtest"
+	"github.com/agentnative-labs/agent-cli/internal/clipboard"
+	"github.com/agentnative-labs/agent-cli/internal/llmtest"
 )
 
 const shortAttachTimeout = 20 * time.Millisecond

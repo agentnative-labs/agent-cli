@@ -3,7 +3,7 @@ package tui
 import (
 	"testing"
 
-	"github.com/semiherdogan/agent-cli/internal/agent"
+	"github.com/agentnative-labs/agent-cli/internal/agent"
 )
 
 func TestToolActivityWording(t *testing.T) {

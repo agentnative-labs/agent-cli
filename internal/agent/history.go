@@ -3,7 +3,7 @@ package agent
 import (
 	"slices"
 
-	"github.com/semiherdogan/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
 )
 
 // RepairHistory adds a cancelled result for every assistant tool call without one and

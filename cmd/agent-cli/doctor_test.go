@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/semiherdogan/agent-cli/internal/claudecode"
-	"github.com/semiherdogan/agent-cli/internal/config"
+	"github.com/agentnative-labs/agent-cli/internal/claudecode"
+	"github.com/agentnative-labs/agent-cli/internal/config"
 )
 
 const (

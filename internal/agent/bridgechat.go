@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/semiherdogan/agent-cli/internal/claudecode"
-	"github.com/semiherdogan/agent-cli/internal/llm"
-	"github.com/semiherdogan/agent-cli/internal/session"
+	"github.com/agentnative-labs/agent-cli/internal/claudecode"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/session"
 )
 
 const (

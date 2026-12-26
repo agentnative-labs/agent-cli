@@ -10,7 +10,7 @@ import (
 
 	"github.com/charmbracelet/colorprofile"
 
-	"github.com/semiherdogan/agent-cli/internal/agent"
+	"github.com/agentnative-labs/agent-cli/internal/agent"
 )
 
 const (

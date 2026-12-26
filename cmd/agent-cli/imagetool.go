@@ -3,8 +3,8 @@ package main
 import (
 	"fmt"
 
-	"github.com/semiherdogan/agent-cli/internal/config"
-	"github.com/semiherdogan/agent-cli/internal/tool"
+	"github.com/agentnative-labs/agent-cli/internal/config"
+	"github.com/agentnative-labs/agent-cli/internal/tool"
 )
 
 const imageModelUnset = "image_model is not set in the config"

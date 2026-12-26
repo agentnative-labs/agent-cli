@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/semiherdogan/agent-cli/internal/claudecodetest"
-	"github.com/semiherdogan/agent-cli/internal/llm"
-	"github.com/semiherdogan/agent-cli/internal/llmtest"
+	"github.com/agentnative-labs/agent-cli/internal/claudecodetest"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/llmtest"
 )
 
 var planHeaders = map[string]string{

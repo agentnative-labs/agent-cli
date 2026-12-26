@@ -15,9 +15,9 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/semiherdogan/agent-cli/internal/agent"
-	"github.com/semiherdogan/agent-cli/internal/guard"
-	"github.com/semiherdogan/agent-cli/internal/tool"
+	"github.com/agentnative-labs/agent-cli/internal/agent"
+	"github.com/agentnative-labs/agent-cli/internal/guard"
+	"github.com/agentnative-labs/agent-cli/internal/tool"
 )
 
 const (

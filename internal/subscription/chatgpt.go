@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/semiherdogan/agent-cli/internal/config"
+	"github.com/agentnative-labs/agent-cli/internal/config"
 )
 
 // ChatGPT plan usage ("Sign in with ChatGPT", developers.openai.com/siwc). These values

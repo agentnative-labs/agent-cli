@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/semiherdogan/agent-cli/internal/claudecodetest"
+	"github.com/agentnative-labs/agent-cli/internal/claudecodetest"
 )
 
 // unconfirmedWait mirrors the driver's bound on waiting for Claude Code while idle.

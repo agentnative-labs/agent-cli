@@ -11,11 +11,11 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"github.com/semiherdogan/agent-cli/internal/config"
-	"github.com/semiherdogan/agent-cli/internal/frontmatter"
-	"github.com/semiherdogan/agent-cli/internal/guard"
-	"github.com/semiherdogan/agent-cli/internal/skill"
-	"github.com/semiherdogan/agent-cli/internal/tool"
+	"github.com/agentnative-labs/agent-cli/internal/config"
+	"github.com/agentnative-labs/agent-cli/internal/frontmatter"
+	"github.com/agentnative-labs/agent-cli/internal/guard"
+	"github.com/agentnative-labs/agent-cli/internal/skill"
+	"github.com/agentnative-labs/agent-cli/internal/tool"
 )
 
 const (

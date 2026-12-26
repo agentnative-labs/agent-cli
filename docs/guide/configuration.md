@@ -24,7 +24,7 @@ providers:
     headers:                            # optional; values may contain ${ENV_VAR}
       X-Title: agent-cli
 models:
-  sonnet: openrouter/anthropic/claude-sonnet
+  sonnet: openrouter/anthropic/claude-sonnet-5.6
 guard:
   command: agent-guard           # default
   timeout: 10s                   # default
@@ -35,7 +35,7 @@ limits:
   bash_timeout: 120s
   bash_max_timeout: 30m
 context:                         # optional; context window in tokens, for the chat's ctx meter
-  sonnet: 200000                 # by alias
+  sonnet: 1000000                # by alias
   openrouter/openai/gpt-5: 272000   # or by provider/model-id
 image_model: openrouter/google/gemini-3.1-flash-image   # optional; model for the image tool
 profile: claude                  # optional; the default profile (see Profiles)
@@ -67,10 +67,10 @@ Every complete list that was fetched is also stored, whatever `FILTER` is, in `$
 ```
 $ agent-cli models openrouter sonnet
 openrouter (openai)
-  openrouter/anthropic/claude-sonnet-4  200000  Anthropic: Claude Sonnet 4  sonnet
+  openrouter/anthropic/claude-sonnet-5.6  1000000  Anthropic: Claude Sonnet 5.6  sonnet
   1 of 312 models shown
   not offered: models.old = openrouter/anthropic/claude-2
-  context.openrouter/anthropic/claude-sonnet-4: configured 100000, provider says 200000
+  context.openrouter/anthropic/claude-sonnet-5.6: configured 100000, provider says 1000000
 ```
 
 ## Claude Code provider
@@ -184,7 +184,7 @@ The config file (with its local overlay and the stored profile), agent files, AG
 
 ## Guard contract
 
-Before each `bash` call, agent-cli runs `agent-guard hook generic` with `{"command", "cwd", "agent"}` as JSON on stdin; exit 0 allows the command and exit 2 blocks it with stderr shown to the model. Anything else (missing binary, timeout, other exit codes, a command that is not valid UTF-8) blocks the command. `agent-cli doctor` shows whether the guard command is found.
+agent-guard is a separate program: install it from [github.com/agentnative-labs/agent-guard](https://github.com/agentnative-labs/agent-guard). Before each `bash` call, agent-cli runs `agent-guard hook generic` with `{"command", "cwd", "agent"}` as JSON on stdin; exit 0 allows the command and exit 2 blocks it with stderr shown to the model. Anything else (missing binary, timeout, other exit codes, a command that is not valid UTF-8) blocks the command. `agent-cli doctor` shows whether the guard command is found.
 
 ---
 

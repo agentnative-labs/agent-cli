@@ -5,9 +5,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/semiherdogan/agent-cli/internal/claudecodetest"
-	"github.com/semiherdogan/agent-cli/internal/llmtest"
-	"github.com/semiherdogan/agent-cli/internal/tool"
+	"github.com/agentnative-labs/agent-cli/internal/claudecodetest"
+	"github.com/agentnative-labs/agent-cli/internal/llmtest"
+	"github.com/agentnative-labs/agent-cli/internal/tool"
 )
 
 // callIDs returns the call id of each subagent run_started and of each primary agent tool_started.

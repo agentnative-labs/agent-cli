@@ -9,7 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 
-	"github.com/semiherdogan/agent-cli/internal/agent"
+	"github.com/agentnative-labs/agent-cli/internal/agent"
 )
 
 const esc = "\x1b"

@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/semiherdogan/agent-cli/internal/llm"
-	"github.com/semiherdogan/agent-cli/internal/tool"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/tool"
 )
 
 // interruptedResult is the result of a call an interrupt kept from starting, and the line

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/semiherdogan/agent-cli/internal/config"
+	"github.com/agentnative-labs/agent-cli/internal/config"
 )
 
 // staleEntries compares what the config says about provider with its live list: entries the

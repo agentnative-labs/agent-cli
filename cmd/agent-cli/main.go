@@ -17,13 +17,13 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/semiherdogan/agent-cli/internal/agent"
-	"github.com/semiherdogan/agent-cli/internal/config"
-	"github.com/semiherdogan/agent-cli/internal/guard"
-	"github.com/semiherdogan/agent-cli/internal/llm"
-	"github.com/semiherdogan/agent-cli/internal/snapshot"
-	"github.com/semiherdogan/agent-cli/internal/tool"
-	"github.com/semiherdogan/agent-cli/internal/toollog"
+	"github.com/agentnative-labs/agent-cli/internal/agent"
+	"github.com/agentnative-labs/agent-cli/internal/config"
+	"github.com/agentnative-labs/agent-cli/internal/guard"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/snapshot"
+	"github.com/agentnative-labs/agent-cli/internal/tool"
+	"github.com/agentnative-labs/agent-cli/internal/toollog"
 )
 
 const (

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/semiherdogan/agent-cli/internal/agent"
+	"github.com/agentnative-labs/agent-cli/internal/agent"
 )
 
 // say streams text from the primary.

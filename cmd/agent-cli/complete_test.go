@@ -10,9 +10,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/semiherdogan/agent-cli/internal/config"
-	"github.com/semiherdogan/agent-cli/internal/session"
-	"github.com/semiherdogan/agent-cli/internal/subscription"
+	"github.com/agentnative-labs/agent-cli/internal/config"
+	"github.com/agentnative-labs/agent-cli/internal/session"
+	"github.com/agentnative-labs/agent-cli/internal/subscription"
 )
 
 const completeConfigYAML = `default_model: fast

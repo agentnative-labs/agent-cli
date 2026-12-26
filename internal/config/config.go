@@ -47,7 +47,7 @@ providers:
     base_url: https://openrouter.ai/api/v1
     api_key_env: OPENROUTER_API_KEY
 models:
-  sonnet: openrouter/anthropic/claude-sonnet
+  sonnet: openrouter/anthropic/claude-sonnet-5.6
 `
 
 type Config struct {

@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/semiherdogan/agent-cli/internal/config"
-	"github.com/semiherdogan/agent-cli/internal/modelcache"
-	"github.com/semiherdogan/agent-cli/internal/subscription"
+	"github.com/agentnative-labs/agent-cli/internal/config"
+	"github.com/agentnative-labs/agent-cli/internal/modelcache"
+	"github.com/agentnative-labs/agent-cli/internal/subscription"
 )
 
 // storeListing caches the complete list of a provider that was fetched; a failed fetch and a

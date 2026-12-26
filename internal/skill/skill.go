@@ -11,7 +11,7 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"github.com/semiherdogan/agent-cli/internal/frontmatter"
+	"github.com/agentnative-labs/agent-cli/internal/frontmatter"
 )
 
 const (

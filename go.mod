@@ -1,4 +1,4 @@
-module github.com/semiherdogan/agent-cli
+module github.com/agentnative-labs/agent-cli
 
 go 1.27.5
 

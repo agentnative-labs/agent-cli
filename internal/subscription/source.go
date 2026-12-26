@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/semiherdogan/agent-cli/internal/oauth"
+	"github.com/agentnative-labs/agent-cli/internal/oauth"
 )
 
 const (

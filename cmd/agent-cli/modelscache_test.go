@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/semiherdogan/agent-cli/internal/config"
-	"github.com/semiherdogan/agent-cli/internal/modelcache"
+	"github.com/agentnative-labs/agent-cli/internal/config"
+	"github.com/agentnative-labs/agent-cli/internal/modelcache"
 )
 
 var fixedFetch = time.Date(2026, 3, 4, 12, 0, 0, 0, time.UTC)

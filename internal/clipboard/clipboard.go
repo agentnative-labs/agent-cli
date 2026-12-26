@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/semiherdogan/agent-cli/internal/tool"
+	"github.com/agentnative-labs/agent-cli/internal/tool"
 )
 
 // ErrUnsupported means this platform has no clipboard image reader.

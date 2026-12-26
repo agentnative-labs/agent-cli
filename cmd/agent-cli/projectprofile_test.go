@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/semiherdogan/agent-cli/internal/agent"
+	"github.com/agentnative-labs/agent-cli/internal/agent"
 )
 
 // projectDir enters a subdirectory of a fresh git project and returns the project's root.

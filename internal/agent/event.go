@@ -3,7 +3,7 @@ package agent
 import (
 	"time"
 
-	"github.com/semiherdogan/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
 )
 
 type EventKind string

@@ -3,7 +3,7 @@
 A minimal personal coding agent CLI in Go: an OpenAI-compatible Chat Completions client (or a Claude Code bridge) with read, write, edit, bash and subagent tools, an inline chat TUI and a headless `run`.
 
 ## Checks
-Only mise runs the toolchain: `mise run fmt`, `mise run lint`, `mise run test` (race detector), `mise run build`; anything else through `mise exec -- go ...`. Never run `mise run cp` (it installs into the owner's `~/.local/bin`).
+Only mise runs the toolchain: `mise run fmt`, `mise run lint`, `mise run test` (race detector), `mise run build`, `mise run release-check` (validates `.goreleaser.yaml`), `mise run snapshot` (builds all release targets into dist/ without publishing); anything else through `mise exec -- go ...`. `mise run release` runs only in CI. Never run `mise run cp` (it installs into the owner's `~/.local/bin`).
 
 ## Rules
 - Lint allows at most 400 lines per `.go` file (tests included) and 80 lines per non-test function. Split files by topic; never raise the limits.

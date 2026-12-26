@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/semiherdogan/agent-cli/internal/agent"
-	"github.com/semiherdogan/agent-cli/internal/tui"
+	"github.com/agentnative-labs/agent-cli/internal/agent"
+	"github.com/agentnative-labs/agent-cli/internal/tui"
 )
 
 // withModelHooks gives the chat's /model command the start-up warning and the completion

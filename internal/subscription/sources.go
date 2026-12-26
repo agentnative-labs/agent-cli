@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/semiherdogan/agent-cli/internal/llm"
-	"github.com/semiherdogan/agent-cli/internal/oauth"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/oauth"
 )
 
 // Sources is the per-process cache of token sources, one per provider name, so every

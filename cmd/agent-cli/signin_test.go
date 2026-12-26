@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/semiherdogan/agent-cli/internal/agent"
-	"github.com/semiherdogan/agent-cli/internal/config"
-	"github.com/semiherdogan/agent-cli/internal/llmtest"
-	"github.com/semiherdogan/agent-cli/internal/subscription"
-	"github.com/semiherdogan/agent-cli/internal/tool"
-	"github.com/semiherdogan/agent-cli/internal/tui"
+	"github.com/agentnative-labs/agent-cli/internal/agent"
+	"github.com/agentnative-labs/agent-cli/internal/config"
+	"github.com/agentnative-labs/agent-cli/internal/llmtest"
+	"github.com/agentnative-labs/agent-cli/internal/subscription"
+	"github.com/agentnative-labs/agent-cli/internal/tool"
+	"github.com/agentnative-labs/agent-cli/internal/tui"
 )
 
 // runPlan runs plan/gpt-5.5 headless through the given sign-in surroundings.

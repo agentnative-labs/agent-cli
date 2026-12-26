@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/semiherdogan/agent-cli/internal/llm"
+	"github.com/agentnative-labs/agent-cli/internal/llm"
 )
 
 // TestedVersion is the Claude Code version this bridge was verified against.

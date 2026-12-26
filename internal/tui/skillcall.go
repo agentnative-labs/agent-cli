@@ -7,8 +7,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/semiherdogan/agent-cli/internal/agent"
-	"github.com/semiherdogan/agent-cli/internal/skill"
+	"github.com/agentnative-labs/agent-cli/internal/agent"
+	"github.com/agentnative-labs/agent-cli/internal/skill"
 )
 
 const (

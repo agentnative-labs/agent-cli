@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/semiherdogan/agent-cli/internal/llmtest"
+	"github.com/agentnative-labs/agent-cli/internal/llmtest"
 )
 
 // Headless run still takes its prompt from the arguments and never writes the terminal progress sequence.

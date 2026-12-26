@@ -6,7 +6,7 @@ import (
 	"io"
 	"sync"
 
-	"github.com/semiherdogan/agent-cli/internal/mcp"
+	"github.com/agentnative-labs/agent-cli/internal/mcp"
 )
 
 const (

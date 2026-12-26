@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/semiherdogan/agent-cli/internal/snapshot"
+	"github.com/agentnative-labs/agent-cli/internal/snapshot"
 )
 
 // newChanges returns the tool over an empty project with a baseline of its current state.

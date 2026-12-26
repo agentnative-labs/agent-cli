@@ -3,7 +3,7 @@ package tui
 import (
 	"sync"
 
-	"github.com/semiherdogan/agent-cli/internal/agent"
+	"github.com/agentnative-labs/agent-cli/internal/agent"
 )
 
 // eventBuffer is the agent sink. The run appends from many goroutines and the

@@ -1,6 +1,6 @@
 package llmtest
 
-import "github.com/semiherdogan/agent-cli/internal/llm"
+import "github.com/agentnative-labs/agent-cli/internal/llm"
 
 // Responses API event and item names, as observed live.
 const (

@@ -8,15 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
-	"github.com/agentnative-labs/agent-cli/internal/config"
 	"github.com/agentnative-labs/agent-cli/internal/llm"
-	"github.com/agentnative-labs/agent-cli/internal/session"
 	"github.com/agentnative-labs/agent-cli/internal/snapshot"
 	"github.com/agentnative-labs/agent-cli/internal/tool"
-	"github.com/agentnative-labs/agent-cli/internal/toollog"
 )
 
 const (
@@ -27,59 +25,14 @@ const (
 
 var ErrOutputCutOff = errors.New("model output was cut off (finish_reason length)")
 
-// Conversation is the message history; it survives across runs so a caller can continue it.
-type Conversation struct {
-	Messages []llm.Message
-	// ClaudeCode is the session that continues the conversation on a claude-code provider.
-	ClaudeCode *session.ClaudeCode
-}
-
-type RunParams struct {
-	Definition   Definition
-	Conversation *Conversation
-	Prompt       string
-	// Images are the user's attachments to Prompt; they are shown to the model during
-	// this run only and never stored in the conversation.
-	Images []llm.Image
-	// Label names a subagent run's task for display; the run_started event carries it.
-	Label string
-	// CallID is the parent's tool call that started a subagent run; run_started carries it.
-	CallID      string
-	Tools       *tool.Registry
-	Config      *config.Config
-	Client      *llm.Client
-	Sink        Sink
-	ParentRunID string
-	Cwd         string
-	// Model overrides the definition's and the config's model when set.
-	Model string
-	// Catalog provides subagents, skills and the user AGENTS.md; nil disables them.
-	Catalog *Catalog
-	// Loader, when set, loads a snapshot at run start that replaces Config, Catalog,
-	// Tools and Definition, which is looked up by its name. Subagents inherit it.
-	Loader *Loader
-	// Interactive marks the TUI's multi-turn primary conversation, which the
-	// claude-code provider keeps in a stored Claude Code session.
-	Interactive bool
-	// Inbox, when set, delivers messages to the running primary; subagents never get one.
-	Inbox *Inbox
-	// Subscriptions resolves providers that sign in; nil makes their models fail. Subagents inherit it.
-	Subscriptions Subscriptions
-	// ToolLog records every tool call; nil records nothing. Subagents inherit it.
-	ToolLog *toollog.Log
-
-	// depth is the number of ancestor runs; the primary agent has none.
-	depth int
-	// id is the run id chosen by the caller, so a parent can look up a subagent run's review.
-	id string
-	// gate is the top-level run's review gate, shared with its subagents; nil when off.
-	gate *reviewGate
-}
+var errEmptyAnswer = errors.New("the model returned an empty answer")
 
 type run struct {
 	RunParams
 	id      string
 	allowed map[string]bool
+	// submitted is when the prompt was handed in, before the reload and the snapshot delay the request.
+	submitted time.Time
 	// bridged holds the delivered messages and replies of an interactive Claude Code
 	// process in the order they happened.
 	bridged []llm.Message
@@ -90,7 +43,7 @@ type run struct {
 // Run appends the prompt to the conversation and loops model and tools until the
 // model answers without tool calls.
 func Run(ctx context.Context, p RunParams) (string, error) {
-	r := &run{RunParams: p, id: cmp.Or(p.id, rand.Text()), allowed: map[string]bool{}}
+	r := &run{RunParams: p, id: cmp.Or(p.id, rand.Text()), allowed: map[string]bool{}, submitted: p.now()}
 	start := time.Now()
 	warnings, err := r.refresh()
 	started := Event{Kind: EventRunStarted, Label: p.Label, CallID: p.CallID}
@@ -115,6 +68,9 @@ func Run(ctx context.Context, p RunParams) (string, error) {
 			r.startGate()
 		}
 		text, err = r.dispatch(ctx)
+		if err == nil && p.Bare && strings.TrimSpace(text) == "" {
+			err = errEmptyAnswer
+		}
 	}
 	// A subagent's review is read and forgotten by runSubagent once it returns.
 	if p.ParentRunID == "" {
@@ -136,13 +92,15 @@ func (r *run) loop(ctx context.Context) (string, error) {
 	conv := r.Conversation
 	// Rebuilt every run so edits to the definition, AGENTS.md and skills apply to a
 	// continued conversation too, including one resumed without a system message.
-	sys := llm.Message{Role: llm.RoleSystem, Content: SystemPrompt(r.Definition, r.Cwd, time.Now(), r.Catalog)}
-	if len(conv.Messages) > 0 && conv.Messages[0].Role == llm.RoleSystem {
-		conv.Messages[0] = sys
-	} else {
-		conv.Messages = slices.Insert(conv.Messages, 0, sys)
+	if prompt := r.systemPrompt(); prompt != "" {
+		sys := llm.Message{Role: llm.RoleSystem, Content: prompt}
+		if len(conv.Messages) > 0 && conv.Messages[0].Role == llm.RoleSystem {
+			conv.Messages[0] = sys
+		} else {
+			conv.Messages = slices.Insert(conv.Messages, 0, sys)
+		}
 	}
-	conv.Messages = append(conv.Messages, llm.Message{Role: llm.RoleUser, Content: r.Prompt, Images: r.Images})
+	conv.Messages = append(conv.Messages, llm.Message{Role: llm.RoleUser, Content: r.Prompt, Images: r.Images, Time: r.submitted})
 	// Images are shown during their turn only; this also covers a failed request, so a
 	// backend that rejects images cannot leave the conversation unusable.
 	defer func() { conv.Messages = dropTurnState(conv.Messages) }()
@@ -157,6 +115,7 @@ func (r *run) loop(ctx context.Context) (string, error) {
 			r.emit(Event{Kind: EventUsage, Usage: resp.Usage})
 		}
 		msg := resp.Message
+		msg.Time = r.now()
 		if resp.FinishReason == llm.FinishLength {
 			// Drop cut-off tool calls (no results, partial arguments) and an empty message strict backends reject.
 			if msg.ToolCalls = nil; msg.Content != "" {
@@ -173,13 +132,13 @@ func (r *run) loop(ctx context.Context) (string, error) {
 			r.deliver()
 			continue
 		}
-		results := r.runCalls(ctx, msg.ToolCalls)
+		results, returned := r.runCalls(ctx, msg.ToolCalls)
 		for i, c := range msg.ToolCalls {
 			content := results[i].Text
 			if results[i].IsError {
 				content = errorPrefix + content
 			}
-			conv.Messages = append(conv.Messages, llm.Message{Role: llm.RoleTool, ToolCallID: c.ID, Content: content})
+			conv.Messages = append(conv.Messages, llm.Message{Role: llm.RoleTool, ToolCallID: c.ID, Content: content, Time: returned[i]})
 		}
 		// Before the cancellation check, so a turn cancelled here still ends with a complete history.
 		if images, ok := imageMessage(msg.ToolCalls, results); ok {
@@ -224,6 +183,14 @@ func (r *run) refresh() ([]string, error) {
 	}
 	r.allowed[tool.AgentName] = r.hasAgentTool()
 	return warnings, nil
+}
+
+// systemPrompt is empty for a bare run.
+func (r *run) systemPrompt() string {
+	if r.Bare {
+		return ""
+	}
+	return SystemPrompt(r.Definition, r.Cwd, time.Now(), r.Catalog)
 }
 
 // modelRef is the model reference as written: the override, else the definition's.
@@ -291,11 +258,12 @@ func (r *run) onDelta(d llm.Delta) {
 	}
 }
 
-// execute returns exactly one result per call, in call order. Calls run in order
-// when the batch writes files, since the model may depend on that order;
+// execute returns exactly one result per call, in call order, and when each returned. Calls
+// run in order when the batch writes files, since the model may depend on that order;
 // otherwise they run concurrently. Calls that never ran get a cancelled or interrupted result.
-func (r *run) execute(ctx context.Context, calls []llm.ToolCall) []tool.Result {
+func (r *run) execute(ctx context.Context, calls []llm.ToolCall) ([]tool.Result, []time.Time) {
 	results := make([]tool.Result, len(calls))
+	returned := make([]time.Time, len(calls))
 	ran := make([]bool, len(calls))
 	sequential := false
 	for _, c := range calls {
@@ -310,6 +278,7 @@ func (r *run) execute(ctx context.Context, calls []llm.ToolCall) []tool.Result {
 			}
 			r.emitToolStarted(c)
 			results[i], ran[i] = r.runTool(ctx, c), true
+			returned[i] = r.now()
 		}
 	} else {
 		// Announced up front so the event order follows the model's call order, not goroutine scheduling.
@@ -329,19 +298,20 @@ func (r *run) execute(ctx context.Context, calls []llm.ToolCall) []tool.Result {
 			wg.Go(func() {
 				defer func() { <-sem }()
 				results[i], ran[i] = r.runTool(ctx, c), true
+				returned[i] = r.now()
 			})
 		}
 		wg.Wait()
 	}
 	for i := range results {
 		if !ran[i] {
-			results[i] = notRun(ctx)
+			results[i], returned[i] = notRun(ctx), r.now()
 			if !sequential {
 				r.emitToolFinished(calls[i], time.Now(), results[i])
 			}
 		}
 	}
-	return results
+	return results, returned
 }
 
 func (r *run) emitToolStarted(c llm.ToolCall) {

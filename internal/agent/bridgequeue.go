@@ -33,7 +33,7 @@ func (q bridgeQueue) Delivered(key uint64) {
 	}
 	// Claude Code keeps the gate's nudge in its own transcript; the conversation keeps the user's texts only.
 	if it.Source != InboxFromReviewGate {
-		q.r.bridged = append(q.r.bridged, llm.Message{Role: llm.RoleUser, Content: it.Text})
+		q.r.bridged = append(q.r.bridged, llm.Message{Role: llm.RoleUser, Content: it.Text, Time: q.r.now()})
 	}
 	q.r.emit(Event{Kind: EventUserMessage, Text: it.Shown(), Summary: it.Summary, Source: it.Source})
 }

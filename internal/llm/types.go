@@ -41,6 +41,9 @@ type Message struct {
 	// received without their ids. Memory only, like Images: encrypted reasoning never
 	// reaches a session file.
 	Reasoning []json.RawMessage `json:"-"`
+	// Time is when the message entered the conversation, zero when unknown. This type is
+	// what providers receive, so only internal/session encodes it.
+	Time time.Time `json:"-"`
 }
 
 type ToolCall struct {

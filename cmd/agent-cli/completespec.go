@@ -59,9 +59,11 @@ var commandSpecs = []cmdSpec{
 		{flagModel, "model alias or provider/model-id", kindModel},
 		{flagProfile, "model profile for this process", kindProfile},
 		{flagJSON, "emit NDJSON events", kindNone},
+		{flagBare, "send only the prompt", kindNone},
 		{flagCwd, "working directory", kindDir},
 	}},
 	{name: cmdAgents, help: "list agents, skills and warnings", flags: []flagSpec{
+		{flagJSON, "print the agents as JSON", kindNone},
 		{flagCwd, "working directory", kindDir},
 	}},
 	{name: cmdSessions, help: "list stored sessions", flags: []flagSpec{
@@ -69,6 +71,8 @@ var commandSpecs = []cmdSpec{
 		{flagCwd, "working directory", kindDir},
 	}},
 	{name: cmdDoctor, help: "check what the features need", flags: []flagSpec{
+		{flagJSON, "print the report as JSON", kindNone},
+		{flagAgent, "agent the JSON readiness is about", kindAgent},
 		{flagCwd, "working directory", kindDir},
 	}},
 	{name: cmdLogin, help: "sign in to a subscription provider", arg: kindSignin},

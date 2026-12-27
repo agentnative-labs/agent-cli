@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/agentnative-labs/agent-cli/internal/claudecode"
 	"github.com/agentnative-labs/agent-cli/internal/config"
@@ -62,7 +61,7 @@ func (r *run) bridge(ctx context.Context, m config.Model) (string, error) {
 	p := claudecode.Params{
 		Command:            m.Provider.Command,
 		AppendSystemPrompt: m.Provider.AppendsSystemPrompt(),
-		SystemPrompt:       SystemPrompt(r.Definition, r.Cwd, time.Now(), r.Catalog),
+		SystemPrompt:       r.systemPrompt(),
 		Prompt:             r.Prompt,
 		Images:             mcpImages(r.Images),
 		Model:              m.ID,
@@ -83,7 +82,7 @@ func (r *run) bridge(ctx context.Context, m config.Model) (string, error) {
 func (r *run) claude(ctx context.Context, provider string, p claudecode.Params) (string, bool, error) {
 	text, kept, err := claudecode.Run(ctx, p, func(ev claudecode.Event) {
 		if ev.Kind == claudecode.EventReply {
-			r.bridged = append(r.bridged, llm.Message{Role: llm.RoleAssistant, Content: ev.Text})
+			r.bridged = append(r.bridged, llm.Message{Role: llm.RoleAssistant, Content: ev.Text, Time: r.now()})
 			return
 		}
 		if ev.Kind == claudecode.EventPlanUsage {

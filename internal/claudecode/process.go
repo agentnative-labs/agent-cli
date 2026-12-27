@@ -84,6 +84,9 @@ const (
 	stopGrace = time.Second
 )
 
+// ErrNotExecutable marks a command that exists but cannot be started.
+var ErrNotExecutable = errors.New("not an executable file")
+
 var (
 	// Efforts are the values Claude Code accepts for --effort.
 	Efforts = []string{"low", "medium", "high", "xhigh", "max"}
@@ -267,6 +270,10 @@ func arguments(p Params, cfgPath string) []string {
 	if p.Effort != "" {
 		args = append(args, flagEffort, p.Effort)
 	}
+	// Nothing to add: Claude Code's own system prompt stays, also with AppendSystemPrompt off.
+	if p.SystemPrompt == "" {
+		return args
+	}
 	promptFlag := flagSystemPrompt
 	if p.AppendSystemPrompt {
 		promptFlag = flagAppendSystem
@@ -316,11 +323,26 @@ func findBinary(command string) (string, error) {
 	}
 	for _, dir := range dirs {
 		path := filepath.Join(dir, command)
-		if fi, err := os.Stat(path); err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&execBits != 0 {
+		if CheckExecutable(path) == nil {
 			return path, nil
 		}
 	}
 	return "", fmt.Errorf("claude code binary %q not found on PATH or in %s; set the provider's command key to its path", command, strings.Join(dirs, ", "))
+}
+
+// CheckExecutable wants a regular file with an execute bit. FindBinary does not check a command
+// given as a path, so callers that do not start it need this.
+func CheckExecutable(path string) error {
+	fi, err := os.Stat(path)
+	switch {
+	case err != nil:
+		return err
+	case !fi.Mode().IsRegular():
+		return fmt.Errorf("%w: not a regular file", ErrNotExecutable)
+	case fi.Mode().Perm()&execBits == 0:
+		return fmt.Errorf("%w: no execute permission", ErrNotExecutable)
+	}
+	return nil
 }
 
 type mcpServerEntry struct {

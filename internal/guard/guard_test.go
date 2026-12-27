@@ -79,7 +79,7 @@ func TestBlocks(t *testing.T) {
 func TestMissingBinary(t *testing.T) {
 	g := Guard{Command: filepath.Join(t.TempDir(), "no-such-guard"), Timeout: time.Second}
 	d := g.Check(context.Background(), "default", "/", "ls")
-	if d.Allowed || !strings.Contains(d.Reason, "not found") {
+	if d.Allowed || !strings.Contains(d.Reason, "not found") || !strings.HasSuffix(d.Reason, InstallURL) {
 		t.Fatalf("decision %+v", d)
 	}
 	g.Command = "agent-cli-no-such-guard-on-path"

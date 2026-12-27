@@ -65,20 +65,19 @@ func fainten(color bool, detail string) string {
 func (r *report) print(w io.Writer, color bool) {
 	counts := map[string]int{}
 	var statusW, itemW int
-	rows := make([]check, len(r.checks))
-	for i, c := range r.checks {
-		rows[i] = check{c.status, plainCell(c.item), plainCell(c.detail)}
-		statusW = max(statusW, utf8.RuneCountInString(c.status))
-		itemW = max(itemW, utf8.RuneCountInString(rows[i].item))
+	rows := r.json()
+	for _, c := range rows {
+		statusW = max(statusW, utf8.RuneCountInString(c.Status))
+		itemW = max(itemW, utf8.RuneCountInString(c.Item))
 	}
 	statusW += doctorPadding
 	itemW += doctorPadding
 	for _, c := range rows {
-		counts[c.status]++
+		counts[c.Status]++
 		_, _ = fmt.Fprintf(w, "%s%s%s%s%s\n",
-			paint(color, c.status, c.status), strings.Repeat(" ", statusW-utf8.RuneCountInString(c.status)),
-			c.item, strings.Repeat(" ", itemW-utf8.RuneCountInString(c.item)),
-			fainten(color, c.detail))
+			paint(color, c.Status, c.Status), strings.Repeat(" ", statusW-utf8.RuneCountInString(c.Status)),
+			c.Item, strings.Repeat(" ", itemW-utf8.RuneCountInString(c.Item)),
+			fainten(color, c.Detail))
 	}
 	_, _ = fmt.Fprintf(w, "summary: %s, %s, %s\n",
 		count(color, counts, statusOK), count(color, counts, statusMissing), count(color, counts, statusProblem))

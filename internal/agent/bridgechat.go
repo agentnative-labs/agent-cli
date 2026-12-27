@@ -49,12 +49,12 @@ func (r *run) converse(ctx context.Context, provider string, p claudecode.Params
 		p.Resume, p.SessionID, p.Prompt = "", cc.ID, withTranscript(history, r.Prompt)
 		text, kept, err = r.claude(ctx, provider, p)
 	}
-	conv.Messages = append(append(conv.Messages, llm.Message{Role: llm.RoleUser, Content: r.Prompt}), r.bridged...)
+	conv.Messages = append(append(conv.Messages, llm.Message{Role: llm.RoleUser, Content: r.Prompt, Time: r.submitted}), r.bridged...)
 	switch {
 	case ctx.Err() != nil:
-		conv.Messages = append(conv.Messages, llm.Message{Role: llm.RoleAssistant, Content: cancelledResult})
+		conv.Messages = append(conv.Messages, llm.Message{Role: llm.RoleAssistant, Content: cancelledResult, Time: r.now()})
 	case err != nil:
-		conv.Messages = append(conv.Messages, llm.Message{Role: llm.RoleAssistant, Content: errorPrefix + err.Error()})
+		conv.Messages = append(conv.Messages, llm.Message{Role: llm.RoleAssistant, Content: errorPrefix + err.Error(), Time: r.now()})
 	}
 	if kept {
 		cc.Seen = len(session.WithoutSystem(conv.Messages))

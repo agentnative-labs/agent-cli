@@ -111,14 +111,18 @@ agent-cli tool outline --help                   # parameters of one tool
 ## Doctor
 
 ```sh
-agent-cli doctor [--cwd DIR]  # what features need outside the binary: version, config, key variables (names only), claude command, sign-in state of chatgpt providers, image_model, agent-guard, ctags, browser, git, agents and skills (status words are coloured on a terminal unless `NO_COLOR` is non-empty or `TERM=dumb`)
+agent-cli doctor [--cwd DIR] [--json [--agent NAME]]  # what features need outside the binary: version, config, key variables (names only), claude command, sign-in state of chatgpt providers, image_model, agent-guard, ctags, browser, git, agents and skills (status words are coloured on a terminal unless `NO_COLOR` is non-empty or `TERM=dumb`)
 ```
 
-`version` compares the running version with the latest GitHub release: `(latest)`, or `missing` with the newer version and the releases page, or a note that this is a development build (newer than the release, a snapshot or `dev`). It is the only network request `doctor` makes: a plain unauthenticated request to the GitHub API with a 2 second limit, which sends nothing else about you or your setup. A failed check is reported in the row and does not affect the result.
+`version` compares the running version with the latest GitHub release: `(latest)`, or `missing` with the newer version and the releases page, or a note that this is a development build (newer than the release, a snapshot or `dev`). It is the only network request `doctor` makes, and `--json` leaves it out: a plain unauthenticated request to the GitHub API with a 2 second limit, which sends nothing else about you or your setup. A failed check is reported in the row and does not affect the result.
 
 A provider of a sign-in type reports `signed in as <email>, token valid until <local time>` (ok; the access token is refreshed on use), `not signed in (run agent-cli login <name>)` (missing) or an unreadable credential store (problem). No token is printed.
 
 `git` reports the program and its version, or `missing` when it is not on PATH or does not answer `git --version` (on macOS, `/usr/bin/git` without the command line tools). Without it everything works except review tracking and the `changes` tool.
+
+A `claude-code` provider is ok when its command is a regular file with an execute permission; a command that exists but is not one is a problem. Whether Claude Code is logged in is not checked. A missing agent-guard row ends with the address of its install instructions, and so does the error the model gets for a `bash` call without it.
+
+The text report always exits 0. `--json` prints the same rows as one JSON object with `ready`, which says whether a chat with `--agent NAME` (default: the agent a chat would pick) could start and send its first request, and exits 1 when it could not. `--agent` without `--json` is a usage error, because the text report does not depend on an agent. Fields and the exact rule for `ready`: [Host contract](../host.md#doctor---json).
 
 The other subcommands are listed under [Usage](chat.md#usage).
 

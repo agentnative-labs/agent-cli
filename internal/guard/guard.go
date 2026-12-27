@@ -19,6 +19,9 @@ import (
 const (
 	exitBlock = 2
 
+	// InstallURL is the install section of the agent-guard README.
+	InstallURL = "https://github.com/agentnative-labs/agent-guard#install"
+
 	// Grace period for a guard child that keeps stderr open after the guard exits.
 	pipeWaitDelay = time.Second
 )
@@ -84,7 +87,7 @@ func (g Guard) Check(ctx context.Context, agent, cwd, command string) Decision {
 	case err == nil:
 		return Decision{Allowed: true}
 	case errors.Is(err, exec.ErrNotFound), errors.Is(err, fs.ErrNotExist):
-		return block("agent-guard: binary %q not found, every shell command is blocked. Do not retry; tell the user.", g.Command)
+		return block("agent-guard: binary %q not found, every shell command is blocked. Do not retry; tell the user. Install: %s", g.Command, InstallURL)
 	case errors.As(err, &exitErr) && exitErr.ExitCode() == exitBlock:
 		if reason == "" {
 			reason = "agent-guard: blocked (no reason given)."

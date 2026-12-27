@@ -48,6 +48,8 @@ const (
 	flagCwdHelp   = "working directory (default: current directory)"
 	flagJSON      = "json"
 	flagJSONHelp  = "emit NDJSON events on stdout"
+	// flagJSONReportHelp is for the commands that print one JSON value.
+	flagJSONReportHelp = "print JSON on stdout"
 
 	warningPrefix = "warning: "
 )
@@ -60,10 +62,11 @@ Usage:
   agent-cli [--agent NAME] [--model REF] [--profile NAME] [--cwd DIR] [--continue | --resume ID | --session-id UUID] [-- "prompt"]
                                        interactive chat; needs a terminal; the prompt is sent as the next message, the first one in a new session
   agent-cli run [--agent NAME] [--model REF] [--profile NAME] [--json] [--cwd DIR] "prompt"   (prompt from stdin when omitted)
-  agent-cli agents [--cwd DIR]
+  agent-cli run --bare [--model REF] [--profile NAME] [--json] [--cwd DIR] "prompt"   one model call with only the prompt: no agent, instructions, skills or tools
+  agent-cli agents [--json] [--cwd DIR]
   agent-cli profile [--project] [NAME | --clear]   show the profiles, or store the active one for this machine (--project: for this project)
   agent-cli sessions [--all] [--cwd DIR]
-  agent-cli doctor [--cwd DIR]   report what the features need outside the binary (keys, programs, agents)
+  agent-cli doctor [--cwd DIR] [--json [--agent NAME]]   report what the features need outside the binary (keys, programs, agents); --json exits 1 when a chat could not start
   agent-cli login [PROVIDER]    sign in to a subscription provider (type chatgpt) in the browser
   agent-cli logout [PROVIDER]   sign out of it and remove the stored tokens
   agent-cli models [PROVIDER] [FILTER]   list the models the providers offer now (FILTER: part of an id or name)
@@ -117,6 +120,10 @@ func runCommand(args []string, stdin io.Reader, stdout, stderr io.Writer, s sign
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
+	if *f.bare && *f.agent != "" {
+		_, _ = fmt.Fprintf(stderr, "agent-cli: %s\n\n%s", errBareAgent, usage)
+		return exitUsage
+	}
 	fail := failer(stderr)
 
 	prompt := strings.Join(fs.Args(), " ")
@@ -132,12 +139,7 @@ func runCommand(args []string, stdin io.Reader, stdout, stderr io.Writer, s sign
 		return exitUsage
 	}
 
-	e, err := load(*f.cwd, *f.profile)
-	if err != nil {
-		return fail(err)
-	}
-	printStartWarnings(stderr, e, *f.agent, *f.model)
-	def, err := primaryAgent(e.snap, *f.agent)
+	params, err := f.params(stderr)
 	if err != nil {
 		return fail(err)
 	}
@@ -146,7 +148,6 @@ func runCommand(args []string, stdin io.Reader, stdout, stderr io.Writer, s sign
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 
-	params := e.params(def, *f.model)
 	params.Conversation, params.Prompt, params.Sink = &agent.Conversation{}, prompt, newSink(*f.json, stdout, stderr)
 	if sources, _, err := s.subscriptions(); err == nil {
 		params.Subscriptions = sources
@@ -189,13 +190,22 @@ func newChanges(cwd, stateDir string) *tool.Changes {
 }
 
 func agentsCommand(args []string, stdout, stderr io.Writer) int {
-	fs, cwdFlag := newCwdFlagSet(cmdAgents, stderr)
+	fs, f := newAgentsFlagSet(stderr)
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
-	e, err := load(*cwdFlag, "")
+	e, err := load(*f.cwd, "")
 	if err != nil {
 		return failer(stderr)(err)
+	}
+	if *f.json {
+		for _, w := range e.warnings {
+			printWarning(stderr, w)
+		}
+		if err := writeJSON(stdout, agentsJSON(e.snap)); err != nil {
+			return failer(stderr)(err)
+		}
+		return exitOK
 	}
 	cfg, cat := e.snap.Config, e.snap.Catalog
 	_, _ = fmt.Fprintln(stdout, cfg.ActiveLine())
@@ -249,10 +259,9 @@ type env struct {
 	warnings []string
 }
 
-// load resolves the working directory and takes the first snapshot; profile is the
-// --profile flag. Without a home directory only the project level is loaded and no
-// stored profile is read.
-func load(cwdFlag, profile string) (*env, error) {
+// newLoader resolves the working directory; profile is the --profile flag. Without a home
+// directory only the project level is loaded and no stored profile is read.
+func newLoader(cwdFlag, profile string) (*agent.Loader, error) {
 	cwd, err := resolveCwd(cwdFlag)
 	if err != nil {
 		return nil, err
@@ -263,9 +272,18 @@ func load(cwdFlag, profile string) (*env, error) {
 	}
 	home, _ := os.UserHomeDir()
 	stateDir, _ := config.StateDir()
-	e := &env{cwd: cwd, loader: &agent.Loader{ConfigPath: path, StateDir: stateDir, Profile: profile, Home: home, Cwd: cwd}}
-	changes := newChanges(cwd, stateDir)
-	e.loader.NewTools = func(cfg *config.Config) *tool.Registry { return newRegistry(cwd, cfg, changes) }
+	return &agent.Loader{ConfigPath: path, StateDir: stateDir, Profile: profile, Home: home, Cwd: cwd}, nil
+}
+
+// load takes the first snapshot.
+func load(cwdFlag, profile string) (*env, error) {
+	l, err := newLoader(cwdFlag, profile)
+	if err != nil {
+		return nil, err
+	}
+	e := &env{cwd: l.Cwd, loader: l}
+	changes := newChanges(l.Cwd, l.StateDir)
+	l.NewTools = func(cfg *config.Config) *tool.Registry { return newRegistry(l.Cwd, cfg, changes) }
 	e.snap, e.warnings, err = e.loader.Load()
 	if err != nil {
 		return nil, err

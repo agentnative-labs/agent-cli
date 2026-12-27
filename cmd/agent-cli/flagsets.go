@@ -10,7 +10,7 @@ import (
 
 type runFlags struct {
 	agent, model, cwd, profile *string
-	json                       *bool
+	json, bare                 *bool
 }
 
 func newRunFlagSet(stderr io.Writer) (*flag.FlagSet, runFlags) {
@@ -20,6 +20,7 @@ func newRunFlagSet(stderr io.Writer) (*flag.FlagSet, runFlags) {
 		agent:   fs.String(flagAgent, "", flagAgentHelp),
 		model:   fs.String(flagModel, "", flagModelHelp),
 		json:    fs.Bool(flagJSON, false, flagJSONHelp),
+		bare:    fs.Bool(flagBare, false, flagBareHelp),
 		cwd:     fs.String(flagCwd, "", flagCwdHelp),
 		profile: fs.String(flagProfile, "", flagProfileHelp),
 	}
@@ -30,6 +31,35 @@ func newCwdFlagSet(name string, stderr io.Writer) (*flag.FlagSet, *string) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	return fs, fs.String(flagCwd, "", flagCwdHelp)
+}
+
+type agentsFlags struct {
+	json *bool
+	cwd  *string
+}
+
+func newAgentsFlagSet(stderr io.Writer) (*flag.FlagSet, agentsFlags) {
+	fs := flag.NewFlagSet(cmdAgents, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	return fs, agentsFlags{
+		json: fs.Bool(flagJSON, false, flagJSONReportHelp),
+		cwd:  fs.String(flagCwd, "", flagCwdHelp),
+	}
+}
+
+type doctorFlags struct {
+	json       *bool
+	agent, cwd *string
+}
+
+func newDoctorFlagSet(stderr io.Writer) (*flag.FlagSet, doctorFlags) {
+	fs := flag.NewFlagSet(cmdDoctor, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	return fs, doctorFlags{
+		json:  fs.Bool(flagJSON, false, flagJSONReportHelp),
+		agent: fs.String(flagAgent, "", flagDoctorAgentHelp),
+		cwd:   fs.String(flagCwd, "", flagCwdHelp),
+	}
 }
 
 func newSessionsFlagSet(stderr io.Writer) (fs *flag.FlagSet, all *bool, cwd *string) {

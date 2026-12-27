@@ -44,6 +44,7 @@ Only mise runs the toolchain: `mise run fmt`, `mise run lint`, `mise run test` (
 - docs/providers.md: when touching internal/llm, the claude-code provider or adding a provider
 - docs/tui.md: when touching internal/tui
 - docs/testing.md: before writing or running tests
+- docs/host.md: before changing a launch flag, the session file, `agents --json`, `doctor --json` or `run --bare`
 - docs/guide/configuration.md: when changing the config file, providers, profiles, machine-local config, live reload or the guard contract
 - docs/guide/chat.md: when changing command line usage, the chat TUI, slash commands, attachments, pastes or sessions
 - docs/guide/agents.md: when changing agent files, subagents, instruction loading or skills

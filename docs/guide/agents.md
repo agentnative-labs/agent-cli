@@ -9,7 +9,7 @@ How to define agents and subagents, how AGENTS.md instructions reach the system 
 
 ## Agents
 
-Agent definitions are Markdown files in `~/.agents/agents/` (user) and `<cwd>/.agents/agents/` (project). The frontmatter configures the agent; the body is its system prompt.
+Agent definitions are Markdown files in `~/.agents/agents/` (user) and `<cwd>/.agents/agents/` (project). A new install has only the built-in `default` agent; for a working set of agents, instructions and skills to copy from, see [agentnative-labs/agents](https://github.com/agentnative-labs/agents). The frontmatter configures the agent; the body is its system prompt.
 
 ```markdown
 ---
@@ -32,6 +32,7 @@ You review code changes. Report findings ordered by severity.
 - `review: true` marks a reviewer: when it runs as a subagent, ends without an error and called the [`changes` tool](tools.md#changes), the project's review baseline moves for every changed file it opened, by its diff or with `read`. Files it did not open stay unreviewed, are reported in a warning (at most 3 by name, then `and N more`) and are listed again in the next review. Only user-level files (and embedded agents) can set it; in a project-level file it is ignored with a warning naming the file, so a cloned repository cannot declare its own agent the reviewer. A value other than true or false skips the file with a warning.
 - On a name collision the user definition wins and a warning is recorded. File tools are not guarded, so a cloned repository must not be able to replace the owner's agents. A project file named `default` cannot replace the embedded `default` agent; a user file can.
 - A bad model reference is a warning at load; using that agent is an error.
+- `agent-cli agents` lists the loaded agents, skills and warnings. `agent-cli agents --json` prints only the agents, as a JSON array with name, description, model, resolved model, source and error, and the warnings on stderr; see [Host contract](../host.md#agents---json).
 - The primary agent's model is, in order: the chat override (`--model`, or `/model REF` in the chat), the agent's `model`, then `default_model`. Subagents ignore the override: they use their own `model`, or the per-call `model` of the `agent` tool.
 - A file whose frontmatter is not valid YAML (typically an unquoted colon in `description`) is skipped with a warning naming the YAML error; quote such values.
 

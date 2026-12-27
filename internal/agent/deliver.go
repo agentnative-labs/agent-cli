@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/agentnative-labs/agent-cli/internal/llm"
 	"github.com/agentnative-labs/agent-cli/internal/tool"
@@ -63,7 +64,7 @@ func (r *run) stream(ctx context.Context, req *llm.Request) (llm.Response, error
 
 // runCalls executes a step's tool calls under a context an interrupt request cancels; the
 // run context itself is left alone, so the turn continues.
-func (r *run) runCalls(ctx context.Context, calls []llm.ToolCall) []tool.Result {
+func (r *run) runCalls(ctx context.Context, calls []llm.ToolCall) ([]tool.Result, []time.Time) {
 	ictx, stop := r.withInterrupt(ctx)
 	defer stop()
 	return r.execute(ictx, calls)
@@ -90,8 +91,10 @@ func noteInterrupt(ctx context.Context, res tool.Result) tool.Result {
 // gate's nudge is synthetic, so it is dropped at turn end and never stored as the user's text.
 func (r *run) deliver() {
 	items := r.Inbox.Take()
+	// The delivery time, not when it was typed, so times follow the order of the messages.
+	now := r.now()
 	for _, it := range items {
-		r.Conversation.Messages = append(r.Conversation.Messages, llm.Message{Role: llm.RoleUser, Content: it.Text, Images: it.Images, Synthetic: it.Source == InboxFromReviewGate})
+		r.Conversation.Messages = append(r.Conversation.Messages, llm.Message{Role: llm.RoleUser, Content: it.Text, Images: it.Images, Synthetic: it.Source == InboxFromReviewGate, Time: now})
 	}
 	for _, it := range items {
 		r.emit(Event{Kind: EventUserMessage, Text: it.Shown(), Summary: it.Summary, Source: it.Source})

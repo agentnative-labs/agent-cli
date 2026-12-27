@@ -70,10 +70,10 @@ type ClaudeCode struct {
 }
 
 // Session is a stored conversation without its system message, which is rebuilt
-// from the current agent definition on resume.
+// from the current agent definition on resume. Its JSON form is in stored.go.
 type Session struct {
 	Meta
-	Messages []llm.Message `json:"messages"`
+	Messages []llm.Message
 }
 
 // Summary is a listed session.

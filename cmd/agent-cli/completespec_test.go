@@ -18,8 +18,8 @@ import (
 func realFlagSets() map[string]*flag.FlagSet {
 	var chat chatFlags
 	runSet, _ := newRunFlagSet(io.Discard)
-	agentsSet, _ := newCwdFlagSet(cmdAgents, io.Discard)
-	doctorSet, _ := newCwdFlagSet(cmdDoctor, io.Discard)
+	agentsSet, _ := newAgentsFlagSet(io.Discard)
+	doctorSet, _ := newDoctorFlagSet(io.Discard)
 	sessionsSet, _, _ := newSessionsFlagSet(io.Discard)
 	profileSet, _ := newProfileFlagSet(io.Discard)
 	toolSet, _, _, _ := newToolFlagSet(io.Discard)

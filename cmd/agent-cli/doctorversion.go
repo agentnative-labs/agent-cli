@@ -141,19 +141,21 @@ func requestError(err error) error {
 	return err
 }
 
+var versionSubject = subject{kind: rowVersion, item: itemVersion}
+
 // checkVersion never reports a problem for a failed lookup: being offline is not a fault of the setup.
 func checkVersion(r *report, running string, look lookups) {
 	latest, err := look.latestRelease(context.Background())
 	if err != nil {
-		r.add(statusOK, itemVersion, detailUnchecked, running, oneLine(err))
+		r.add(statusOK, versionSubject, detailUnchecked, running, oneLine(err))
 		return
 	}
 	switch compareRelease(running, latest) {
 	case relationOlder:
-		r.add(statusMissing, itemVersion, detailOutdated, running, latest)
+		r.add(statusMissing, versionSubject, detailOutdated, running, latest)
 	case relationLatest:
-		r.add(statusOK, itemVersion, detailLatest, running)
+		r.add(statusOK, versionSubject, detailLatest, running)
 	default:
-		r.add(statusOK, itemVersion, detailDevelopment, running, latest)
+		r.add(statusOK, versionSubject, detailDevelopment, running, latest)
 	}
 }

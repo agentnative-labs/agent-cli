@@ -28,9 +28,9 @@ func colorLookups(on bool) lookups {
 
 func sampleReport() *report {
 	var r report
-	r.add(statusOK, "config", "/x/config.yaml loaded (needed for everything)")
-	r.add(statusMissing, "ctags", "not found (optional outline tool)")
-	r.add(statusProblem, "guard", "broken")
+	r.add(statusOK, subject{item: "config"}, "/x/config.yaml loaded (needed for everything)")
+	r.add(statusMissing, subject{item: "ctags"}, "not found (optional outline tool)")
+	r.add(statusProblem, subject{item: "guard"}, "broken")
 	return &r
 }
 
@@ -56,7 +56,7 @@ func TestDoctorColorSGRAndStrippedEqualsPlain(t *testing.T) {
 
 func TestDoctorColorZeroCountsPlain(t *testing.T) {
 	var r report
-	r.add(statusOK, "config", "loaded")
+	r.add(statusOK, subject{item: "config"}, "loaded")
 	var buf bytes.Buffer
 	r.print(&buf, true)
 	if !strings.Contains(buf.String(), ", 0 missing, 0 problem\n") {
@@ -110,7 +110,7 @@ func tabwriterReference(checks []check) string {
 	var buf bytes.Buffer
 	tw := tabwriter.NewWriter(&buf, 0, 0, 2, ' ', 0)
 	for _, c := range checks {
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", c.status, c.item, c.detail)
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", c.status, c.subject.item, c.detail)
 	}
 	_ = tw.Flush()
 	return buf.String()
@@ -119,15 +119,15 @@ func tabwriterReference(checks []check) string {
 func TestDoctorPlainLayoutMatchesTabwriter(t *testing.T) {
 	cases := map[string][]check{
 		"different widths": {
-			{statusOK, "config", "/x/config.yaml loaded"},
-			{statusMissing, "ctags", "not found"},
-			{statusProblem, "image_model", "broken"},
+			{statusOK, subject{item: "config"}, "/x/config.yaml loaded"},
+			{statusMissing, subject{item: "ctags"}, "not found"},
+			{statusProblem, subject{item: "image_model"}, "broken"},
 		},
 		"multi-byte": {
-			{statusOK, "yapılandırma", "dosya /tmp/üşğ okundu"},
-			{statusMissing, "ctags", "日本語 not found"},
+			{statusOK, subject{item: "yapılandırma"}, "dosya /tmp/üşğ okundu"},
+			{statusMissing, subject{item: "ctags"}, "日本語 not found"},
 		},
-		"single row": {{statusOK, "config", "loaded"}},
+		"single row": {{statusOK, subject{item: "config"}, "loaded"}},
 	}
 	for name, checks := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -147,7 +147,7 @@ func TestDoctorPlainLayoutMatchesTabwriter(t *testing.T) {
 
 func TestDoctorControlCharactersBecomeSpaces(t *testing.T) {
 	var r report
-	r.add(statusProblem, "a\tb", "line1\nline2\x1b[31mred\x1b[0m")
+	r.add(statusProblem, subject{item: "a\tb"}, "line1\nline2\x1b[31mred\x1b[0m")
 	var buf bytes.Buffer
 	r.print(&buf, false)
 	want := "problem  a b  line1 line2 [31mred [0m\n"

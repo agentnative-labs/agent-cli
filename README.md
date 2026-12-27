@@ -75,7 +75,7 @@ agent-cli doctor                                         # check config, keys an
 - [Plan usage](docs/guide/chat.md#chat-tui): the chat footer shows the 5 hour and weekly usage of a Claude Code plan, from data the provider already sends.
 - [Chat keys and slash commands](docs/guide/chat.md#chat-tui): inline chat with an agent list, `/agent`, `/model`, `/profile`, `/reviewed` and `/skill:NAME`.
 - [Queued messages](docs/guide/chat.md#chat-tui): type while a turn runs; enter on an empty input sends them now.
-- [Agents and subagents](docs/guide/agents.md#agents): Markdown agent files and the `agent` tool for delegation.
+- [Agents and subagents](docs/guide/agents.md#agents): Markdown agent files and the `agent` tool for delegation; an example set is in [agentnative-labs/agents](https://github.com/agentnative-labs/agents).
 - [Review gate](docs/guide/agents.md#review-gate): a chat turn that changed code ends only after a review agent saw it, at most `limits.max_reviews` reviewer runs per message; `/reviewed` accepts the rest.
 - [Skills](docs/guide/agents.md#skills): agentskills.io layout with a catalog the model reads.
 - [Images](docs/guide/tools.md#images) and [image generation](docs/guide/tools.md#image-generation): read and attach images, opt-in `image` tool.
@@ -89,7 +89,7 @@ agent-cli doctor                                         # check config, keys an
 | Command | Purpose |
 | --- | --- |
 | `agent-cli` | interactive chat, see [Chat TUI](docs/guide/chat.md#chat-tui) |
-| `agent-cli run` | headless run with plain text or `--json` NDJSON output, see [Usage](docs/guide/chat.md#usage) |
+| `agent-cli run` | headless run with plain text or `--json` NDJSON output, `--bare` for one plain model call, see [Usage](docs/guide/chat.md#usage) |
 | `agent-cli agents` | active profile, loaded agents, skills and load warnings, see [Agents](docs/guide/agents.md#agents) |
 | `agent-cli sessions` | stored chats, see [Sessions](docs/guide/chat.md#sessions) |
 | `agent-cli profile` | show, store or clear this machine's or this project's profile, see [Profiles](docs/guide/configuration.md#profiles) |

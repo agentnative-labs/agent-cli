@@ -176,17 +176,24 @@ Each chat is a session stored as `$XDG_STATE_HOME/agent-cli/sessions/<id>.json` 
 
 ## Shell completion
 
-`agent-cli completion zsh` and `agent-cli completion bash` print a completion script. Load it from the shell's startup file; the guard keeps a missing binary silent.
+`agent-cli completion zsh` and `agent-cli completion bash` print a completion script.
+
+A Homebrew install sets completion up itself (see [Homebrew shell completion](https://docs.brew.sh/Shell-Completion)):
+
+- zsh needs only `compinit`, with Homebrew's `site-functions` directory on `fpath`; `eval "$(brew shellenv)"` before `compinit` arranges that.
+- bash needs the `bash-completion` package (`bash-completion@2` for Homebrew's bash 4 or newer) loaded from its `$(brew --prefix)/etc/profile.d/bash_completion.sh`, or a startup file that sources the files in `$(brew --prefix)/etc/bash_completion.d`.
+
+For other installs, load the script from the shell's startup file; the guard keeps a missing binary silent.
 
 ```sh
 # ~/.zshrc, after compinit has run
-if [ -x "$HOME/.local/bin/agent-cli" ]; then source <("$HOME/.local/bin/agent-cli" completion zsh); fi
+if command -v agent-cli >/dev/null; then source <(agent-cli completion zsh); fi
 
 # ~/.bashrc (bash 3.2 and later; the bash-completion package is not needed)
-if [ -x "$HOME/.local/bin/agent-cli" ]; then eval "$("$HOME/.local/bin/agent-cli" completion bash)"; fi
+if command -v agent-cli >/dev/null; then eval "$(agent-cli completion bash)"; fi
 ```
 
-Bash uses `eval`, not `source <(...)`: bash before 4 (macOS `/bin/bash` is 3.2) reads nothing from a process substitution there and reports no error. With `agent-cli` on the PATH, `source <(agent-cli completion zsh)` and `eval "$(agent-cli completion bash)"` do the same. In zsh `compinit` must run before the source line; without it the script defines its functions and registers nothing, silently. The scripts register the command name `agent-cli` only, and call the binary you typed (a path outside the PATH works) to look up values.
+Bash uses `eval`, not `source <(...)`: bash before 4 (macOS `/bin/bash` is 3.2) reads nothing from a process substitution there and reports no error. In zsh `compinit` must run before the source line; without it the script defines its functions and registers nothing, silently. The scripts register the command name `agent-cli` only, and call the binary you typed (a path outside the PATH works) to look up values.
 
 What completes:
 

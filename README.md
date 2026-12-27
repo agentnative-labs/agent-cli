@@ -22,7 +22,7 @@ On macOS, install with Homebrew:
 brew install --cask agentnative-labs/tap/agent-cli
 ```
 
-Needs Homebrew 6.0.13 or later (`brew update`). The cask removes the quarantine attribute itself. The cask is tested on macOS; on Linux take the archive.
+Needs Homebrew 7.0.11 or later (`brew update`). The cask removes the quarantine attribute itself. The cask is tested on macOS; on Linux take the archive.
 
 Prebuilt archives for macOS and Linux (amd64 and arm64) are on the [releases page](https://github.com/agentnative-labs/agent-cli/releases). Each archive is named `agent-cli_<version>_<os>_<arch>.tar.gz` and contains the `agent-cli` binary and the `LICENSE` file; `checksums.txt` holds the SHA-256 sums. Extract the archive and put the binary in a directory on your `PATH`.
 
@@ -101,7 +101,7 @@ agent-cli doctor                                         # check config, keys an
 | `agent-cli completion` | print a zsh or bash completion script, see [Shell completion](docs/guide/chat.md#shell-completion) |
 | `agent-cli version` | print the version |
 
-Shell completion, in zsh after `compinit`: `source <(agent-cli completion zsh)`; in bash: `eval "$(agent-cli completion bash)"`
+Shell completion (a Homebrew install sets it up itself), in zsh after `compinit`: `source <(agent-cli completion zsh)`; in bash: `eval "$(agent-cli completion bash)"`
 
 ## Documentation
 

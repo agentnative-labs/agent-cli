@@ -212,6 +212,10 @@ D88. A reviewer sees what agent runs changed since the last review, and changes 
 
 D89. The review baseline advances per file, for the files the reviewer opened (amends D85, where it moved only when a reviewer received the diff of every changed file through `changes`). The all or nothing rule kept the baseline from ever moving on real changes: measured on a change of about 60 files, a reviewer opens about half of them through `changes` and reads the rest with `read`, so every review counted as incomplete, warned, and the next one listed all files again. A file counts as opened when its diff was returned, also cut at the size cap (the note sends the reviewer to the file), when the reviewer run read it successfully, any range, before or after its first `changes` call, or when a listing returned to the run names it as deleted, since there is nothing more to open. The new baseline is a mixed tree: the reviewed snapshot for opened files and the old baseline for the others, so unopened files, including those past the listing cap, stay listed and one skipped file no longer holds back the rest. The compare-and-set of D85 is unchanged. Accepted costs: opening a file does not prove it was reviewed well, which the old rule could not prove either; and reads through `bash` are not seen, so such a file is listed once more. Code: `internal/snapshot/mix.go`, `internal/tool/changes.go`, `internal/agent/review.go`.
 
+## Update check
+
+D91. The check for a newer release lives only in `doctor`, which the user runs on request. There is no check at start-up, none in `version` and no self-upgrade command: an unrequested outbound request does not fit the no data collection rule (D3), and replacing the running binary is security sensitive code that a package manager already provides. Code: `cmd/agent-cli/doctorversion.go`.
+
 ## Process
 
 D31. Size figures quoted while building (per-task line budgets, a 5,000 line total) were planning estimates, not rules. The enforced limits are the lint limits only (400 lines per file, 80 per non-test function). Code: `.golangci.yml`.

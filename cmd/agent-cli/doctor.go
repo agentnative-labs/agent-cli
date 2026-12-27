@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"strings"
@@ -25,7 +26,7 @@ const (
 	doctorPadding = 2
 )
 
-// lookups are the lookups for programs outside the binary; tests replace them so no real program is probed.
+// lookups reach outside the binary; tests replace them so no real program or server is probed.
 type lookups struct {
 	ctags   func(hiddenEnv []string) (path, version, problem string)
 	browser func() (name, path string, ok bool)
@@ -36,10 +37,13 @@ type lookups struct {
 	// color decides whether the report is coloured; nil means plain.
 	color func(w io.Writer) bool
 	git   func() (path, version string, err error)
+	// latestRelease returns the newest published version without the tag prefix.
+	latestRelease func(ctx context.Context) (string, error)
 }
 
 func realLookups() lookups {
-	return lookups{ctags: tool.FindCtags, browser: tool.FindBrowser, path: exec.LookPath, claude: claudecode.FindBinary, account: storedAccount, color: detectColor, git: findGit}
+	return lookups{ctags: tool.FindCtags, browser: tool.FindBrowser, path: exec.LookPath, claude: claudecode.FindBinary, account: storedAccount, color: detectColor, git: findGit,
+		latestRelease: latestReleaseFrom(releaseAPIURL, &http.Client{Timeout: releaseTimeout})}
 }
 
 func findGit() (path, version string, err error) {
@@ -82,6 +86,7 @@ func doctorWith(args []string, stdout, stderr io.Writer, look lookups) int {
 	}
 	var r report
 	var hidden []string
+	checkVersion(&r, version, look)
 	e, err := load(*cwdFlag, "")
 	path, _ := config.DefaultPath()
 	if err != nil {

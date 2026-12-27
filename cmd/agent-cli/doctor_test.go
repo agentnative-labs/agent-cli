@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -39,6 +40,8 @@ func presentLookups() lookups {
 		path:    func(c string) (string, error) { return "/fake/" + c, nil },
 		claude:  func(string) (string, error) { return "", errors.New("unused") },
 		git:     func() (string, string, error) { return "/fake/git", "git version 2.50.0", nil },
+
+		latestRelease: func(context.Context) (string, error) { return fakeLatest, nil },
 	}
 }
 
@@ -89,7 +92,7 @@ func TestDoctorAllPresent(t *testing.T) {
 	t.Setenv(keyVar, fakeKeyValue)
 	t.Setenv(orgVar, "acme")
 	out := runDoctor(t, presentLookups(), "--cwd", cwd)
-	if !strings.HasSuffix(out, "summary: 11 ok, 0 missing, 0 problem\n") {
+	if !strings.HasSuffix(out, "summary: 12 ok, 0 missing, 0 problem\n") {
 		t.Errorf("summary:\n%s", out)
 	}
 	for _, want := range []string{"ok  ", "universal-ctags", "Universal Ctags 6.2.1", "/fake/guardcmd", "fake/img"} {
@@ -136,7 +139,7 @@ func TestDoctorEachItemMissing(t *testing.T) {
 			tc.mutate(&look)
 			out := runDoctor(t, look, "--cwd", cwd)
 			line(t, out, tc.want...)
-			if !strings.HasSuffix(out, "summary: 10 ok, 1 missing, 0 problem\n") {
+			if !strings.HasSuffix(out, "summary: 11 ok, 1 missing, 0 problem\n") {
 				t.Errorf("summary:\n%s", out)
 			}
 		})
@@ -167,7 +170,7 @@ func TestDoctorConfigLoadErrorContinues(t *testing.T) {
 	if strings.Contains(out, "provider ") || strings.Contains(out, "agents") {
 		t.Errorf("config-dependent checks ran:\n%s", out)
 	}
-	if !strings.HasSuffix(out, "summary: 3 ok, 0 missing, 1 problem\n") {
+	if !strings.HasSuffix(out, "summary: 4 ok, 0 missing, 1 problem\n") {
 		t.Errorf("summary:\n%s", out)
 	}
 }
@@ -219,7 +222,7 @@ func TestDoctorLoaderWarningsAndCwd(t *testing.T) {
 	out := runDoctor(t, presentLookups(), "--cwd", cwd)
 	line(t, out, statusOK, "agents", "2 usable")
 	line(t, out, statusProblem, "loader", "bad.md")
-	if !strings.HasSuffix(out, "summary: 11 ok, 0 missing, 1 problem\n") {
+	if !strings.HasSuffix(out, "summary: 12 ok, 0 missing, 1 problem\n") {
 		t.Errorf("summary:\n%s", out)
 	}
 }

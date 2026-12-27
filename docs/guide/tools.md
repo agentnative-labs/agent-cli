@@ -111,8 +111,10 @@ agent-cli tool outline --help                   # parameters of one tool
 ## Doctor
 
 ```sh
-agent-cli doctor [--cwd DIR]  # what features need outside the binary: config, key variables (names only), claude command, sign-in state of chatgpt providers, image_model, agent-guard, ctags, browser, git, agents and skills (status words are coloured on a terminal unless `NO_COLOR` is non-empty or `TERM=dumb`)
+agent-cli doctor [--cwd DIR]  # what features need outside the binary: version, config, key variables (names only), claude command, sign-in state of chatgpt providers, image_model, agent-guard, ctags, browser, git, agents and skills (status words are coloured on a terminal unless `NO_COLOR` is non-empty or `TERM=dumb`)
 ```
+
+`version` compares the running version with the latest GitHub release: `(latest)`, or `missing` with the newer version and the releases page, or a note that this is a development build (newer than the release, a snapshot or `dev`). It is the only network request `doctor` makes: a plain unauthenticated request to the GitHub API with a 2 second limit, which sends nothing else about you or your setup. A failed check is reported in the row and does not affect the result.
 
 A provider of a sign-in type reports `signed in as <email>, token valid until <local time>` (ok; the access token is refreshed on use), `not signed in (run agent-cli login <name>)` (missing) or an unreadable credential store (problem). No token is printed.
 

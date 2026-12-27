@@ -16,9 +16,17 @@ This is a personal tool, published as is.
 
 ## Install
 
+On macOS, install with Homebrew:
+
+```sh
+brew install --cask agentnative-labs/tap/agent-cli
+```
+
+Needs Homebrew 6.0.13 or later (`brew update`). The cask removes the quarantine attribute itself. The cask is tested on macOS; on Linux take the archive.
+
 Prebuilt archives for macOS and Linux (amd64 and arm64) are on the [releases page](https://github.com/agentnative-labs/agent-cli/releases). Each archive is named `agent-cli_<version>_<os>_<arch>.tar.gz` and contains the `agent-cli` binary and the `LICENSE` file; `checksums.txt` holds the SHA-256 sums. Extract the archive and put the binary in a directory on your `PATH`.
 
-The macOS binaries are not notarized. If macOS blocks the first run of a downloaded binary, remove the quarantine attribute:
+The macOS binaries are not notarized. If macOS blocks the first run of a manually downloaded binary, remove the quarantine attribute:
 
 ```sh
 xattr -d com.apple.quarantine agent-cli

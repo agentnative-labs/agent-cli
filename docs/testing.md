@@ -4,7 +4,7 @@ Run everything with `mise run test` (`go test -race ./...`); lint and format wit
 
 ## CI and release
 
-CI (`.github/workflows/ci.yml`) runs `build` and `test` on Ubuntu and macOS, and `lint` and `release-check` (`goreleaser check`) on Ubuntu, on every push to `main` and on pull requests. To publish a release, run the `release` workflow by hand with a version (no `v` prefix); it tags, tests and runs goreleaser. `mise run snapshot` builds all targets into `dist/` without publishing.
+CI (`.github/workflows/ci.yml`) runs `build` and `test` on Ubuntu and macOS, and `lint` and `release-check` (`goreleaser check`) on Ubuntu, on every push to `main` and on pull requests. To publish a release, run the `release` workflow by hand with a version (no `v` prefix); it tags, tests and runs goreleaser. A release that is not a prerelease also writes `Casks/agent-cli.rb` to agentnative-labs/homebrew-tap, which needs the `TAP_GITHUB_TOKEN` Actions secret (a token with Contents write on the tap repository). GoReleaser publishes the GitHub release before it pushes the cask, so a token that is expired or lacks Contents write access leaves the release published and the tap unchanged, with the job failed. To recover, fix the secret and either release the next patch version, or delete the release and its tag on GitHub and run the workflow again with the same version. `mise run snapshot` builds all targets into `dist/` without publishing.
 
 ## Organisation
 

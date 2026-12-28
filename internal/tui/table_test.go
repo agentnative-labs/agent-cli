@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/agentnative-labs/agent-cli/internal/agent"
 	"github.com/agentnative-labs/agent-cli/internal/llm"
@@ -77,6 +78,105 @@ func TestPipeRowsWithoutDelimiterStayRaw(t *testing.T) {
 			t.Errorf("%q: lines %q, want %q", rows, got, want)
 		}
 	}
+}
+
+func TestTableEmojiSelector(t *testing.T) {
+	const selector = "\uFE0F"
+	rows := []string{"| state |", "|---|", "| \u26A0\uFE0F test |", "| \u2705 ok |", "| plain text |"}
+
+	s := newScript(t)
+	s.say(strings.Join(rows, "\n"))
+	got := s.out()
+	if len(got) != len(rows) {
+		t.Fatalf("lines %q", got)
+	}
+	for _, line := range got {
+		if strings.Contains(line, selector) {
+			t.Errorf("selector kept in %q", line)
+		}
+		if g, w := lipgloss.Width(line), lipgloss.Width(got[0]); g != w {
+			t.Errorf("grapheme width %d of %q, want %d", g, line, w)
+		}
+		if g, w := ansi.StringWidthWc(line), ansi.StringWidthWc(got[0]); g != w {
+			t.Errorf("wcwidth %d of %q, want %d", g, line, w)
+		}
+	}
+
+	s = newScript(t)
+	s.say(rows[2] + "\n" + rows[3] + "\n")
+	if raw := strings.Join(s.out(), "\n"); !strings.Contains(raw, selector) {
+		t.Fatalf("selector dropped outside a table: %q", raw)
+	}
+}
+
+func TestTableEmojiJoinedSequence(t *testing.T) {
+	const joined = "\u2764\uFE0F\u200D\U0001F525"
+	lines, ok := renderTable([]string{"| a | b |", "|-|-|", "| " + joined + " | \u26A0\uFE0F |"})
+	if !ok {
+		t.Fatal("not a table")
+	}
+	row := plain(lines[2])
+	if !strings.Contains(row, joined) || strings.Contains(row, "\u26A0\uFE0F") || !strings.Contains(row, "\u26A0") {
+		t.Fatalf("row %q", row)
+	}
+}
+
+func TestTableRowsEqualPerCodePoint(t *testing.T) {
+	lines, ok := renderTable([]string{
+		"| cell | note |",
+		"|---|---|",
+		"| \u2705 \U0001F680 \U0001F468\u200D\U0001F469\u200D\U0001F467 | emoji |",
+		"| 日本語 한국어 | CJK |",
+		"| e\u0301 | combining |",
+		"| İstanbul çığ şöför | |",
+	})
+	if !ok {
+		t.Fatal("not a table")
+	}
+	got := plainAll(lines)
+	for _, line := range got {
+		if g, w := ansi.StringWidthWc(line), ansi.StringWidthWc(got[0]); g != w {
+			t.Errorf("width %d of %q, want %d", g, line, w)
+		}
+	}
+}
+
+func TestTableEmojiWidthBoundary(t *testing.T) {
+	const family = "\U0001F468\u200D\U0001F469\u200D\U0001F467"
+	// The family row is the widest, so the boundary depends on how the sequence is measured.
+	rows := []string{"|state|", "|---|", "|\u26A0\uFE0F warning|", "|" + family + " warning|"}
+	aligned := []string{
+		"| state          |", "|----------------|", "| \u26A0 warning      |", "| " + family + " warning |",
+	}
+	exact := ansi.StringWidthWc(replyPrefix + aligned[0])
+
+	s := newScript(t)
+	s.r.width = exact
+	s.say(strings.Join(rows, "\n"))
+	wantLines(t, s.out(), "● "+aligned[0], "  "+aligned[1], "  "+aligned[2], "  "+aligned[3])
+
+	s = newScript(t)
+	s.r.width = exact - 1
+	s.say(strings.Join(rows, "\n"))
+	wantLines(t, s.out(), "● "+rows[0], "  "+rows[1], "  "+rows[2], "  "+rows[3])
+}
+
+func TestTableEmojiHeaderBoundary(t *testing.T) {
+	const family = "\U0001F468\u200D\U0001F469\u200D\U0001F467"
+	// The fit check reads the header, so only an emoji there tells the two measures apart.
+	rows := []string{"|" + family + "|", "|---|", "|a|"}
+	aligned := []string{"| " + family + " |", "|--------|", "| a      |"}
+	exact := ansi.StringWidthWc(replyPrefix + aligned[0])
+
+	s := newScript(t)
+	s.r.width = exact
+	s.say(strings.Join(rows, "\n"))
+	wantLines(t, s.out(), "● "+aligned[0], "  "+aligned[1], "  "+aligned[2])
+
+	s = newScript(t)
+	s.r.width = exact - 1
+	s.say(strings.Join(rows, "\n"))
+	wantLines(t, s.out(), "● "+rows[0], "  "+rows[1], "  "+rows[2])
 }
 
 func TestTableSpacing(t *testing.T) {

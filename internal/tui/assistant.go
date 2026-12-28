@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // tailMaxRows bounds the live tail so a very long unfinished line cannot fill the screen.
@@ -82,7 +83,7 @@ func (r *Reducer) flushTable(out []string) []string {
 		return out
 	}
 	lines, ok := renderTable(rows)
-	if !ok || (r.width > 0 && lipgloss.Width(replyPrefix)+lipgloss.Width(lines[0]) > r.width) {
+	if !ok || (r.width > 0 && lipgloss.Width(replyPrefix)+ansi.StringWidthWc(lines[0]) > r.width) {
 		for _, row := range rows {
 			out = r.commitMarkdown(row, out)
 		}

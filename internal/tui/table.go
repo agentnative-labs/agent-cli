@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 const (
@@ -16,6 +16,12 @@ const (
 	tableMinRows     = 2
 	tableDelimiter   = 1
 	tableCellPadding = 2 * len(tableCellPad)
+	// emojiSelector (U+FE0F) is dropped from cells: terminals disagree on whether it widens the
+	// symbol before it and cannot be asked, while a single symbol without it is one column in both
+	// width models. Before emojiJoiner it stays: terminals disagree on joined sequences either way,
+	// and dropping it widens that gap.
+	emojiSelector = "\uFE0F"
+	emojiJoiner   = "\u200D"
 	// tableTailFormat is the live line shown while rows are held.
 	tableTailFormat = "table: %d rows"
 )
@@ -62,8 +68,10 @@ func renderTable(rows []string) (lines []string, ok bool) {
 		}
 		sizes[i] = make([]int, len(row))
 		for j, cell := range row {
-			row[j] = inline(cell, emphasis{bold: i == 0})
-			sizes[i][j] = lipgloss.Width(row[j])
+			row[j] = inline(dropSelectors(cell), emphasis{bold: i == 0})
+			// Per code point, as terminals that do not join grapheme clusters advance. One that does
+			// join shows such a row short, and there is no way to ask which kind it is.
+			sizes[i][j] = ansi.StringWidthWc(row[j])
 			widths[j] = max(widths[j], sizes[i][j])
 		}
 	}
@@ -76,6 +84,20 @@ func renderTable(rows []string) (lines []string, ok bool) {
 		lines[i] = tableLine(row, sizes[i], widths)
 	}
 	return lines, true
+}
+
+func dropSelectors(cell string) string {
+	if !strings.Contains(cell, emojiSelector) {
+		return cell
+	}
+	var b strings.Builder
+	for i, part := range strings.Split(cell, emojiSelector) {
+		if i > 0 && strings.HasPrefix(part, emojiJoiner) {
+			b.WriteString(emojiSelector)
+		}
+		b.WriteString(part)
+	}
+	return b.String()
 }
 
 func tableLine(row []string, sizes, widths []int) string {

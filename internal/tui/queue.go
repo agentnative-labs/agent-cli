@@ -128,7 +128,7 @@ func (m *Model) restore(items []agent.InboxItem, lines []string) []string {
 // inbound commits an inbox delivery: an interrupted request leaves a marker under its partial
 // text, and a delivered message is printed like a submitted one, the reply starting below it.
 func (r *Reducer) inbound(ev agent.Event, out []string) []string {
-	streamed := r.msg.started || r.tail.partial.Len() > 0
+	streamed := r.msg.started || r.tail.partial.Len() > 0 || len(r.msg.table) > 0
 	out = r.endMessage(out)
 	if ev.Kind == agent.EventInterrupted {
 		if streamed {

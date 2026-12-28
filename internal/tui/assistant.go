@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -38,27 +39,58 @@ type message struct {
 	blankRun bool
 	// blanks are blank lines held back until text follows, so a message never ends or starts with one.
 	blanks int
+	table  heldRows
 }
 
-// commitText renders completed raw lines of the primary's text into out.
+// commitText renders completed raw lines of the primary's text into out, holding table rows
+// until a line that is not one, or the end of the message.
 func (r *Reducer) commitText(raw, out []string) []string {
-	m := &r.msg
 	for _, line := range raw {
-		text, fence, show := renderMarkdown(line, m.fence)
-		m.fence = fence
-		inBlock := show && fence != 0
-		switch {
-		case !show:
-			m.blankRun = false
-		case strings.TrimSpace(line) == "" || text == "":
-			if m.started && (inBlock || !m.blankRun) {
-				m.blanks++
-			}
-			m.blankRun = !inBlock
-		default:
-			m.blankRun = false
-			out = r.commitLine(text, inBlock, out)
+		if r.msg.table.hold(line, r.msg.fence) {
+			continue
 		}
+		out = r.commitMarkdown(line, r.flushTable(out))
+	}
+	return out
+}
+
+func (r *Reducer) commitMarkdown(line string, out []string) []string {
+	m := &r.msg
+	text, fence, show := renderMarkdown(line, m.fence)
+	m.fence = fence
+	inBlock := show && fence != 0
+	switch {
+	case !show:
+		m.blankRun = false
+	case strings.TrimSpace(line) == "" || text == "":
+		if m.started && (inBlock || !m.blankRun) {
+			m.blanks++
+		}
+		m.blankRun = !inBlock
+	default:
+		m.blankRun = false
+		out = r.commitLine(text, inBlock, out)
+	}
+	return out
+}
+
+// flushTable commits the held rows: aligned when they are a table that fits the terminal,
+// otherwise line by line like any other text.
+func (r *Reducer) flushTable(out []string) []string {
+	rows := r.msg.table.take()
+	if len(rows) == 0 {
+		return out
+	}
+	lines, ok := renderTable(rows)
+	if !ok || (r.width > 0 && lipgloss.Width(replyPrefix)+lipgloss.Width(lines[0]) > r.width) {
+		for _, row := range rows {
+			out = r.commitMarkdown(row, out)
+		}
+		return out
+	}
+	r.msg.blankRun = false
+	for _, line := range lines {
+		out = r.commitLine(line, true, out)
 	}
 	return out
 }
@@ -95,7 +127,7 @@ func wrapRows(prefix, text string, width int) []string {
 
 // endMessage commits the unfinished line and closes the message, dropping its fence state.
 func (r *Reducer) endMessage(out []string) []string {
-	out = r.commitText(r.tail.flush(nil), out)
+	out = r.flushTable(r.commitText(r.tail.flush(nil), out))
 	r.msg = message{}
 	return out
 }
@@ -109,9 +141,23 @@ func (r *Reducer) blockLine(line string, out []string) []string {
 	return append(out, line)
 }
 
-// TailView is the unfinished line as it will look once committed, wrapped to width and
-// cut to its last tailMaxRows rows.
+// TailView is a counter of the held table rows, if any, above the unfinished line.
 func (r *Reducer) TailView(width int) string {
+	line := r.unfinishedView(width)
+	n := len(r.msg.table)
+	if n == 0 {
+		return line
+	}
+	held := replyIndent + dim.Render(fmt.Sprintf(tableTailFormat, n))
+	if line == "" {
+		return held
+	}
+	return held + "\n" + line
+}
+
+// unfinishedView is the unfinished line as it will look once committed, wrapped to width and
+// cut to its last tailMaxRows rows.
+func (r *Reducer) unfinishedView(width int) string {
 	raw := r.tail.partial.String()
 	text, _, show := renderMarkdown(raw, r.msg.fence)
 	if !show || strings.TrimSpace(raw) == "" || text == "" {

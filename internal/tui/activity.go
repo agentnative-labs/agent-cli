@@ -42,6 +42,7 @@ type activityLog struct {
 	lineBuffer
 	lines []string
 	fence int
+	table heldRows
 	// version changes with every addition, so a viewer knows whether its copy is stale.
 	version int
 	// dropped counts the lines trimmed from the front, so a viewer can tell how far the start moved.
@@ -66,8 +67,8 @@ func (l *activityLog) addText(text string) {
 // addTool logs a finished tool call, or counts it into the last line when that is the same call
 // and nothing else was logged since.
 func (l *activityLog) addTool(e toolEntry) {
-	// A buffered partial line is text that comes before this call, so it is logged first.
-	if l.partial.Len() > 0 {
+	// A buffered partial line or held row is text that comes before this call, so it is logged first.
+	if l.partial.Len() > 0 || len(l.table) > 0 {
 		l.flushPartial()
 	}
 	l.pending = false
@@ -91,30 +92,58 @@ func (l *activityLog) addTool(e toolEntry) {
 func (l *activityLog) flushPartial() {
 	l.version++
 	l.render(l.flush(nil))
+	l.flushTable()
+	l.trim()
 	l.fence = 0
 }
 
 func (l *activityLog) render(raw []string) {
 	for _, line := range raw {
-		text, fence, show := renderMarkdown(line, l.fence)
-		l.fence = fence
-		if !show {
+		if l.table.hold(line, l.fence) {
 			continue
 		}
-		verbatim := fence != 0
-		blank := strings.TrimSpace(line) == ""
-		if !verbatim && (blank || text == "") {
-			// After tools or at the start the separator rule decides, so only text blanks are held.
-			l.pending = l.kind == blockText
-			continue
-		}
-		if l.kind == blockTools || (l.pending && !l.lastBlank) {
-			l.lines = append(l.lines, "")
-		}
-		l.lines = append(l.lines, text)
-		l.kind, l.grouped, l.pending, l.lastBlank = blockText, false, false, verbatim && blank
+		l.flushTable()
+		l.renderLine(line)
 	}
 	l.trim()
+}
+
+func (l *activityLog) renderLine(line string) {
+	text, fence, show := renderMarkdown(line, l.fence)
+	l.fence = fence
+	if !show {
+		return
+	}
+	verbatim := fence != 0
+	blank := strings.TrimSpace(line) == ""
+	if !verbatim && (blank || text == "") {
+		// After tools or at the start the separator rule decides, so only text blanks are held.
+		l.pending = l.kind == blockText
+		return
+	}
+	l.addLine(text, verbatim && blank)
+}
+
+func (l *activityLog) addLine(text string, blank bool) {
+	if l.kind == blockTools || (l.pending && !l.lastBlank) {
+		l.lines = append(l.lines, "")
+	}
+	l.lines = append(l.lines, text)
+	l.kind, l.grouped, l.pending, l.lastBlank = blockText, false, false, blank
+}
+
+// flushTable logs the held rows; the log has no width, so a table is always aligned.
+func (l *activityLog) flushTable() {
+	rows := l.table.take()
+	if lines, ok := renderTable(rows); ok {
+		for _, line := range lines {
+			l.addLine(line, false)
+		}
+		return
+	}
+	for _, row := range rows {
+		l.renderLine(row)
+	}
 }
 
 // trim keeps the newest activityLogMax lines and never lets the first one be blank.

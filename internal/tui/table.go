@@ -45,6 +45,17 @@ func (h *heldRows) take() []string {
 	return rows
 }
 
+// refreshTables reads the table setting from the config as it is now. A config that cannot be
+// loaded keeps the previous value, as live reload does.
+func (m *Model) refreshTables() {
+	if m.params.Loader == nil {
+		return
+	}
+	if cfg, err := m.params.Loader.Config(); err == nil {
+		m.reducer.tables = cfg.RendersTables()
+	}
+}
+
 // renderTable aligns rows, keeping the pipes so a copy is still a markdown table. ok is false
 // when they are not a table, which needs a delimiter as the second row. All lines are equally wide.
 func renderTable(rows []string) (lines []string, ok bool) {

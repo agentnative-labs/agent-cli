@@ -47,7 +47,7 @@ type message struct {
 // until a line that is not one, or the end of the message.
 func (r *Reducer) commitText(raw, out []string) []string {
 	for _, line := range raw {
-		if r.msg.table.hold(line, r.msg.fence) {
+		if r.tables && r.msg.table.hold(line, r.msg.fence) {
 			continue
 		}
 		out = r.commitMarkdown(line, r.flushTable(out))

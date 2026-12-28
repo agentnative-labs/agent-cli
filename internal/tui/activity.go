@@ -43,6 +43,8 @@ type activityLog struct {
 	lines []string
 	fence int
 	table heldRows
+	// tables is the table setting at the time the run started.
+	tables bool
 	// version changes with every addition, so a viewer knows whether its copy is stale.
 	version int
 	// dropped counts the lines trimmed from the front, so a viewer can tell how far the start moved.
@@ -99,7 +101,7 @@ func (l *activityLog) flushPartial() {
 
 func (l *activityLog) render(raw []string) {
 	for _, line := range raw {
-		if l.table.hold(line, l.fence) {
+		if l.tables && l.table.hold(line, l.fence) {
 			continue
 		}
 		l.flushTable()

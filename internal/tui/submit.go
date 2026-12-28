@@ -153,6 +153,7 @@ func (m *Model) startTurn(t userTurn) tea.Cmd {
 	m.turn++
 	m.frame = 0
 	m.running = true
+	m.refreshTables()
 	m.reducer.StartTurn()
 	m.resetList()
 	ctx, cancel := context.WithCancel(m.ctx)

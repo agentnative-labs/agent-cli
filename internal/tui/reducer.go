@@ -71,7 +71,9 @@ type Reducer struct {
 	// lightBg selects the light user message background; dark until the terminal says otherwise.
 	lightBg bool
 	// noColor drops the user message block, whose padding would only be trailing blanks.
-	noColor   bool
+	noColor bool
+	// tables holds pipe rows back to print them aligned.
+	tables    bool
 	runs      []*runState
 	tail      lineBuffer
 	msg       message
@@ -93,7 +95,7 @@ type Reducer struct {
 }
 
 func NewReducer(clock func() time.Time) *Reducer {
-	return &Reducer{clock: clock, started: map[string]bool{}}
+	return &Reducer{clock: clock, tables: true, started: map[string]bool{}}
 }
 
 // StartTurn drops the runs and activity logs of the previous turn.
@@ -122,7 +124,7 @@ func (r *Reducer) Apply(ev agent.Event, out []string) []string {
 	run := r.find(ev.RunID)
 	if run == nil {
 		// Also covers a missing run_started event.
-		run = &runState{id: ev.RunID, parent: ev.ParentRunID, agent: ev.Agent, phase: phaseWaiting, since: now, start: now}
+		run = &runState{id: ev.RunID, parent: ev.ParentRunID, agent: ev.Agent, phase: phaseWaiting, since: now, start: now, log: activityLog{tables: r.tables}}
 		if primary {
 			// The primary has been waiting since the turn began, so neither timer may restart.
 			run.since, run.start = r.turnStart, r.turnStart

@@ -115,7 +115,7 @@ func (m *Model) pushFull() {
 	lines, first := run.log.tail(activityLogMax)
 	gone := f.rows(first - f.first)
 	content := m.withTask(run, lines)
-	f.vp.SetContentLines(content)
+	f.vp.SetContentLines(splitLines(content, f.vp.Width()))
 	logTop := wrappedRows(content[:len(content)-len(lines)], f.vp.Width())
 	if follow {
 		f.vp.GotoBottom()
@@ -144,7 +144,9 @@ func wrappedRows(lines []string, width int) int {
 	width = max(width, 1)
 	total := 0
 	for _, line := range lines {
-		total += max(1, (ansi.StringWidth(line)+width-1)/width)
+		for _, piece := range splitWide(line, width) {
+			total += max(1, (ansi.StringWidth(piece)+width-1)/width)
+		}
 	}
 	return total
 }

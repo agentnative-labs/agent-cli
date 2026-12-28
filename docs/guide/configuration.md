@@ -38,6 +38,8 @@ context:                         # optional; context window in tokens, for the c
   sonnet: 1000000                # by alias
   openrouter/openai/gpt-5: 272000   # or by provider/model-id
 image_model: openrouter/google/gemini-3.1-flash-image   # optional; model for the image tool
+tui:                             # optional; chat display
+  tables: true                   # default; false prints markdown tables as written
 profile: claude                  # optional; the default profile (see Profiles)
 profiles:                        # optional; profile name to aliases
   claude:
@@ -49,6 +51,8 @@ A model reference is looked up as an alias of the active profile, then of `model
 A provider's `type` is `openai` (the default, any Chat Completions endpoint; `base_url` is required), `claude-code` or `chatgpt` (both below).
 
 A redirect to another host or scheme (including http to https on the same host) is refused with `redirect to another host refused`, so `base_url` must be the final address. Error texts never include the request URL.
+
+The chat aligns markdown tables in model text ([Chat](chat.md#chat-tui)). Aligned columns depend on the terminal's width rules, so `tui.tables: false` turns this off and prints the lines as written.
 
 The `image_model` key selects the model the opt-in `image` tool uses; see [Image generation](tools.md#image-generation).
 
@@ -173,14 +177,14 @@ profile: gateway
 ```
 
 - `providers`, `models`, `profiles` and `context` merge by key, the local file winning; `profiles` merge per profile and then per alias. A provider entry in the local file replaces the whole entry of that name; its fields are not merged.
-- `default_model`, `default_agent`, `profile`, `image_model` and each field of `guard` and `limits` are overridden where the local file sets them. A value left out or set to its zero value in the local file does not override; to stop using a shared default profile on one machine, select another profile there.
+- `default_model`, `default_agent`, `profile`, `image_model` and each field of `guard`, `limits` and `tui` are overridden where the local file sets them. A value left out or set to its zero value in the local file does not override (`tui.tables: false` is a set value and does); to stop using a shared default profile on one machine, select another profile there.
 - A local file with no YAML document (empty, whitespace or only comments) is no overlay: no error, no warning.
 - Checks that need the whole picture (`default_model`, profile values and completeness, the default profile) run on the merged result, so `config.yaml` may refer to a provider only the local file defines: on a machine without it, an agent using it reports `unknown provider` with its name.
 - The local file is read again with the main file at every agent run; an invalid one keeps the last good configuration with one warning, like an invalid main file. Errors and warnings name the file they come from. `agent-cli profile` prints a final `local config: <path>` line when it was loaded.
 
 ## Live reload
 
-The config file (with its local overlay and the stored profile), agent files, AGENTS.md files and skills are read again at the start of every agent run: each chat turn, each `run`, and each subagent call. An edit applies from the next run, also within a turn; runs already going keep what they started with. If the config cannot be loaded (for example a half-saved file), the last good configuration stays in use and a warning is shown once; new load warnings for agent and skill files are shown once as well. `--agent` and `--model` stay in force across reloads. If the primary agent's file disappears or breaks, the next turn fails with an error and the chat recovers once the file is fixed.
+The config file (with its local overlay and the stored profile), agent files, AGENTS.md files and skills are read again at the start of every agent run: each chat turn, each `run`, and each subagent call. An edit applies from the next run, also within a turn; runs already going keep what they started with. The chat reads `tui.tables` at start-up and at the start of each turn, so a change applies from the next turn. If the config cannot be loaded (for example a half-saved file), the last good configuration stays in use and a warning is shown once; new load warnings for agent and skill files are shown once as well. `--agent` and `--model` stay in force across reloads. If the primary agent's file disappears or breaks, the next turn fails with an error and the chat recovers once the file is fixed.
 
 ## Guard contract
 

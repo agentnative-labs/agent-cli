@@ -195,6 +195,7 @@ func newModel(ctx context.Context, params agent.RunParams, opts Options, clock f
 	m.header = headerLines(opts.Header, opts.Banner)
 	m.replaying = len(m.params.Conversation.Messages) > 0 || m.prompt != ""
 	m.reducer.SetDirs(params.Cwd, loaderHome(params))
+	m.refreshTables()
 	m.reducer.meter = opts.Meter
 	m.reducer.meter.Profile, m.reducer.meter.Provider = sanitize(opts.Meter.Profile), sanitize(opts.Meter.Provider)
 	m.params.Sink, m.params.Interactive = m.events.push, true

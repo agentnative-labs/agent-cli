@@ -65,6 +65,7 @@ type Config struct {
 	// ImageModel is the image tool's model reference. It is resolved where the tool is built,
 	// with the profile selected, so a bad value disables only that tool.
 	ImageModel string `yaml:"image_model"`
+	TUI        TUI    `yaml:"tui"`
 
 	// Active is the profile in effect (empty for none) and ActiveSource where it came from;
 	// both are set by SelectProfile.
@@ -90,6 +91,16 @@ type Provider struct {
 // own system prompt rather than replacing it; unset means true.
 func (p Provider) AppendsSystemPrompt() bool {
 	return p.AppendSystemPrompt == nil || *p.AppendSystemPrompt
+}
+
+// TUI holds the chat's display settings.
+type TUI struct {
+	Tables *bool `yaml:"tables"`
+}
+
+// RendersTables reports whether the chat aligns markdown tables; unset means true.
+func (c *Config) RendersTables() bool {
+	return c.TUI.Tables == nil || *c.TUI.Tables
 }
 
 type Guard struct {

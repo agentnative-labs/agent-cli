@@ -48,7 +48,7 @@ func hasDocument(data []byte) bool {
 }
 
 // merge lays o over c: maps by key with o winning, a provider entry replaced whole,
-// scalars and the guard and limits fields wherever o sets them; a zero value counts as unset.
+// scalars and the guard, limits and tui fields wherever o sets them; a zero value counts as unset.
 func (c *Config) merge(o *Config) {
 	c.Providers = mergeMap(c.Providers, o.Providers)
 	c.Models = mergeMap(c.Models, o.Models)
@@ -63,6 +63,8 @@ func (c *Config) merge(o *Config) {
 	override(&c.DefaultAgent, o.DefaultAgent)
 	override(&c.Profile, o.Profile)
 	override(&c.ImageModel, o.ImageModel)
+	// A pointer, so a local false counts as set.
+	override(&c.TUI.Tables, o.TUI.Tables)
 	override(&c.Guard.Command, o.Guard.Command)
 	override(&c.Guard.Timeout, o.Guard.Timeout)
 	override(&c.Limits.MaxSteps, o.Limits.MaxSteps)

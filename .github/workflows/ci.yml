@@ -55,7 +55,10 @@ jobs:
           - macos-latest
     steps:
       - uses: actions/checkout@v7
+      # On the self-hosted runner the mise directory is the developer's own; never upload or restore it
       - uses: jdx/mise-action@v5
+        with:
+          cache: ${{ runner.environment == 'github-hosted' }}
       - run: mise run build
       - run: mise run test
 

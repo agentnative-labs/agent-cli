@@ -69,7 +69,10 @@ func changed(t *testing.T, s *Store, root, from, to string) []string {
 // userGit runs git in the user's repository for test setup, with no global configuration.
 func userGit(t *testing.T, root string, args ...string) {
 	t.Helper()
-	cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+	// A commit can start detached maintenance, which would write under .git while a test compares it.
+	fixed := []string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+		"-c", "maintenance.auto=false", "-c", "gc.auto=0"}
+	cmd := exec.Command("git", append(fixed, args...)...)
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
 	if out, err := cmd.CombinedOutput(); err != nil {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -27,6 +26,33 @@ func digestTree(t *testing.T, dir string) map[string][32]byte {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return out
+}
+
+// digestChanges lists how two digests of dir differ, as sorted "status path" entries relative to dir.
+func digestChanges(t *testing.T, dir string, before, after map[string][32]byte) []string {
+	t.Helper()
+	var out []string
+	add := func(status, path string) {
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, status+" "+rel)
+	}
+	for path, sum := range before {
+		if got, ok := after[path]; !ok {
+			add("removed", path)
+		} else if got != sum {
+			add("modified", path)
+		}
+	}
+	for path := range after {
+		if _, ok := before[path]; !ok {
+			add("added", path)
+		}
+	}
+	slices.Sort(out)
 	return out
 }
 
@@ -61,11 +87,11 @@ func TestUserRepositoryUntouched(t *testing.T) {
 	if got := mix(t, s, root, first, second, []Change{{Path: "tracked.txt", Status: StatusModified}}); got != first {
 		t.Fatalf("mixed %s, want %s", got, first)
 	}
-	if after := digestTree(t, root); !maps.Equal(project, after) {
-		t.Fatal("Mix changed the user's project")
+	if diff := digestChanges(t, root, project, digestTree(t, root)); len(diff) > 0 {
+		t.Fatalf("Mix changed the user's project: %q", diff)
 	}
-	if after := digestTree(t, gitDir); !maps.Equal(before, after) {
-		t.Fatal("the user's .git changed")
+	if diff := digestChanges(t, gitDir, before, digestTree(t, gitDir)); len(diff) > 0 {
+		t.Fatalf("the user's .git changed: %q", diff)
 	}
 	if got := changed(t, s, root, emptyTree, first); !slices.Equal(got, []string{"added tracked.txt", "added untracked.txt"}) {
 		t.Fatalf("snapshot holds %q", got)

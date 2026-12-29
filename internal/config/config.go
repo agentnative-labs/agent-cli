@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -264,14 +266,25 @@ func (c *Config) ResolveModel(ref string) (Model, error) {
 	return Model{ProviderName: providerName, Provider: p, ID: id}, nil
 }
 
-// ContextWindow looks ref up as written, then as its resolved provider/model-id;
-// 0 means unknown.
+// ContextWindow looks ref up as written, then as its resolved provider/model-id, then
+// as a models alias of that reference; 0 means unknown.
 func (c *Config) ContextWindow(ref string) int {
 	if n, ok := c.Context[ref]; ok {
 		return n
 	}
-	if m, err := c.ResolveModel(ref); err == nil {
-		return c.Context[m.ProviderName+refSeparator+m.ID]
+	m, err := c.ResolveModel(ref)
+	if err != nil {
+		return 0
+	}
+	full := m.Ref()
+	if n, ok := c.Context[full]; ok {
+		return n
+	}
+	// Sorted, so two aliases of one reference give the same window on every call.
+	for _, alias := range slices.Sorted(maps.Keys(c.Models)) {
+		if n, ok := c.Context[alias]; ok && c.Models[alias] == full {
+			return n
+		}
 	}
 	return 0
 }

@@ -62,8 +62,9 @@ func checkSection(section string, names iter.Seq[string]) error {
 	return nil
 }
 
-// checkProfiles rejects profile values that are not full references and warns about
-// profiles lacking an alias another one defines, since switching to them breaks agents.
+// checkProfiles expands profile values naming a models alias, rejects those that then are not
+// full references and warns about profiles lacking an alias another one defines, since
+// switching to them breaks agents.
 func (c *Config) checkProfiles() error {
 	all := map[string]bool{}
 	for _, aliases := range c.Profiles {
@@ -76,13 +77,21 @@ func (c *Config) checkProfiles() error {
 		var missing []string
 		for _, a := range slices.Sorted(maps.Keys(all)) {
 			v, ok := aliases[a]
-			_, isModel := c.Models[v]
+			// One step only: a models value is never looked up again, so there are no chains or cycles.
+			full, isModel := c.Models[v]
+			// The error for an expanded value names the models entry, where the user has to fix it.
+			written := v
+			if isModel {
+				v, aliases[a] = full, full
+			}
 			provider, id, isRef := strings.Cut(v, refSeparator)
 			switch {
 			case !ok:
 				missing = append(missing, a)
-			case all[v] || isModel:
-				return fmt.Errorf("profiles.%s.%s: %q names an alias; profile values must be provider/model-id references", name, a, v)
+			case !isModel && all[v]:
+				return fmt.Errorf("profiles.%s.%s: %q names a profile alias; profile values must be a models alias or a provider/model-id reference", name, a, v)
+			case (!isRef || provider == "" || id == "") && isModel:
+				return fmt.Errorf("models.%s: %q is not in provider/model-id form (used by profiles.%s.%s)", written, v, name, a)
 			case !isRef || provider == "" || id == "":
 				return fmt.Errorf("profiles.%s.%s: %q is not in provider/model-id form", name, a, v)
 			}

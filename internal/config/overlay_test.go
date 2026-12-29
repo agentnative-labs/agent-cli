@@ -148,9 +148,9 @@ func TestOverlayErrorsNameTheFile(t *testing.T) {
 	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "with "+filepath.Join(filepath.Dir(path), localFileName)) {
 		t.Fatalf("merged check: %v", err)
 	}
-	path = machine(t, shared, "profiles:\n  gateway:\n    strong: commit\n")
-	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), `profiles.gateway.strong: "commit" names an alias`) {
-		t.Fatalf("alias value from the local file: %v", err)
+	path = machine(t, shared, "profiles:\n  gateway:\n    strong: worker\n")
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), `profiles.gateway.strong: "worker" names a profile alias`) {
+		t.Fatalf("profile alias value from the local file: %v", err)
 	}
 }
 

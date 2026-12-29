@@ -150,8 +150,7 @@ func TestNamesAreValidated(t *testing.T) {
 
 func TestProfileValidation(t *testing.T) {
 	for _, tc := range []struct{ value, want string }{
-		{"commit", `profiles.gateway.strong: "commit" names an alias`},
-		{"worker", `profiles.gateway.strong: "worker" names an alias`},
+		{"worker", `profiles.gateway.strong: "worker" names a profile alias; profile values must be a models alias or a provider/model-id reference`},
 		{"just-a-name", `profiles.gateway.strong: "just-a-name" is not in provider/model-id form`},
 	} {
 		src := strings.Replace(profiled, "    worker: gw/deepseek\n", "    worker: gw/deepseek\n    strong: "+tc.value+"\n", 1)

@@ -19,41 +19,37 @@ func readReply(id, path string) llmtest.Handler {
 }
 
 // The reviewer opens files by diff, by a cut diff and by reading them before and after its
-// first changes call; the one it skips is all the next review lists besides later edits.
+// first changes call; the one it skips is all the run's next review lists besides later edits.
 func TestReviewerAdvancesOpenedFilesOnly(t *testing.T) {
-	h, c, _ := newReviewHarness(t, true, map[string]string{"gone.txt": "x\n", "late.txt": "1\n", "skip.txt": "1\n"})
-	writeFiles(t, h.dir, map[string]string{
-		"cut.txt":  strings.Repeat("a line longer than the output cap in total\n", 3000),
-		"diff.txt": "d\n", "early.txt": "e\n", "late.txt": "2\n", "skip.txt": "2\n",
-	})
-	if err := os.Remove(filepath.Join(h.dir, "gone.txt")); err != nil {
-		t.Fatal(err)
+	h, _ := newReviewHarness(t, true, map[string]string{"gone.txt": "x\n", "late.txt": "1\n", "skip.txt": "1\n"})
+	h.probe.onStart = func(string) {
+		if err := os.Remove(filepath.Join(h.dir, "gone.txt")); err != nil {
+			t.Error(err)
+		}
 	}
 	h.srv.Route(llmtest.ByModel(reviewerModel),
 		readReply("r1", "early.txt"), changesCall("r2", ""), changesCall("r3", "diff.txt"), changesCall("r4", "cut.txt"),
 		readReply("r5", filepath.Join(h.dir, "late.txt")), readReply("r6", "missing.txt"), llmtest.TextReply("fine"),
 		changesCall("s1", ""), llmtest.TextReply("fine"))
-	runParent(t, h)
-	want := []string{"reviewer reviewer did not open 1 of 6 changed files: skip.txt; they stay unreviewed"}
-	if w := warningsOf(h); !slices.Equal(w, want) {
-		t.Fatalf("warnings %q, want %q", w, want)
-	}
-
-	writeFiles(t, h.dir, map[string]string{"diff.txt": "later\n"})
-	runParent(t, h)
+	runParent(t, h,
+		llmtest.ToolReply(probeCall("c1", "remove", 0),
+			writeCall("w1", "cut.txt", strings.Repeat("a line longer than the output cap in total\n", 3000)),
+			writeCall("w2", "diff.txt", "d\n"), writeCall("w3", "early.txt", "e\n"),
+			writeCall("w4", "late.txt", "2\n"), writeCall("w5", "skip.txt", "2\n")),
+		reviewerCall("p1"), writeReply("w6", "diff.txt"), reviewerCall("p2"))
 	if got := listedFiles(t, h); !slices.Equal(got, []string{"modified diff.txt", "modified skip.txt"}) {
 		t.Fatalf("listed %q", got)
 	}
-	if w := warningsOf(h); len(w) != 1 {
-		t.Fatalf("the full diff left warnings %q", w)
-	}
-	if baselineOf(t, c) != treeOf(t, c) {
-		t.Fatal("the second review left something unreviewed")
+	want := []string{"reviewer reviewer did not open 1 of 6 changed files: skip.txt"}
+	if w := warningsOf(h); !slices.Equal(w, want) {
+		t.Fatalf("warnings %q, want %q", w, want)
 	}
 }
 
-func openChanged(t *testing.T, c *tool.Changes, runID string, paths ...string) {
+// openChanged lets a reviewer run of r's scope call changes for each path; "" lists.
+func openChanged(t *testing.T, r *run, c *tool.Changes, runID string, paths ...string) {
 	t.Helper()
+	c.Bind(runID, r.scope)
 	for _, path := range paths {
 		args, _ := json.Marshal(map[string]string{tool.ArgPath: path})
 		if res := c.Run(context.Background(), tool.Call{RunID: runID, Args: args}); res.IsError {
@@ -62,117 +58,74 @@ func openChanged(t *testing.T, c *tool.Changes, runID string, paths ...string) {
 	}
 }
 
-// Two reviewers diff from the same baseline; the one that finishes second loses its advance.
-func TestReviewerLosingTheBaselineWarns(t *testing.T) {
-	h, c, base := newReviewHarness(t, true, map[string]string{"a.txt": "1\n", "b.txt": "1\n", "c.txt": "1\n"})
-	writeFiles(t, h.dir, map[string]string{"a.txt": "2\n", "b.txt": "2\n", "c.txt": "2\n"})
-	ctx := context.Background()
-	openChanged(t, c, "FIRST", "a.txt")
-	openChanged(t, c, "SECOND", "b.txt", "c.txt")
-	r := &run{RunParams: h.params, id: "PARENT"}
-	def := h.params.Catalog.Agents["reviewer"]
+// Parallel reviewers that split the files diff from the same base; both reviews count.
+func TestParallelReviewersBothAdvance(t *testing.T) {
+	for _, order := range [][]string{{"FIRST", "SECOND"}, {"SECOND", "FIRST"}} {
+		t.Run(order[0], func(t *testing.T) {
+			h, c := newReviewHarness(t, true, map[string]string{"a.txt": "1\n", "b.txt": "1\n", "c.txt": "1\n"})
+			r := trackedRun(t, h)
+			writeFiles(t, h.dir, map[string]string{"a.txt": "2\n", "b.txt": "2\n", "c.txt": "2\n"})
+			openChanged(t, r, c, "FIRST", "a.txt")
+			openChanged(t, r, c, "SECOND", "b.txt", "c.txt")
+			left := map[string][]string{"FIRST": {"modified b.txt", "modified c.txt"}, "SECOND": {"modified a.txt"}}
+			def := h.params.Catalog.Agents["reviewer"]
 
-	r.finishReview(ctx, def, "FIRST", nil)
-	first := baselineOf(t, c)
-	if first == base {
-		t.Fatal("the first reviewer did not move the baseline")
-	}
-	r.finishReview(ctx, def, "SECOND", nil)
-	if got := baselineOf(t, c); got != first {
-		t.Fatalf("the second reviewer moved the baseline to %s, want %s", got, first)
-	}
-	want := []string{
-		"reviewer reviewer did not open 2 of 3 changed files: b.txt, c.txt; they stay unreviewed",
-		movedWarning,
-	}
-	if w := warningsOf(h); !slices.Equal(w, want) {
-		t.Fatalf("warnings %q, want %q", w, want)
-	}
-}
-
-func TestUnopenedWarningNamesThreeFiles(t *testing.T) {
-	files := map[string]string{"a.txt": "1\n", "b.txt": "1\n", "c.txt": "1\n", "d.txt": "1\n", "e.txt": "1\n"}
-	h, c, _ := newReviewHarness(t, true, files)
-	for name := range files {
-		writeFiles(t, h.dir, map[string]string{name: "2\n"})
-	}
-	openChanged(t, c, "R", "a.txt")
-	r := &run{RunParams: h.params, id: "PARENT"}
-	r.finishReview(context.Background(), h.params.Catalog.Agents["reviewer"], "R", nil)
-	want := []string{"reviewer reviewer did not open 4 of 5 changed files: b.txt, c.txt, d.txt and 1 more; they stay unreviewed"}
-	if w := warningsOf(h); !slices.Equal(w, want) {
-		t.Fatalf("warnings %q, want %q", w, want)
-	}
-}
-
-const movedWarning = "reviewer reviewer: the review baseline changed during the review (another reviewer or /reviewed), " +
-	"so this review did not move it; the next review lists what is still unreviewed"
-
-func TestReviewAfterTheBaselineMoved(t *testing.T) {
-	big := strings.Repeat("a line longer than the output cap in total\n", 3000)
-	for _, tc := range []struct {
-		name  string
-		edits map[string]string
-		want  []string
-	}{
-		{"no changes", nil, nil},
-		{"nothing opened", map[string]string{"a.txt": big}, []string{movedWarning}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			h, c, base := newReviewHarness(t, true, map[string]string{"a.txt": "1\n"})
-			writeFiles(t, h.dir, tc.edits)
-			openChanged(t, c, "R", "")
-			if rev, ok := c.Reviewed("R"); !ok || rev.Changed != len(tc.edits) || len(rev.Unopened) != len(tc.edits) {
-				t.Fatalf("review %+v %v", rev, ok)
+			r.finishReview(context.Background(), def, order[0], nil)
+			if got := unreviewedOf(t, r, c); !slices.Equal(got, left[order[0]]) {
+				t.Fatalf("after %s: %q", order[0], got)
 			}
-			writeFiles(t, h.dir, map[string]string{"other.txt": "x\n"})
-			other := treeOf(t, c)
-			if err := c.Store.SetBaseline(context.Background(), c.Root, other); err != nil {
-				t.Fatal(err)
-			}
-			r := &run{RunParams: h.params, id: "PARENT"}
-			r.finishReview(context.Background(), h.params.Catalog.Agents["reviewer"], "R", nil)
-			if got := baselineOf(t, c); got != other || got == base {
-				t.Fatalf("baseline %s, want %s", got, other)
-			}
-			if w := warningsOf(h); !slices.Equal(w, tc.want) {
-				t.Fatalf("warnings %q, want %q", w, tc.want)
+			r.finishReview(context.Background(), def, order[1], nil)
+			if got := unreviewedOf(t, r, c); len(got) != 0 {
+				t.Fatalf("still listed: %q", got)
 			}
 		})
 	}
 }
 
-func TestReviewerWarnsWhenTheAdvanceFails(t *testing.T) {
-	h, c, _ := newReviewHarness(t, true, map[string]string{"a.txt": "1\n"})
-	writeFiles(t, h.dir, map[string]string{"a.txt": "2\n"})
-	openChanged(t, c, "R", "")
-	c.Store.StateDir = ""
-	r := &run{RunParams: h.params, id: "PARENT"}
+func TestReviewersOpeningTheSameFilesBothAdvance(t *testing.T) {
+	h, c := newReviewHarness(t, true, map[string]string{"a.txt": "1\n", "b.txt": "1\n"})
+	r := trackedRun(t, h)
+	writeFiles(t, h.dir, map[string]string{"a.txt": "2\n", "b.txt": "2\n"})
+	openChanged(t, r, c, "FIRST", "a.txt")
+	openChanged(t, r, c, "SECOND", "a.txt")
+	for _, id := range []string{"FIRST", "SECOND"} {
+		r.finishReview(context.Background(), h.params.Catalog.Agents["reviewer"], id, nil)
+		if got := unreviewedOf(t, r, c); !slices.Equal(got, []string{"modified b.txt"}) {
+			t.Fatalf("after %s: %q", id, got)
+		}
+	}
+	warning := "reviewer reviewer did not open 1 of 2 changed files: b.txt"
+	if w := warningsOf(h); !slices.Equal(w, []string{warning, warning}) {
+		t.Fatalf("warnings %q", w)
+	}
+}
+
+func TestUnopenedWarningNamesThreeFiles(t *testing.T) {
+	files := map[string]string{"a.txt": "1\n", "b.txt": "1\n", "c.txt": "1\n", "d.txt": "1\n", "e.txt": "1\n"}
+	h, c := newReviewHarness(t, true, files)
+	r := trackedRun(t, h)
+	for name := range files {
+		writeFiles(t, h.dir, map[string]string{name: "2\n"})
+	}
+	openChanged(t, r, c, "R", "a.txt")
 	r.finishReview(context.Background(), h.params.Catalog.Agents["reviewer"], "R", nil)
-	want := []string{"reviewer reviewer finished, but the review baseline could not be moved: " + snapshot.ErrNoStateDir.Error()}
+	want := []string{"reviewer reviewer did not open 4 of 5 changed files: b.txt, c.txt, d.txt and 1 more"}
 	if w := warningsOf(h); !slices.Equal(w, want) {
 		t.Fatalf("warnings %q, want %q", w, want)
 	}
 }
 
-// The second reviewer loses the compare and set, but the baseline already is its own result.
-func TestReviewersOpeningTheSameFilesBothAdvance(t *testing.T) {
-	h, c, base := newReviewHarness(t, true, map[string]string{"a.txt": "1\n", "b.txt": "1\n"})
-	writeFiles(t, h.dir, map[string]string{"a.txt": "2\n", "b.txt": "2\n"})
-	openChanged(t, c, "FIRST", "a.txt")
-	openChanged(t, c, "SECOND", "a.txt")
-	r := &run{RunParams: h.params, id: "PARENT"}
-	def := h.params.Catalog.Agents["reviewer"]
-
-	r.finishReview(context.Background(), def, "FIRST", nil)
-	first := baselineOf(t, c)
-	r.finishReview(context.Background(), def, "SECOND", nil)
-	if got := baselineOf(t, c); first == base || got != first {
-		t.Fatalf("baseline %s after %s, from %s", got, first, base)
-	}
-	warning := "reviewer reviewer did not open 1 of 2 changed files: b.txt; they stay unreviewed"
-	if w := warningsOf(h); !slices.Equal(w, []string{warning, warning}) {
-		t.Fatalf("warnings %q", w)
+func TestReviewerWarnsWhenTheAdvanceFails(t *testing.T) {
+	h, c := newReviewHarness(t, true, map[string]string{"a.txt": "1\n"})
+	r := trackedRun(t, h)
+	base := r.scope.Base()
+	writeFiles(t, h.dir, map[string]string{"a.txt": "2\n"})
+	openChanged(t, r, c, "R", "")
+	c.Store.StateDir = ""
+	r.finishReview(context.Background(), h.params.Catalog.Agents["reviewer"], "R", nil)
+	want := []string{"reviewer reviewer finished, but the review base of this run could not be moved: " + snapshot.ErrNoStateDir.Error()}
+	if w := warningsOf(h); !slices.Equal(w, want) || r.scope.Base() != base {
+		t.Fatalf("warnings %q, want %q; base %s, want %s", w, want, r.scope.Base(), base)
 	}
 }
 
@@ -180,11 +133,13 @@ func TestReviewersOpeningTheSameFilesBothAdvance(t *testing.T) {
 func TestOnlyReviewerReadsAreRecorded(t *testing.T) {
 	big := strings.Repeat("a line longer than the output cap in total\n", 3000)
 	for _, review := range []bool{true, false} {
-		h, c, _ := newReviewHarness(t, review, map[string]string{})
+		h, c := newReviewHarness(t, review, map[string]string{})
+		scope := trackedRun(t, h).scope
 		writeFiles(t, h.dir, map[string]string{"bridged.txt": big, "looped.txt": big})
 		p := h.params
 		p.Definition = p.Catalog.Agents["reviewer"]
 		r := &run{RunParams: p, id: "R", allowed: map[string]bool{tool.ReadName: true, tool.ChangesName: true}}
+		c.Bind(r.id, scope)
 		ctx := context.Background()
 		if res := r.runTool(ctx, llmtest.Call("c1", tool.ReadName, `{"path":"looped.txt"}`)); res.IsError {
 			t.Fatal(res.Text)

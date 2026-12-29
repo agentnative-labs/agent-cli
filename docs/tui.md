@@ -25,7 +25,6 @@ Scrollback lines are styled strings written raw, so `downsample` (print.go) conv
 - `attach.go`: image attachments (`attachState`, `ctrlV`, `pasteAttach`, `attached`, `take`). `attachjobs.go`: the commands (`attachCmd`, `fromClipboard`, `readClipboard`, `pastedFileJob`, `processFile`, `processData`). `pastepath.go`: `pastedPath`, `unshell`. `paste.go`: collapsed long pastes (`collapse`, `expand`, `pasteText`).
 - `signin.go`: `/login` and `/logout` (`signinState`, `loginBuffer`, the messages, `signinArg`, `signinRefusal`, `signinTarget`). `signinflow.go`: `loginCommand`, `logoutCommand`, `signinUpdate`, `onSignin`, `loginKey`, `cancelLogin`.
 - `modelcmd.go`: `/model` (`modelArg`, `modelLines`, `modelContext`, `describeRef`, `modelCompletions`, `modelHooks`).
-- `reviewed.go`: `/reviewed` (`reviewedCommand`, `reviewedMsg`, `reviewedLines`).
 - `progress.go`: the OSC 9;4 constants and `endProgress`.
 - `replay.go`: the resume replay (`replay`, `replayLines`, `replayMessage`, `replayWait`).
 - `banner.go`: the start-up banner (`headerLines`, `bannerRows`). `headerLines` sanitises `Options.Header`, appends the `/help` hint to the first line and, when `Options.Banner` is set, puts the three rows of the fixed figure and `bannerSpace` in front of the first three lines (rows without a line stand alone; later lines have no prefix), starts the slice with `bannerLead` (1) empty line and ends it with `bannerGap` (2) empty lines, all printed in the header's own write. It runs once in `newModel`.
@@ -52,8 +51,6 @@ Turn lifecycle: `submit` (trim input; `/help`, `/clear`, `/agent`, `/profile`, `
 Leftovers (`leftovers`, from `finishTurn` after the save): everything still in the inbox plus `held`. After a successful turn they are merged (`merged`: texts joined by a blank line, images concatenated) and started as the next turn after the commit; after a cancelled or failed turn `restore` puts their texts into the input after what was typed meanwhile, prints the faint `queued messages returned to the input` and, when any had images, a warning that they cannot be restored; while quitting they are dropped. A bridged primary takes the items through the same inbox (architecture.md, Inbox); an item Claude Code has been sent but has not taken up stays in `Inbox.Pending` and is a leftover like any other.
 
 Review gate source: the agent pushes the review gate's nudge into the same inbox with `Source` `agent.InboxFromReviewGate` (architecture.md, Review gate). `Reducer.inbound` renders its `user_message` as one faint `reviewGateLabel` line (`review gate: ` plus the sanitised text) instead of a user block, and `leftovers` drops such items, so a nudge Claude Code never took up is neither merged into the next turn nor restored into the input. The stored conversation never holds it, so the resume replay has nothing to render.
-
-`/reviewed` (reviewed.go) is in `slashCommands` and `commandTable`, so it completes, shows in `/help` and, like the other commands, stays in the input while a turn runs. `reviewedCommand` runs `agent.MarkReviewed(ctx, params.Tools)` in a command under `runGuard` (a snapshot runs git and can take seconds); `reviewedMsg` prints `marked N changed files as reviewed`, `nothing to mark`, or the sanitised error as a warning.
 
 ## Progress sequence and initial prompt
 

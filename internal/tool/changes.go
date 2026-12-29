@@ -15,31 +15,35 @@ const (
 	// changesMaxOutput is the bash output cap: a full diff larger than that is not shown at once.
 	changesMaxOutput = bashMaxOutput
 
-	changesDescription = "List the project changes not reviewed yet, with the unified diff when it fits. " +
+	changesDescription = "List the project changes since this run started or its last review, with the unified diff when it fits. " +
 		"Without arguments it lists all changed files; when the diff is too large it says so, then open each listed file: call this tool again with path, or read the file. " +
-		"Files you do not open stay unreviewed and are listed again in the next review. " +
+		"Files you do not open are listed again in the next review of this run. " +
 		"Every call in one run uses the same snapshot of the project."
 	changesPathDescription = "A changed file as listed, relative to the project root; returns its diff."
 
-	changesHeader    = "Changes since the last review (%d files):\n"
-	changesNone      = "No changes since the last review."
-	changesNewBase   = "No changes since the baseline was created: review tracking for this project started just now."
+	changesHeader    = "Changes since this run started or its last review (%d files):\n"
+	changesNone      = "No changes since this run started or its last review. Changes made before the run started are not covered; read the files directly if you were asked to review them."
+	changesNoScope   = "No changes to show: changes are tracked per agent run, and this run has no review scope. Changes made before it started are not covered; read the files directly."
 	changesTooLarge  = "\nThe diff is too large to show at once; call changes with path for each file above, or read the file."
-	changesUnchanged = "%s has not changed since the last review."
+	changesUnchanged = "%s has not changed since this run started or its last review."
 	// changesMaxListed caps the listing; files past it stay unreviewed until a later review lists them.
 	changesMaxListed = 300
 
 	changesCut        = "\n[the diff of %s is longer than %d bytes and was cut; read the file for the rest]"
-	changesMoreFiles  = "\nOnly the first %d files are listed, %d more are not. Open each listed file: call changes with path for it, or read the file. The rest are listed in the next review round once these are reviewed; the user can accept everything at once with /reviewed.\n"
+	changesMoreFiles  = "\nOnly the first %d files are listed, %d more are not. Open each listed file: call changes with path for it, or read the file. The rest are listed in the next review round once these are reviewed.\n"
 	changesOff        = "review tracking is off: %v"
 	changesFailed     = "cannot list the changes: %v"
 	changesLine       = "%s %s\n"
 	changesRenameLine = "%s %s -> %s\n"
+
+	// fromPinPrefix keeps the pin of the tree a run diffs from apart from the pin of its
+	// snapshot, which is named by the bare run id.
+	fromPinPrefix = "from-"
 )
 
-// Changes shows a run the difference between the project's review baseline and one
-// snapshot taken at the run's first call. One value is shared by every registry of a
-// process, so the agent package can read what each run opened.
+// Changes shows a run the difference between the base of its review scope and one snapshot
+// taken at the run's first call. One value is shared by every registry of a process, so the
+// agent package can bind the scopes and read what each run opened.
 type Changes struct {
 	Store *snapshot.Store
 	// Root is the project root the snapshots cover.
@@ -52,9 +56,10 @@ type Changes struct {
 }
 
 type review struct {
-	mu         sync.Mutex
+	mu sync.Mutex
+	// scope is nil for a run that was never bound; it has nothing to compare with.
+	scope      *ReviewScope
 	from, tree string
-	created    bool
 	pinned     bool
 	changes    []snapshot.Change
 	// opened holds slash separated paths relative to the root, also of files that did not change.
@@ -64,10 +69,10 @@ type review struct {
 	full   bool
 }
 
-// Review is what one run reviewed: the baseline it diffed from, the tree it diffed to, and
-// which of the changed files it did not open.
+// Review is what one run reviewed: the tree it diffed to and which of the changed files it did
+// not open.
 type Review struct {
-	From, Tree string
+	Tree string
 	// Changed counts the changed files, the unopened ones included.
 	Changed  int
 	Unopened []snapshot.Change
@@ -93,20 +98,29 @@ func (c *Changes) Run(ctx context.Context, call Call) Result {
 	rev := c.review(call.RunID)
 	rev.mu.Lock()
 	defer rev.mu.Unlock()
+	if rev.scope == nil {
+		return Result{Text: changesNoScope}
+	}
 	if rev.tree == "" {
 		if err := c.start(ctx, rev, call.RunID); err != nil {
 			return errorf(changesFailed, err)
 		}
 	}
 	switch {
-	case rev.created:
-		return Result{Text: changesNewBase}
 	case len(rev.changes) == 0:
 		return Result{Text: changesNone}
 	case a.Path != "":
 		return c.file(ctx, rev, a.Path)
 	}
 	return c.list(ctx, rev)
+}
+
+// Bind makes the run's changes calls diff against scope, until Forget.
+func (c *Changes) Bind(runID string, scope *ReviewScope) {
+	rev := c.review(runID)
+	rev.mu.Lock()
+	defer rev.mu.Unlock()
+	rev.scope = scope
 }
 
 // review returns the run's state; a call outside a run gets a fresh one that is not kept.
@@ -127,9 +141,16 @@ func (c *Changes) review(runID string) *review {
 	return rev
 }
 
-// start takes the run's snapshot and pins it; a project without a baseline gets this one.
+// start takes the run's snapshot and compares it with the scope's base; both trees are pinned.
 func (c *Changes) start(ctx context.Context, rev *review, runID string) error {
-	from, ok, err := c.Store.Baseline(ctx, c.Root)
+	var from string
+	// Set before pinning: a pin that fails as ctx ends may already have written its ref.
+	rev.pinned = true
+	// Inside Advance, so that a parallel review cannot move the base's own pin away first.
+	err := rev.scope.Advance(func(base string) (string, error) {
+		from = base
+		return base, c.Store.Pin(ctx, c.Root, fromPinPrefix+runID, base)
+	})
 	if err != nil {
 		return err
 	}
@@ -137,17 +158,8 @@ func (c *Changes) start(ctx context.Context, rev *review, runID string) error {
 	if err != nil {
 		return err
 	}
-	if !ok {
-		if err := c.Store.SetBaseline(ctx, c.Root, tree); err != nil {
-			return err
-		}
-		from, rev.created = tree, true
-	}
-	if runID != "" {
-		if err := c.Store.Pin(ctx, c.Root, runID, tree); err != nil {
-			return err
-		}
-		rev.pinned = true
+	if err := c.Store.Pin(ctx, c.Root, runID, tree); err != nil {
+		return err
 	}
 	changes, err := c.Store.Diff(ctx, c.Root, from, tree)
 	if err != nil {
@@ -182,12 +194,7 @@ func (c *Changes) list(ctx context.Context, rev *review) Result {
 		return Result{Text: b.String()}
 	}
 	if room := changesMaxOutput - b.Len() - 1; room > 0 {
-		// Named paths keep excluded files of an older baseline out of the patch.
-		var paths []string
-		for _, ch := range rev.changes {
-			paths = append(paths, ch.Paths()...)
-		}
-		patch, complete, err := c.Store.Patch(ctx, c.Root, rev.from, rev.tree, room, paths...)
+		patch, complete, err := c.Store.Patch(ctx, c.Root, rev.from, rev.tree, room)
 		if err != nil {
 			return errorf(changesFailed, err)
 		}
@@ -265,7 +272,7 @@ func (c *Changes) Reviewed(runID string) (Review, bool) {
 	if rev.tree == "" {
 		return Review{}, false
 	}
-	r := Review{From: rev.from, Tree: rev.tree, Changed: len(rev.changes)}
+	r := Review{Tree: rev.tree, Changed: len(rev.changes)}
 	for i, ch := range rev.changes {
 		// The listing is all there is to see of a deleted file.
 		deleted := ch.Status == snapshot.StatusDeleted && i < rev.listed
@@ -276,8 +283,8 @@ func (c *Changes) Reviewed(runID string) (Review, bool) {
 	return r, true
 }
 
-// Forget drops the run's state and releases its pinned tree. ctx bounds the wait for the
-// store; a pin left behind is harmless.
+// Forget drops the run's state and releases its pinned trees. ctx bounds the wait for the
+// store; a pin left behind keeps its tree stored until the daily prune finds it stale.
 func (c *Changes) Forget(ctx context.Context, runID string) {
 	c.mu.Lock()
 	rev, ok := c.runs[runID]
@@ -290,5 +297,6 @@ func (c *Changes) Forget(ctx context.Context, runID string) {
 	defer rev.mu.Unlock()
 	if rev.pinned {
 		_ = c.Store.Unpin(ctx, c.Root, runID)
+		_ = c.Store.Unpin(ctx, c.Root, fromPinPrefix+runID)
 	}
 }

@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/agentnative-labs/agent-cli/internal/llm"
-	"github.com/agentnative-labs/agent-cli/internal/snapshot"
 	"github.com/agentnative-labs/agent-cli/internal/tool"
 )
 
@@ -36,8 +35,6 @@ type run struct {
 	// bridged holds the delivered messages and replies of an interactive Claude Code
 	// process in the order they happened.
 	bridged []llm.Message
-	// tracked is a top-level run's hold on the snapshot store; nil while reviews are not tracked.
-	tracked *snapshot.Run
 }
 
 // Run appends the prompt to the conversation and loops model and tools until the
@@ -62,7 +59,7 @@ func Run(ctx context.Context, p RunParams) (string, error) {
 	}
 	text := ""
 	if err == nil {
-		// Before any tool runs, so the first baseline cannot include this run's own edits.
+		// Before any tool runs, so the start tree cannot include this run's own edits.
 		if p.ParentRunID == "" {
 			r.trackReviews(ctx)
 			r.startGate()

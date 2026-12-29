@@ -20,7 +20,8 @@ const (
 )
 
 // Mix returns the tree to with every change in keep undone, so those files are as in from
-// and a later diff from the result to to lists them again. Without keep it is to itself.
+// and a later diff from the result to to lists them again. Without keep it is to itself. A kept
+// path that does not differ between from and to has nothing to undo.
 func (s *Store) Mix(ctx context.Context, root, from, to string, keep []Change) (tree string, err error) {
 	if len(keep) == 0 {
 		return to, nil

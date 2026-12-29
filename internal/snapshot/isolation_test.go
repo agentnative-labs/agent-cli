@@ -74,10 +74,10 @@ func TestUserRepositoryUntouched(t *testing.T) {
 	first := take(t, s, root)
 	writeFile(t, root, "tracked.txt", "v3\n")
 	second := take(t, s, root)
-	if err := s.SetBaseline(context.Background(), root, first); err != nil {
+	if err := s.Pin(context.Background(), root, "run1", second); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Pin(context.Background(), root, "run1", second); err != nil {
+	if err := s.Unpin(context.Background(), root, "run1"); err != nil {
 		t.Fatal(err)
 	}
 	if got := changed(t, s, root, first, second); !slices.Equal(got, []string{"modified tracked.txt"}) {
@@ -113,42 +113,6 @@ func TestCommitDoesNotChangeDiff(t *testing.T) {
 	}
 	if got := changed(t, s, root, base, after); !slices.Equal(got, []string{"modified a.txt"}) {
 		t.Fatalf("changes %q", got)
-	}
-}
-
-func TestAdvanceBaselineCompareAndSet(t *testing.T) {
-	s, root := newStore(t)
-	ctx := context.Background()
-	if _, ok, err := s.Baseline(ctx, root); ok || err != nil {
-		t.Fatalf("fresh store has a baseline: %v %v", ok, err)
-	}
-	writeFile(t, root, "a", "1")
-	t1 := take(t, s, root)
-	writeFile(t, root, "a", "2")
-	t2 := take(t, s, root)
-	writeFile(t, root, "a", "3")
-	t3 := take(t, s, root)
-	if moved, err := s.AdvanceBaseline(ctx, root, t1, t2); moved || err != nil {
-		t.Fatalf("advanced without a baseline: %v %v", moved, err)
-	}
-	if err := s.SetBaseline(ctx, root, t1); err != nil {
-		t.Fatal(err)
-	}
-	if moved, err := s.AdvanceBaseline(ctx, root, t1, t3); !moved || err != nil {
-		t.Fatalf("first advance: %v %v", moved, err)
-	}
-	// A reviewer that started from t1 and finishes later must not move it back.
-	if moved, err := s.AdvanceBaseline(ctx, root, t1, t2); moved || err != nil {
-		t.Fatalf("stale advance: %v %v", moved, err)
-	}
-	if got, ok, err := s.Baseline(ctx, root); got != t3 || !ok || err != nil {
-		t.Fatalf("baseline %s %v %v, want %s", got, ok, err, t3)
-	}
-	if err := s.Unpin(ctx, root, "nothing"); err != nil {
-		t.Fatalf("unpin of a missing pin: %v", err)
-	}
-	if err := s.Pin(ctx, root, "../x", t1); err == nil {
-		t.Fatal("pin accepted a bad name")
 	}
 }
 

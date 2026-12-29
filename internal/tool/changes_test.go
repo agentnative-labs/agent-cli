@@ -6,14 +6,16 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/agentnative-labs/agent-cli/internal/snapshot"
 )
 
-// newChanges returns the tool over an empty project with a baseline of its current state.
+// newChanges returns the tool over a project of the given files.
 func newChanges(t *testing.T, files map[string]string) (*Changes, string) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
@@ -33,15 +35,14 @@ func writeProject(t *testing.T, root string, files map[string]string) {
 	}
 }
 
-func setBaseline(t *testing.T, c *Changes) string {
+// bindScope gives the run a scope that starts at the project's current state.
+func bindScope(t *testing.T, c *Changes, runID string) string {
 	t.Helper()
 	tree, err := c.Store.Take(context.Background(), c.Root)
-	if err == nil {
-		err = c.Store.SetBaseline(context.Background(), c.Root, tree)
-	}
 	if err != nil {
 		t.Fatal(err)
 	}
+	c.Bind(runID, NewReviewScope(tree))
 	return tree
 }
 
@@ -75,7 +76,7 @@ func recordRead(c *Changes, runID, cwd, path string) {
 
 func TestChangesListsAndDiffs(t *testing.T) {
 	c, root := newChanges(t, map[string]string{"a.txt": "one\n", "gone.txt": "x\n"})
-	base := setBaseline(t, c)
+	base := bindScope(t, c, "RUN1")
 	writeProject(t, root, map[string]string{"a.txt": "two\n", "new.txt": "hello\n"})
 	if err := os.Remove(filepath.Join(root, "gone.txt")); err != nil {
 		t.Fatal(err)
@@ -87,7 +88,7 @@ func TestChangesListsAndDiffs(t *testing.T) {
 		}
 	}
 	rev, ok := c.Reviewed("RUN1")
-	if !ok || rev.From != base || rev.Tree == base {
+	if !ok || rev.Tree == base {
 		t.Fatalf("review %+v %v", rev, ok)
 	}
 	wantUnopened(t, c, "RUN1", 3)
@@ -99,7 +100,7 @@ func TestChangesListsAndDiffs(t *testing.T) {
 
 func TestChangesTooLargeAndPerPath(t *testing.T) {
 	c, root := newChanges(t, map[string]string{"small.txt": "s\n"})
-	setBaseline(t, c)
+	bindScope(t, c, "R")
 	big := strings.Repeat("a line of the big file\n", changesMaxOutput/10)
 	writeProject(t, root, map[string]string{"big.txt": big, "small.txt": "t\n"})
 
@@ -133,7 +134,7 @@ func TestChangesCountsReads(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, "sub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	setBaseline(t, c)
+	bindScope(t, c, "R")
 	for _, rel := range []string{"gone.txt", "old.txt"} {
 		if err := os.Remove(filepath.Join(root, rel)); err != nil {
 			t.Fatal(err)
@@ -164,7 +165,7 @@ func TestChangesCountsReads(t *testing.T) {
 func TestChangesListingCap(t *testing.T) {
 	c, root := newChanges(t, map[string]string{"z.txt": "z\n"})
 	c.maxListed = 2
-	setBaseline(t, c)
+	bindScope(t, c, "R")
 	writeProject(t, root, map[string]string{"a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n"})
 	if err := os.Remove(filepath.Join(root, "z.txt")); err != nil {
 		t.Fatal(err)
@@ -172,7 +173,7 @@ func TestChangesListingCap(t *testing.T) {
 
 	res := callChanges(t, c, "R", "")
 	if res.IsError || !strings.Contains(res.Text, "(4 files)") || !strings.Contains(res.Text, "added b.txt\n\nOnly the first 2 files are listed, 2 more are not.") ||
-		!strings.Contains(res.Text, "Open each listed file: call changes with path") || !strings.Contains(res.Text, "next review round") || !strings.Contains(res.Text, "/reviewed") ||
+		!strings.Contains(res.Text, "Open each listed file: call changes with path") || !strings.Contains(res.Text, "next review round") ||
 		strings.Contains(res.Text, "c.txt") || strings.Contains(res.Text, "@@") {
 		t.Fatalf("listing:\n%s", res.Text)
 	}
@@ -187,7 +188,7 @@ func TestChangesListingCap(t *testing.T) {
 
 func TestChangesDeletedFileNeedsListing(t *testing.T) {
 	c, root := newChanges(t, map[string]string{"a.txt": "a\n", "gone.txt": "x\n"})
-	setBaseline(t, c)
+	bindScope(t, c, "R")
 	writeProject(t, root, map[string]string{"a.txt": "b\n"})
 	if err := os.Remove(filepath.Join(root, "gone.txt")); err != nil {
 		t.Fatal(err)
@@ -208,25 +209,94 @@ func TestChangesDeletedFileNeedsListing(t *testing.T) {
 	wantUnopened(t, c, "R", 2)
 }
 
-func TestChangesWithoutBaselineOrGit(t *testing.T) {
+func TestChangesWithoutScope(t *testing.T) {
 	c, root := newChanges(t, map[string]string{"a.txt": "a\n"})
-	if res := callChanges(t, c, "R", ""); res.IsError || res.Text != changesNewBase {
-		t.Fatalf("first call: %+v", res)
+	recordRead(c, "R", root, "a.txt")
+	for _, runID := range []string{"", "R"} {
+		for _, path := range []string{"", "a.txt"} {
+			if res := callChanges(t, c, runID, path); res.IsError || res.Text != changesNoScope {
+				t.Fatalf("run %q, path %q: %+v", runID, path, res)
+			}
+		}
+		if _, ok := c.Reviewed(runID); ok {
+			t.Fatalf("run %q counts as a review", runID)
+		}
 	}
-	if base, ok, err := c.Store.Baseline(context.Background(), root); !ok || err != nil {
-		t.Fatalf("no baseline after the first call: %s %v", base, err)
+	if _, err := os.Stat(c.Store.Dir(root)); !os.IsNotExist(err) {
+		t.Fatalf("the store was touched: %v", err)
+	}
+}
+
+func TestChangesWithoutDifference(t *testing.T) {
+	c, _ := newChanges(t, map[string]string{"a.txt": "a\n"})
+	bindScope(t, c, "R")
+	if res := callChanges(t, c, "R", ""); res.IsError || res.Text != changesNone {
+		t.Fatalf("result: %+v", res)
 	}
 	wantUnopened(t, c, "R", 0)
-	// A call outside a run is answered but not remembered.
-	writeProject(t, root, map[string]string{"a.txt": "b\n"})
-	if res := callChanges(t, c, "", ""); !strings.Contains(res.Text, "modified a.txt") {
-		t.Fatalf("outside a run: %s", res.Text)
-	}
-	if _, ok := c.Reviewed(""); ok {
-		t.Fatal("a call without a run id was remembered")
-	}
+}
 
+func TestReviewScopeAdvance(t *testing.T) {
+	s := NewReviewScope("one")
+	if err := s.Advance(func(string) (string, error) { return "lost", errors.New("no") }); err == nil || s.Base() != "one" {
+		t.Fatalf("failed advance: base %s, %v", s.Base(), err)
+	}
+	if err := s.Advance(func(base string) (string, error) { return base + " two", nil }); err != nil || s.Base() != "one two" {
+		t.Fatalf("advance: base %s, %v", s.Base(), err)
+	}
+}
+
+// A lost update would drop a marker: no fn returns before every goroutine is about to call
+// Advance, so without the lock across fn they would all build on the same base.
+func TestReviewScopeAdvanceInParallel(t *testing.T) {
+	const advances, yields = 8, 100
+	s := NewReviewScope("")
+	var calling, done sync.WaitGroup
+	calling.Add(advances)
+	for i := range advances {
+		done.Go(func() {
+			calling.Done()
+			_ = s.Advance(func(base string) (string, error) {
+				calling.Wait()
+				for range yields {
+					runtime.Gosched()
+				}
+				return base + string(rune('a'+i)), nil
+			})
+		})
+	}
+	done.Wait()
+	got := []byte(s.Base())
+	slices.Sort(got)
+	if string(got) != "abcdefgh" {
+		t.Fatalf("base has the markers %q", got)
+	}
+}
+
+func TestChangesPinsBothTrees(t *testing.T) {
+	c, root := newChanges(t, map[string]string{"a.txt": "1\n"})
+	base := bindScope(t, c, "R")
+	writeProject(t, root, map[string]string{"a.txt": "2\n"})
+	if res := callChanges(t, c, "R", ""); res.IsError {
+		t.Fatal(res.Text)
+	}
+	rev, _ := c.Reviewed("R")
+	pinDir := filepath.Join(c.Store.Dir(root), "refs/agentcli/pins")
+	for name, want := range map[string]string{"R": rev.Tree, fromPinPrefix + "R": base} {
+		if got, err := os.ReadFile(filepath.Join(pinDir, name)); err != nil || strings.TrimSpace(string(got)) != want {
+			t.Errorf("pin %s holds %q (%v), want %s", name, got, err, want)
+		}
+	}
+	c.Forget(context.Background(), "R")
+	if left, err := os.ReadDir(pinDir); err != nil && !os.IsNotExist(err) || len(left) != 0 {
+		t.Fatalf("pins left: %v (%v)", left, err)
+	}
+}
+
+func TestChangesWithoutGit(t *testing.T) {
+	c, root := newChanges(t, map[string]string{"a.txt": "a\n"})
 	off := &Changes{Store: &snapshot.Store{StateDir: c.Store.StateDir, Git: filepath.Join(t.TempDir(), "no-git")}, Root: root}
+	off.Bind("R", NewReviewScope("base"))
 	if res := callChanges(t, off, "R", ""); !res.IsError || !strings.Contains(res.Text, "git") {
 		t.Fatalf("without git: %+v", res)
 	}

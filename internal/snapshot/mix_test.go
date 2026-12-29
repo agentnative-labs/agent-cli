@@ -151,6 +151,34 @@ func TestMixUnusualEntries(t *testing.T) {
 	}
 }
 
+// The keep list comes from a review that started at an older base, so some of its entries no
+// longer differ from the base that is mixed now.
+func TestMixKeptPathWithoutDifference(t *testing.T) {
+	s, root := newStore(t)
+	const moved = "a file long enough to be recognised as renamed\n"
+	writeFile(t, root, "gone.txt", "bye\n")
+	writeFile(t, root, "old.txt", moved)
+	writeFile(t, root, "open.txt", "1\n")
+	start := take(t, s, root)
+	remove(t, root, "gone.txt")
+	remove(t, root, "old.txt")
+	writeFile(t, root, "added.txt", "hello\n")
+	writeFile(t, root, "new.txt", moved)
+	base := take(t, s, root)
+	writeFile(t, root, "open.txt", "2\n")
+	to := take(t, s, root)
+	keep, err := s.Diff(context.Background(), root, start, base)
+	if err != nil || len(keep) != 3 {
+		t.Fatalf("keep %+v %v", keep, err)
+	}
+	if got := mix(t, s, root, base, to, keep); got != to {
+		t.Fatalf("mixed %s, want %s: %q", got, to, changed(t, s, root, got, to))
+	}
+	if got := mix(t, s, root, to, to, keep); got != to {
+		t.Fatalf("mixed from itself %s, want %s", got, to)
+	}
+}
+
 // A path that is a file on one side and a directory on the other cannot hold both.
 func TestMixFileReplacedByDirectory(t *testing.T) {
 	s, root := newStore(t)

@@ -56,7 +56,7 @@ type Definition struct {
 	CatalogOff bool
 	// InstructionsOff drops every AGENTS.md from the system prompt.
 	InstructionsOff bool
-	// Review marks a reviewer, whose review moves the project's review baseline.
+	// Review marks a reviewer, whose review moves the review base of the top-level run.
 	// Only embedded and user-level definitions can set it.
 	Review bool
 

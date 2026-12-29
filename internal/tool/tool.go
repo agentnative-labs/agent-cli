@@ -21,7 +21,7 @@ const (
 	OutlineName = "outline"
 	// WebFetchName is the opt-in tool that reads a web page.
 	WebFetchName = "webfetch"
-	// ChangesName is the opt-in tool that shows the project changes not reviewed yet.
+	// ChangesName is the opt-in tool that shows a reviewer what the current top-level run changed.
 	ChangesName = "changes"
 	// AgentName is the subagent tool; the agent package implements it because it runs the agent loop.
 	AgentName = "agent"

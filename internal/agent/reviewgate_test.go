@@ -16,13 +16,11 @@ import (
 
 const gateMark = "Unreviewed changes in"
 
-// newGateHarness is the review harness as the chat runs it: interactive, with a parent
-// that can write and call the reviewer.
+// newGateHarness is the review harness as the chat runs it.
 func newGateHarness(t *testing.T, review bool) *harness {
 	t.Helper()
-	h, _, _ := newReviewHarness(t, review, map[string]string{"a.txt": "1\n"})
+	h, _ := newReviewHarness(t, review, map[string]string{"a.txt": "1\n"})
 	h.params.Interactive = true
-	h.params.Definition.Tools = []string{probeName, tool.WriteName}
 	return h
 }
 
@@ -98,12 +96,20 @@ func lastUserText(req llmtest.Request) string {
 
 func TestGateQuietWithoutChangesThisTurn(t *testing.T) {
 	h := newGateHarness(t, true)
-	// Unreviewed, but made before the turn: the user's own edit.
+	// The second turn starts with the first one's unreviewed change and the user's own edit.
+	h.srv.Enqueue(writeReply("w1", "a.txt"), llmtest.TextReply("done"), llmtest.TextReply("still done"))
+	runGate(t, h, "still done")
+	before, warned := len(nudges(h)), len(warningsOf(h))
 	writeFiles(t, h.dir, map[string]string{"b.txt": "mine\n"})
 	h.srv.Enqueue(llmtest.TextReply("hi"))
 	runGate(t, h, "hi")
-	if len(nudges(h)) != 0 || len(warningsOf(h)) != 0 || len(h.srv.Requests()) != 1 {
+	if before != 1 || len(nudges(h)) != before || len(warningsOf(h)) != warned {
 		t.Fatalf("gate fired: %+v %q", nudges(h), warningsOf(h))
+	}
+	h.srv.Enqueue(writeReply("w2", "c.txt"), llmtest.TextReply("done"), llmtest.TextReply("still done"))
+	runGate(t, h, "still done")
+	if n := nudges(h); len(n) != before+1 || !strings.Contains(n[before].Text, gateMark+" 1 files: c.txt.") {
+		t.Fatalf("nudges %+v", n)
 	}
 }
 
@@ -150,7 +156,7 @@ func TestGateIgnoredNudgeWarnsOnce(t *testing.T) {
 	h.srv.Enqueue(writeReply("w1", "a.txt"), llmtest.TextReply("done"), llmtest.TextReply("still done"))
 	runGate(t, h, "still done")
 	w := gateWarnings(h)
-	if len(nudges(h)) != 1 || len(w) != 1 || !strings.Contains(w[0], "a.txt (review was not run)") {
+	if len(nudges(h)) != 1 || !slices.Equal(w, []string{gateMark + " 1 files: a.txt (review was not run). Review them manually."}) {
 		t.Fatalf("nudges %d, warnings %q", len(nudges(h)), w)
 	}
 }

@@ -89,6 +89,9 @@ func (r *run) runSubagent(ctx context.Context, callID string, args json.RawMessa
 	if limit := r.Config.Limits.MaxReviews; def.Review && r.gate != nil && !r.gate.begin(limit) {
 		return tool.Result{Text: fmt.Sprintf(reviewLimitText, limit), IsError: true}
 	}
+	if c := reviewTracker(r.Tools); c != nil && r.scope != nil {
+		c.Bind(id, r.scope)
+	}
 	text, err := Run(ctx, RunParams{
 		Definition:    def,
 		Conversation:  &Conversation{},
@@ -109,6 +112,8 @@ func (r *run) runSubagent(ctx context.Context, callID string, args json.RawMessa
 		depth:         r.depth + 1,
 		id:            id,
 		gate:          r.gate,
+		scope:         r.scope,
+		basePin:       r.basePin,
 	})
 	r.finishReview(ctx, def, id, err)
 	if err != nil {

@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -12,22 +11,17 @@ import (
 
 const (
 	reviewNudge        = "Unreviewed changes in %d files: %s. Run a review agent (%s) on them before ending the turn."
-	reviewWarning      = "Unreviewed changes in %d files: %s (%s). Review manually or run /reviewed to accept them."
+	reviewWarning      = "Unreviewed changes in %d files: %s (%s). Review them manually."
 	reviewNotRunReason = "review was not run"
 	reviewersSep       = ", "
 	reviewLimitText    = "review limit reached (%d per user message, limits.max_reviews); report the remaining findings to the user instead of reviewing again"
 )
-
-var errNoTracking = errors.New("review tracking is not available")
 
 // reviewGate keeps code from ending an interactive turn unreviewed. It belongs to one
 // top-level run and is shared with its subagents, which count the reviewer runs.
 type reviewGate struct {
 	changes   *tool.Changes
 	reviewers []string
-	// start is the tree when the run began; only changes made since then make the gate fire,
-	// so the user's own edits between turns never do.
-	start string
 
 	mu sync.Mutex
 	// started counts reviewer runs begun, so parallel calls cannot pass the cap.
@@ -59,10 +53,10 @@ func (g *reviewGate) begin(limit int) bool {
 	return true
 }
 
-// startGate arms the gate for the chat's top-level run when trackReviews took the start
-// tree and the agent can call a reviewer.
+// startGate arms the gate for the chat's top-level run when trackReviews opened a scope and
+// the agent can call a reviewer.
 func (r *run) startGate() {
-	if !r.Interactive || r.tracked == nil || !r.allowed[tool.AgentName] {
+	if !r.Interactive || r.scope == nil || !r.allowed[tool.AgentName] {
 		return
 	}
 	reviewers := r.reviewAgents()
@@ -73,10 +67,10 @@ func (r *run) startGate() {
 	if r.Inbox == nil {
 		r.Inbox = &Inbox{}
 	}
-	r.gate = &reviewGate{changes: reviewTracker(r.Tools), reviewers: reviewers, start: r.tracked.Tree}
+	r.gate = &reviewGate{changes: reviewTracker(r.Tools), reviewers: reviewers}
 }
 
-// reviewAgents are the callable agents whose review moves the baseline.
+// reviewAgents are the callable agents whose review moves the scope's base.
 func (r *run) reviewAgents() []string {
 	var out []string
 	for _, name := range r.Definition.Callable {
@@ -112,7 +106,7 @@ func (r *run) checkReviews(ctx context.Context, last bool) bool {
 	if reviewed {
 		return false
 	}
-	paths, err := g.unreviewed(ctx)
+	paths, err := g.unreviewed(ctx, r.scope.Base())
 	if err != nil {
 		r.stopTracking(ctx, g.changes, err)
 		return false
@@ -132,16 +126,12 @@ func (r *run) checkReviews(ctx context.Context, last bool) bool {
 	return false
 }
 
-// unreviewed lists the files changed since the baseline, but only when the tree changed
-// during this run.
-func (g *reviewGate) unreviewed(ctx context.Context) ([]string, error) {
+// unreviewed lists the files changed since base. It starts at the run's start tree, so the
+// user's own edits between turns never make the gate fire.
+func (g *reviewGate) unreviewed(ctx context.Context, base string) ([]string, error) {
 	store, root := g.changes.Store, g.changes.Root
 	tree, err := store.Take(ctx, root)
-	if err != nil || tree == g.start {
-		return nil, err
-	}
-	base, ok, err := store.Baseline(ctx, root)
-	if err != nil || !ok || base == tree {
+	if err != nil {
 		return nil, err
 	}
 	changes, err := store.Diff(ctx, root, base, tree)
@@ -153,17 +143,4 @@ func (g *reviewGate) unreviewed(ctx context.Context) ([]string, error) {
 		paths[i] = ch.Path
 	}
 	return paths, nil
-}
-
-// MarkReviewed makes the project's current tree the review baseline: the user accepts
-// every unreviewed change. It returns how many files that were.
-func MarkReviewed(ctx context.Context, reg *tool.Registry) (int, error) {
-	c := reviewTracker(reg)
-	if c == nil {
-		return 0, errNoTracking
-	}
-	if err := c.Store.Disabled(); err != nil {
-		return 0, fmt.Errorf(trackingOffWarning, err)
-	}
-	return c.Store.Accept(ctx, c.Root)
 }

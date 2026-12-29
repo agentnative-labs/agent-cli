@@ -13,7 +13,7 @@ import (
 )
 
 // slashCommands act on the chat, not on a message, so they never wait for an attachment.
-var slashCommands = []string{commandHelp, commandClear, commandQuit, commandReviewed}
+var slashCommands = []string{commandHelp, commandClear, commandQuit}
 
 // isCommand reports whether text runs as a chat command instead of being sent.
 func isCommand(text string) bool {
@@ -116,8 +116,6 @@ func (m *Model) runCommand(text string) tea.Cmd {
 		return m.printLines(helpLines())
 	case commandQuit:
 		return m.quit()
-	case commandReviewed:
-		return m.reviewedCommand()
 	}
 	m.params.Conversation = &agent.Conversation{}
 	m.reducer.meter.Usage = nil

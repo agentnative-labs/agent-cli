@@ -62,6 +62,11 @@ type RunParams struct {
 	id string
 	// gate is the top-level run's review gate, shared with its subagents; nil when off.
 	gate *reviewGate
+	// scope is what the top-level run's reviewers diff against, shared with its subagents;
+	// nil while reviews are not tracked.
+	scope *tool.ReviewScope
+	// basePin is the name scope's base is pinned under.
+	basePin string
 }
 
 func (p RunParams) now() time.Time {

@@ -203,21 +203,18 @@ func TestStaleGitLocksAreRemoved(t *testing.T) {
 	writeFile(t, root, "a", "a")
 	writeFile(t, root, "refs/user.lock", "the user's own file")
 	first := take(t, s, root)
-	if err := s.SetBaseline(ctx, root, first); err != nil {
+	if err := s.Pin(ctx, root, "R", first); err != nil {
 		t.Fatal(err)
 	}
 	dir := s.Dir(root)
-	for _, rel := range []string{indexFileName + ".lock", "packed-refs.lock", "HEAD.lock", baselineRef + ".lock", pinRefPrefix + "R.lock"} {
+	for _, rel := range []string{indexFileName + ".lock", "packed-refs.lock", "HEAD.lock", pinRefPrefix + "R.lock"} {
 		writeFile(t, dir, rel, "")
 	}
 	writeFile(t, root, "a", "b")
 	second := take(t, s, root)
-	if err := s.SetBaseline(ctx, root, first); err != nil {
-		t.Fatalf("set baseline: %v", err)
-	}
-	writeFile(t, dir, baselineRef+".lock", "")
-	if moved, err := s.AdvanceBaseline(ctx, root, first, second); !moved || err != nil {
-		t.Fatalf("advance baseline: %v %v", moved, err)
+	writeFile(t, dir, pinRefPrefix+"R.lock", "")
+	if err := s.Pin(ctx, root, "R", second); err != nil {
+		t.Fatalf("pin: %v", err)
 	}
 	writeFile(t, dir, mixIndexFileName+".lock", "")
 	if _, err := s.Mix(ctx, root, first, second, []Change{{Path: "a"}}); err != nil {

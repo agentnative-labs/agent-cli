@@ -54,19 +54,14 @@ func (s *Store) Diff(ctx context.Context, root, from, to string) (changes []Chan
 		return nil, nil
 	}
 	err = s.with(ctx, root, false, func(ctx context.Context, p repo, _ bool) error {
-		changes, err = p.diff(ctx, from, to)
+		out, err := p.output(ctx, "diff-tree", "-r", "-z", "-M", "--name-status", from, to)
+		if err != nil {
+			return err
+		}
+		changes, err = parseNameStatus(splitZ(out))
 		return err
 	})
 	return changes, err
-}
-
-// diff is Diff under a lock the caller holds.
-func (p repo) diff(ctx context.Context, from, to string) ([]Change, error) {
-	out, err := p.output(ctx, "diff-tree", "-r", "-z", "-M", "--name-status", from, to)
-	if err != nil {
-		return nil, err
-	}
-	return parseNameStatus(splitZ(out))
 }
 
 func parseNameStatus(fields []string) ([]Change, error) {
@@ -86,17 +81,6 @@ func parseNameStatus(fields []string) ([]Change, error) {
 			c.OldPath = fields[i+1]
 		}
 		i += paths + 1
-		// A baseline taken before a file type was excluded still holds such files.
-		oldTracked := c.OldPath != "" && !excludedFile(c.OldPath)
-		switch {
-		case excludedFile(c.Path):
-			if !oldTracked {
-				continue
-			}
-			c = Change{Path: c.OldPath, Status: StatusDeleted}
-		case c.OldPath != "" && !oldTracked:
-			c.OldPath, c.Status = "", StatusAdded
-		}
 		changes = append(changes, c)
 	}
 	return changes, nil

@@ -1,6 +1,6 @@
 // Package snapshot keeps content snapshots of a project tree as git trees in a private
-// git directory under the state directory, and a per-project baseline tree of what was
-// last reviewed. The user's own repository, index, refs and configuration are never used.
+// git directory under the state directory, and pins the trees a live run still needs. The
+// user's own repository, index, refs and configuration are never used.
 package snapshot
 
 import (
@@ -36,6 +36,9 @@ const (
 	headFileName    = "HEAD"
 	excludeFile     = "info/exclude"
 	userExcludeFile = ".git/info/exclude"
+
+	refFormatKey   = "init.defaultRefFormat"
+	refFormatFiles = "files"
 )
 
 // defaultExcludes are dependency, build and system directories that are never snapshotted.
@@ -158,26 +161,21 @@ func (s *Store) with(ctx context.Context, root string, init bool, fn func(contex
 // Take snapshots the tree at root and returns the git tree id.
 func (s *Store) Take(ctx context.Context, root string) (tree string, err error) {
 	err = s.with(ctx, root, true, func(ctx context.Context, p repo, _ bool) error {
-		tree, err = s.take(ctx, p)
-		return err
+		if err := p.writeExcludes(); err != nil {
+			return err
+		}
+		if err := s.updateIndex(ctx, p); err != nil {
+			return err
+		}
+		out, err := p.output(ctx, "write-tree")
+		if err != nil {
+			return err
+		}
+		p.pruneDaily(ctx)
+		tree = string(bytes.TrimSpace(out))
+		return nil
 	})
 	return tree, err
-}
-
-// take is Take under a lock the caller holds.
-func (s *Store) take(ctx context.Context, p repo) (string, error) {
-	if err := p.writeExcludes(); err != nil {
-		return "", err
-	}
-	if err := s.updateIndex(ctx, p); err != nil {
-		return "", err
-	}
-	out, err := p.output(ctx, "write-tree")
-	if err != nil {
-		return "", err
-	}
-	p.pruneDaily(ctx)
-	return string(bytes.TrimSpace(out)), nil
 }
 
 func (s *Store) timeout() time.Duration {
@@ -196,7 +194,9 @@ func (p repo) create(ctx context.Context) error {
 		return err
 	}
 	// Not p.command: init takes the directory as its argument, not a work tree.
-	cmd := exec.CommandContext(ctx, p.git, "init", "--bare", "--quiet", "--template=", p.dir)
+	// removeStalePins needs loose ref files, whatever format git defaults to. A -c setting, because
+	// older git rejects --ref-format but ignores an unknown key.
+	cmd := exec.CommandContext(ctx, p.git, "-c", refFormatKey+"="+refFormatFiles, "init", "--bare", "--quiet", "--template=", p.dir)
 	cmd.Env = childEnv()
 	if err := runCmd(ctx, cmd, nil, nil, "init"); err != nil {
 		return err

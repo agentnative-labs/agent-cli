@@ -1,18 +1,8 @@
 # agent-cli
 
-A minimal personal coding agent for the terminal. It talks to any OpenAI compatible Chat Completions endpoint, gives the model five tools (`read`, `write`, `edit`, `bash`, `outline`) plus an `agent` tool for delegating to subagents, an opt-in `image` tool for image generation and an opt-in `webfetch` tool for reading web pages, and checks every shell command with [`agent-guard`](https://github.com/agentnative-labs/agent-guard) before it runs.
+A minimal personal coding agent for the terminal. It talks to any OpenAI compatible Chat Completions endpoint, gives the model file, shell and subagent tools, and checks every shell command with [`agent-guard`](https://github.com/agentnative-labs/agent-guard) before it runs.
 
 Run it without a subcommand for an interactive chat in the terminal, or use `run` for headless plain text or NDJSON output.
-
-![agent-cli chat start screen](docs/assets/chat.jpg)
-
-## Status
-
-This is a personal tool, published as is.
-
-- Used in practice: OpenAI compatible Chat Completions endpoints (OpenRouter and a self-hosted gateway), the ChatGPT plan sign-in (preview), and the Claude Code provider (a bridge to the installed Claude Code CLI).
-- Developed and used on macOS. Linux binaries are built and the test suite runs on Linux in CI. Attaching images from the clipboard works on macOS only.
-- There is no Windows build.
 
 ## Install
 
@@ -66,6 +56,8 @@ agent-cli doctor                                         # check config, keys an
 ```
 
 `doctor` shows which external programs are found. All are optional except `agent-guard` for the `bash` tool (and a provider to talk to).
+
+![agent-cli chat start screen](docs/assets/chat.jpg)
 
 ## Features
 
@@ -121,6 +113,14 @@ Development (`mise run test`, `mise run lint`; lint caps `.go` files at 400 line
 - [docs/decisions.md](docs/decisions.md)
 - [ROADMAP.md](ROADMAP.md)
 - [AGENTS.md](AGENTS.md)
+
+## Status
+
+This is a personal tool, published as is.
+
+- Used in practice: OpenAI compatible Chat Completions endpoints (OpenRouter and a self-hosted gateway), the ChatGPT plan sign-in (preview), and the Claude Code provider (a bridge to the installed Claude Code CLI).
+- Developed and used on macOS. Linux binaries are built and the test suite runs on Linux in CI. Attaching images from the clipboard works on macOS only.
+- There is no Windows build.
 
 ## Not included
 
